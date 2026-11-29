@@ -231,8 +231,10 @@ star.compiler.macro{
     mkMapLiteral(Lc,Els//macroTerm).
   examineTerm(A) where (Lc,Op,[Ix]) ?= isSquareTerm(A) =>
     squareTerm(Lc,macroTerm(Op),[macroTerm(Ix)]).
-  examineTerm(A) where (Lc,Els) ?= isRndTpl(A) =>
-    rndTuple(Lc,Els//macroTerm).
+  examineTerm(A) where (Lc,I) ?= isParen(A) =>
+    mkParen(Lc,macroTerm(I)).
+  examineTerm(A) where (Lc,Els) ?= isTpl(A) =>
+    rndTpl(Lc,Els//macroTerm).
   examineTerm(A) where (Lc,Els) ?= isSqTuple(A) =>
     sqTuple(Lc,Els//macroTerm).
   examineTerm(A) where (Lc,Els) ?= isBrTuple(A) =>
@@ -343,7 +345,9 @@ star.compiler.macro{
     roundTerm(Lc,macroTerm(O),Els//macroPtn).
   examinePtn(A) where (Lc,O,Els) ?= isEnumCon(A) =>
     mkEnumCon(Lc,macroTerm(O),Els//macroPtn).
-  examinePtn(A) where (Lc,Els) ?= isRndTpl(A) =>
+  examinePtn(A) where (Lc,I) ?= isParen(A) =>
+    mkParen(Lc,macroPtn(I)).
+  examinePtn(A) where (Lc,Els) ?= isTpl(A) =>
     rndTuple(Lc,Els//macroPtn).
   examinePtn(A) where (Lc,Els) ?= isSqTuple(A) =>
     sqTuple(Lc,Els//macroPtn).
@@ -389,7 +393,9 @@ star.compiler.macro{
     reXQuant(Lc,Q//macroTypeVar,macroType(T)).
   examineType(A) where (Lc,C,T) ?= isConstrained(A) =>
     reConstrain(C//macroConstraint,macroType(T)).
-  examineType(A) where (Lc,Els) ?= isRndTpl(A) =>
+  examineType(A) where (Lc,I) ?= isParen(A) =>
+    mkParen(Lc,macroType(I)).
+  examineType(A) where (Lc,Els) ?= isTpl(A) =>
     rndTuple(Lc,Els//macroType).
   examineType(A) where (Lc,Els) ?= isBrTuple(A) =>
     brTuple(Lc,Els//macroTypeDef).
@@ -421,8 +427,10 @@ star.compiler.macro{
     mkTypeExists(Lc,macroType(L),macroType(R)).
   examineConstraint(A) where (Lc,Nm,T) ?= isImplicit(A) =>
     mkImplicit(Lc,Nm,macroType(T)).
-  examineConstraint(A) where (_,[El]) ?= isRndTpl(A) =>
-    examineConstraint(El).
+  examineConstraint(A) where (Lc,T) ?= isRaises(A) =>
+    mkRaises(Lc,macroType(T)).
+  examineConstraint(A) where (Lc,El) ?= isParen(A) =>
+    mkParen(Lc,macroConstraint(El)).
   examineConstraint(A) default => valof{
     reportError("cannot figure out constraint $(A)",locOf(A));
     valis A

@@ -130,30 +130,30 @@ star.compiler.data{
   public falseEnum:data.
   falseEnum = .term("false",[]).
 
-  public implementation coercion[locn,data->>_]=>{
+  public implementation coercion[locn,data]=>{
     _coerce(.locn(Pkg,Line,Col,Off,Ln))=>mkTpl([.strg(Pkg),.intgr(Line),.intgr(Col),.intgr(Off),.intgr(Ln)]).
   }
 
-  public implementation coercion[data,locn->>_]=>{
+  public implementation coercion[data,locn]=>{
     _coerce(.term("()5",[.strg(P),.intgr(L),.intgr(C),.intgr(O),.intgr(N)])) =>
       .locn(P,L,C,O,N).
   }
 
-  public implementation all e,x ~~ coercion[e,data->>x] |= coercion[option[e],data->>x] => {
+  public implementation all e ~~ coercion[e,data] |= coercion[option[e],data] => {
     _coerce(.none) => .symb(.tLbl("none",0)).
     _coerce(.some(E)) => mkCons("some",[E::data])
   }
 
-  public implementation all e,x ~~ coercion[data,e->>x] |= coercion[data,option[e]->>_] => {
+  public implementation all e ~~ coercion[data,e] |= coercion[data,option[e]] => {
     _coerce(.symb(.tLbl("none",0))) => .none.
     _coerce(.term("some",[T])) => .some(T::e)
   }
 
-  public implementation coercion[ltipe,data->>void] => {
+  public implementation coercion[ltipe,data] => {
     _coerce(Tp) => .strg((encTp(Tp)::cons[char])::string)
   }
 
-  public implementation coercion[data,ltipe->>exception] => {
+  public implementation raises exception |= coercion[data,ltipe] => {
     _coerce(.strg(Sig)) where (Tp,[]) .= decTp(Sig::cons[char]) => Tp
   }
 }

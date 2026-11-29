@@ -78,22 +78,22 @@ star.compiler.typeparse{
   parseType(T,Env) where (Lc,Lhs,Rhs) ?= isFuncType(T) => valof{
     A = parseArgType(Lhs,Env);
     R = parseType(Rhs,Env);
-    valis .funType(A,R,.voidType)
+    valis .funType(A,R)
   }
   parseType(T,Env) where (Lc,Lhs,Rhs,Ehs) ?= isThrwFunctionType(T) => valof{
     A = parseArgType(Lhs,Env);
     R = parseType(Rhs,Env);
     E = parseType(Ehs,Env);
-    valis .funType(A,R,E)
+    valis .constrainedType(.funType(A,R),.raIses(E))
   }
   parseType(T,Env) where (Lc,Lhs,.none) ?= isPrcType(T) => valof{
     A = parseArgType(Lhs,Env);
-    valis .prcType(A,.voidType)
+    valis .prcType(A)
   }
   parseType(T,Env) where (Lc,Lhs,.some(Rhs)) ?= isPrcType(T) => valof{
     A = parseArgType(Lhs,Env);
     R = parseType(Rhs,Env);
-    valis .prcType(A,R)
+    valis .constrainedType(.prcType(A),.raIses(R))
   }
   parseType(T,Env) where (Lc,Lhs,Rhs) ?= isConstructorType(T) => valof{
     A = parseArgType(Lhs,Env);
@@ -279,6 +279,10 @@ star.compiler.typeparse{
   parseConstraint(A,Env) where (Lc,Id,T) ?= isImplicit(A) => valof{
     Tp = parseType(T,Env);
     valis .implicit(Id,Tp)
+  }
+  parseConstraint(A,Env) where (Lc,T) ?= isRaises(A) => valof{
+    Tp = parseType(T,Env);
+    valis .raIses(Tp)
   }
   parseConstraint(A,Env) => parseContractConstraint(A,Env).
 

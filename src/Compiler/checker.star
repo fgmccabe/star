@@ -13,6 +13,7 @@ star.compiler.checker{
   import star.compiler.dict.
   import star.compiler.dict.mgt.
   import star.compiler.errors.
+  import star.compiler.escapes.
   import star.compiler.freshen.
   import star.compiler.impawt.
   import star.compiler.location.
@@ -197,7 +198,7 @@ star.compiler.checker{
     else if (_,_,_) ?= isAssignment(St) then
       valis refType(newTypeVar("R"))
     else if (_,_,_,Args,_,_) ?= isProcedure(St) then
-      valis procType(genArgTps(Args),.voidType)
+      valis procType(genArgTps(Args))
     else
       valis newTypeVar("_D")
   }
@@ -244,7 +245,7 @@ star.compiler.checker{
       valis (Defs,Publish(.varSp(Nm),Decls),Decls)
     }
     | .defnSpec(.varSp(Nm),Lc,[Stmt]) where Tp ?= varType(Nm,Env) => valof{
-      (Defs,Decls) = checkVar(Nm,Tp,.voidType,Lc,Stmt,Env,Outer,Path);
+      (Defs,Decls) = checkVar(Nm,Tp,Lc,Stmt,Env,Outer,Path);
       valis (Defs,Publish(.varSp(Nm),Decls),Decls)
     }
     | .defnSpec(.tpSp(Nm),Lc,[St]) => valof{
@@ -331,55 +332,55 @@ star.compiler.checker{
 
   -- Guess a structure that matches the arcgument types of a rule.
   guessArgTypes(PTp,Arg) => case deRef(PTp) in {
-    | .funType(A,_,_) => genTpVars(A)
+    | .funType(A,_) => genTpVars(A)
     | _ default => genTpVars(headArgList(Arg))
   }
 
   processEqn:(ast,argTyper,tipe,dict,dict,string) => (eqn,boolean).
   processEqn(St,Typer,ProgramType,Env,Outer,Path) where (Lc,_,IsDeflt,Arg,Cnd,R) ?= isEquation(St) => valof{
-    (ATp,RTp,ErTp) = splitupProgramType(Lc,Env,ProgramType,guessArgTypes(ProgramType,Arg));
-    (Args,ACnd,E0) = Typer(Arg,ATp,ErTp,Outer,Path);
+    (ATp,RTp) = splitupProgramType(Lc,Env,ProgramType,guessArgTypes(ProgramType,Arg));
+    (Args,ACnd,E0) = Typer(Arg,ATp,Outer,Path);
 
     if Wh?=Cnd then{
-      (Cond,E1) = checkCond(Wh,ErTp,E0,Path);
-      Rep = typeOfExp(R,RTp,ErTp,E1,Path);
+      (Cond,E1) = checkCond(Wh,E0,Path);
+      Rep = typeOfExp(R,RTp,E1,Path);
 
       valis (.eqn(Lc,Args,mergeGoal(Lc,ACnd,.some(Cond)),Rep),IsDeflt)
     } else{
-      valis (.eqn(Lc,Args,ACnd,typeOfExp(R,RTp,ErTp,E0,Path)),IsDeflt)
+      valis (.eqn(Lc,Args,ACnd,typeOfExp(R,RTp,E0,Path)),IsDeflt)
     }
   }
 
-  processCaseEqns:(cons[ast],tipe,tipe,tipe,cons[eqn],option[eqn],dict,dict,string) => cons[eqn].
-  processCaseEqns([],_,_,_,Rls,.none,_,_,_) => reverse(Rls).
-  processCaseEqns([],_,_,_,Rls,.some(Dflt),_,_,_) => reverse([Dflt,..Rls]).
-  processCaseEqns([St,..Ss],GTp,RTp,ErTp,Rls,Deflt,Env,Outer,Path) => valof{
-    (Rl,IsDeflt) = processCaseEqn(St,GTp,RTp,ErTp,Outer,Path);
+  processCaseEqns:(cons[ast],tipe,tipe,cons[eqn],option[eqn],dict,dict,string) => cons[eqn].
+  processCaseEqns([],_,_,Rls,.none,_,_,_) => reverse(Rls).
+  processCaseEqns([],_,_,Rls,.some(Dflt),_,_,_) => reverse([Dflt,..Rls]).
+  processCaseEqns([St,..Ss],GTp,RTp,Rls,Deflt,Env,Outer,Path) => valof{
+    (Rl,IsDeflt) = processCaseEqn(St,GTp,RTp,Outer,Path);
     if IsDeflt then{
       if DRl ?= Deflt then{
 	reportError("cannot have more than one default, other one at $(locOf(DRl))",
 	  locOf(St));
 	valis []
       } else{
-	valis processCaseEqns(Ss,GTp,RTp,ErTp,Rls,.some(Rl),Env,Outer,Path)
+	valis processCaseEqns(Ss,GTp,RTp,Rls,.some(Rl),Env,Outer,Path)
       }
     }
     else{
-      valis processCaseEqns(Ss,GTp,RTp,ErTp,[Rl,..Rls],Deflt,Env,Outer,Path)
+      valis processCaseEqns(Ss,GTp,RTp,[Rl,..Rls],Deflt,Env,Outer,Path)
     }
   }
 
-  processCaseEqn:(ast,tipe,tipe,tipe,dict,string) => (eqn,boolean).
-  processCaseEqn(St,GTp,RTp,ErTp,Outer,Path) where (Lc,_,IsDeflt,Arg,Cnd,R) ?= isEquation(St) => valof{
-    (Ptn,ACnd,E0) = typeOfPtn(Arg,GTp,ErTp,Outer,Path);
+  processCaseEqn:(ast,tipe,tipe,dict,string) => (eqn,boolean).
+  processCaseEqn(St,GTp,RTp,Outer,Path) where (Lc,_,IsDeflt,Arg,Cnd,R) ?= isEquation(St) => valof{
+    (Ptn,ACnd,E0) = typeOfPtn(Arg,GTp,Outer,Path);
 
     if Wh?=Cnd then{
-      (Cond,E1) = checkCond(Wh,ErTp,E0,Path);
-      Rep = typeOfExp(R,RTp,ErTp,E1,Path);
+      (Cond,E1) = checkCond(Wh,E0,Path);
+      Rep = typeOfExp(R,RTp,E1,Path);
 
       valis (.eqn(Lc,[Ptn],mergeGoal(Lc,ACnd,.some(Cond)),Rep),IsDeflt)
     } else{
-      valis (.eqn(Lc,[Ptn],ACnd,typeOfExp(R,RTp,ErTp,E0,Path)),IsDeflt)
+      valis (.eqn(Lc,[Ptn],ACnd,typeOfExp(R,RTp,E0,Path)),IsDeflt)
     }
   }
 
@@ -395,9 +396,9 @@ star.compiler.checker{
     if traceCanon! then
       showMsg("constraints $(Cx)");
 
-    if (ArgTp,ErTp) ?= isPrType(ProgramType) then {
+    if ArgTp ?= isPrType(ProgramType) then {
       Es = declareConstraints(Lc,Cx,declareTypeVars(Q,Env));
-      Rls = processRules(Stmts,typeOfArgPtn,ArgTp,.voidType,ErTp,[],.none,Es,
+      Rls = processRules(Stmts,typeOfArgPtn,ArgTp,.voidType,[],.none,Es,
 	declareConstraints(Lc,Cx,declareTypeVars(Q,Outer)),Path);
       FullNm = qualifiedName(Path,.valMark,Nm);
 
@@ -412,86 +413,86 @@ star.compiler.checker{
     }
   }
 
-  argTyper ~> (ast,cons[tipe],tipe,dict,string) => (cons[canon],option[canon],dict).
+  argTyper ~> (ast,cons[tipe],dict,string) => (cons[canon],option[canon],dict).
 
-  processRules:(cons[ast],argTyper,cons[tipe],tipe,tipe,cons[prle],option[prle],dict,dict,string) =>
+  processRules:(cons[ast],argTyper,cons[tipe],tipe,cons[prle],option[prle],dict,dict,string) =>
     cons[prle].
-  processRules([],_,_,_,_,Rls,.none,_,_,_) => reverse(Rls).
-  processRules([],_,_,_,_,Rls,.some(Dflt),_,_,_) => reverse([Dflt,..Rls]).
-  processRules([St,..Ss],Typer,ArgType,ResltTp,ErTp,Rls,Deflt,Env,Outer,Path) => valof{
+  processRules([],_,_,_,Rls,.none,_,_,_) => reverse(Rls).
+  processRules([],_,_,_,Rls,.some(Dflt),_,_,_) => reverse([Dflt,..Rls]).
+  processRules([St,..Ss],Typer,ArgType,ResltTp,Rls,Deflt,Env,Outer,Path) => valof{
     if (Lc,_,IsDeflt,Arg,Cnd,R) ?= isProcedure(St) then{
-      Rl = processRule(Lc,Arg,Cnd,R,Typer,ArgType,ResltTp,ErTp,Env,Outer,Path);
+      Rl = processRule(Lc,Arg,Cnd,R,Typer,ArgType,ResltTp,Env,Outer,Path);
       if IsDeflt then{
 	if DRl ?= Deflt then{
 	  reportError("cannot have more than one default, other one at $(locOf(DRl))",
 	    locOf(St));
 	  valis []
 	} else{
-	  valis processRules(Ss,Typer,ArgType,ResltTp,ErTp,Rls,.some(Rl),Env,Outer,Path)
+	  valis processRules(Ss,Typer,ArgType,ResltTp,Rls,.some(Rl),Env,Outer,Path)
 	}
       } else
-      valis processRules(Ss,Typer,ArgType,ResltTp,ErTp,[Rl,..Rls],Deflt,Env,Outer,Path)
+      valis processRules(Ss,Typer,ArgType,ResltTp,[Rl,..Rls],Deflt,Env,Outer,Path)
     } else{
       reportError("$(St) not a valid procedure rule",locOf(St));
       valis []
     }
   }
 
-  processRule:(option[locn],ast,option[ast],ast,argTyper,cons[tipe],tipe,tipe,dict,dict,string) => prle.
-  processRule(Lc,As,Cnd,B,Typer,ArgType,ResltTp,ErTp,Env,Outer,Path) => valof{
-    (Args,ACnd,E0) = Typer(As,ArgType,ErTp,Outer,Path);
+  processRule:(option[locn],ast,option[ast],ast,argTyper,cons[tipe],tipe,dict,dict,string) => prle.
+  processRule(Lc,As,Cnd,B,Typer,ArgType,ResltTp,Env,Outer,Path) => valof{
+    (Args,ACnd,E0) = Typer(As,ArgType,Outer,Path);
 
     if Wh?=Cnd then{
-      (Cond,E1) = checkCond(Wh,ErTp,E0,Path);
-      (Body,_,_) = checkAction(B,ResltTp,ErTp,.noVal,E1,[],Path);
+      (Cond,E1) = checkCond(Wh,E0,Path);
+      (Body,_,_) = checkAction(B,ResltTp,.noVal,E1,[],Path);
 
       valis .prle(Lc,Args,mergeGoal(Lc,ACnd,.some(Cond)),Body)
     } else{
-      (Body,_,_) = checkAction(B,ResltTp,ErTp,.noVal,E0,[],Path);
+      (Body,_,_) = checkAction(B,ResltTp,.noVal,E0,[],Path);
       valis .prle(Lc,Args,ACnd,Body)
     }
   }
 
   -- the action-case counterpart of processCaseEqns/processCaseEqn.
-  processCaseRules:(cons[ast],tipe,tipe,tipe,cons[prle],option[prle],dict,dict,string) => cons[prle].
-  processCaseRules([],_,_,_,Rls,.none,_,_,_) => reverse(Rls).
-  processCaseRules([],_,_,_,Rls,.some(Dflt),_,_,_) => reverse([Dflt,..Rls]).
-  processCaseRules([St,..Ss],GTp,ResltTp,ErTp,Rls,Deflt,Env,Outer,Path) => valof{
+  processCaseRules:(cons[ast],tipe,tipe,cons[prle],option[prle],dict,dict,string) => cons[prle].
+  processCaseRules([],_,_,Rls,.none,_,_,_) => reverse(Rls).
+  processCaseRules([],_,_,Rls,.some(Dflt),_,_,_) => reverse([Dflt,..Rls]).
+  processCaseRules([St,..Ss],GTp,ResltTp,Rls,Deflt,Env,Outer,Path) => valof{
     if (Lc,_,IsDeflt,Arg,Cnd,R) ?= isProcedure(St) then{
-      Rl = processCaseRule(Lc,Arg,Cnd,R,GTp,ResltTp,ErTp,Outer,Path);
+      Rl = processCaseRule(Lc,Arg,Cnd,R,GTp,ResltTp,Outer,Path);
       if IsDeflt then{
 	if DRl ?= Deflt then{
 	  reportError("cannot have more than one default, other one at $(locOf(DRl))",
 	    locOf(St));
 	  valis []
 	} else{
-	  valis processCaseRules(Ss,GTp,ResltTp,ErTp,Rls,.some(Rl),Env,Outer,Path)
+	  valis processCaseRules(Ss,GTp,ResltTp,Rls,.some(Rl),Env,Outer,Path)
 	}
       } else
-      valis processCaseRules(Ss,GTp,ResltTp,ErTp,[Rl,..Rls],Deflt,Env,Outer,Path)
+      valis processCaseRules(Ss,GTp,ResltTp,[Rl,..Rls],Deflt,Env,Outer,Path)
     } else{
       reportError("$(St) not a valid case rule",locOf(St));
       valis []
     }
   }
 
-  processCaseRule:(option[locn],ast,option[ast],ast,tipe,tipe,tipe,dict,string) => prle.
-  processCaseRule(Lc,As,Cnd,B,GTp,ResltTp,ErTp,Outer,Path) => valof{
-    (Ptn,ACnd,E0) = typeOfPtn(As,GTp,ErTp,Outer,Path);
+  processCaseRule:(option[locn],ast,option[ast],ast,tipe,tipe,dict,string) => prle.
+  processCaseRule(Lc,As,Cnd,B,GTp,ResltTp,Outer,Path) => valof{
+    (Ptn,ACnd,E0) = typeOfPtn(As,GTp,Outer,Path);
 
     if Wh?=Cnd then{
-      (Cond,E1) = checkCond(Wh,ErTp,E0,Path);
-      (Body,_,_) = checkAction(B,ResltTp,ErTp,.noVal,E1,[],Path);
+      (Cond,E1) = checkCond(Wh,E0,Path);
+      (Body,_,_) = checkAction(B,ResltTp,.noVal,E1,[],Path);
 
       valis .prle(Lc,[Ptn],mergeGoal(Lc,ACnd,.some(Cond)),Body)
     } else{
-      (Body,_,_) = checkAction(B,ResltTp,ErTp,.noVal,E0,[],Path);
+      (Body,_,_) = checkAction(B,ResltTp,.noVal,E0,[],Path);
       valis .prle(Lc,[Ptn],ACnd,Body)
     }
   }
 
-  checkVar:(string,tipe,tipe,option[locn],ast,dict,dict,string) => (cons[canonDef],cons[decl]).
-  checkVar(Nm,Tp,ErTp,Lc,Stmt,Env,Outer,Path) => valof{
+  checkVar:(string,tipe,option[locn],ast,dict,dict,string) => (cons[canonDef],cons[decl]).
+  checkVar(Nm,Tp,Lc,Stmt,Env,Outer,Path) => valof{
     if traceCanon! then
       showMsg("check definition $(Stmt)\:$(Tp)@$(Lc)");
 
@@ -499,7 +500,7 @@ star.compiler.checker{
     (Cx,VarTp) = deConstrain(ETp);
     Es = declareConstraints(Lc,Cx,declareTypeVars(Q,Outer));
     if (_,Lhs,R) ?= isDefn(Stmt) then{
-      Val = typeOfExp(R,VarTp,ErTp,Es,Path);
+      Val = typeOfExp(R,VarTp,Es,Path);
       FullNm = qualifiedName(Path,.valMark,Nm);
       if traceCanon! then
 	showMsg("definition $(.varDef(Lc,Nm,FullNm,Val,Cx,Tp))");
@@ -514,7 +515,7 @@ star.compiler.checker{
     else if (_,Lhs,R) ?= isAssignment(Stmt) then{
       Vt = newTypeVar("V");
       if sameType(refType(Vt),VarTp,Env) then {
-	Val = typeOfExp(R,Vt,ErTp,Es,Path);
+	Val = typeOfExp(R,Vt,Es,Path);
 	FullNm = qualifiedName(Path,.valMark,Nm);
 
 	if traceCanon! then
@@ -567,7 +568,7 @@ star.compiler.checker{
 
 	Es = declareConstraints(Lc,Cx,declareTypeVars(BV,Outer));
 
-	Impl = typeOfExp(B,ConTp,.voidType,Es,Path);
+	Impl = typeOfExp(B,ConTp,Es,Path);
 	ImplNm = implementationName(.conTract(CnNm,CnTps,CnDps));
 	ImplVrNm = qualifiedName(Path,.valMark,ImplNm);
 	ImplTp = rebind(BV,reConstrainType(Cx,ConTp),Es);
@@ -590,29 +591,29 @@ star.compiler.checker{
     }
   }
 
-  typeOfPtn:(ast,tipe,tipe,dict,string) => (canon,option[canon],dict).
-  typeOfPtn(A,Tp,_,Env,_) where isAnon(A) => (.anon(locOf(A),Tp),.none,Env).
-  typeOfPtn(A,Tp,ErTp,Env,Path) where (Lc,Id) ?= isName(A) && varDefined(Id,Env) => valof{
+  typeOfPtn:(ast,tipe,dict,string) => (canon,option[canon],dict).
+  typeOfPtn(A,Tp,Env,_) where isAnon(A) => (.anon(locOf(A),Tp),.none,Env).
+  typeOfPtn(A,Tp,Env,Path) where (Lc,Id) ?= isName(A) && varDefined(Id,Env) => valof{
     V = genName(Lc,Id);
-    (Ptn,PCond,Ev0) = typeOfPtn(V,Tp,ErTp,Env,Path);
-    (Cond,Ev1) = checkCond(binary(Lc,"==",V,A),ErTp,Ev0,Path);
+    (Ptn,PCond,Ev0) = typeOfPtn(V,Tp,Env,Path);
+    (Cond,Ev1) = checkCond(binary(Lc,"==",V,A),Ev0,Path);
     valis (Ptn,mergeGoal(Lc,PCond,.some(Cond)),Ev1)
   }.
-  typeOfPtn(A,Tp,_,Env,Path) where (Lc,Id) ?= isName(A) => valof{
+  typeOfPtn(A,Tp,Env,Path) where (Lc,Id) ?= isName(A) => valof{
     Ev = declareVar(Id,Id,Lc,Tp,faceOfType(Tp,Env),Env);
 
     valis (.vr(Lc,Id,Tp),.none,Ev)
   }
-  typeOfPtn(A,Tp,ErTp,Env,Path) where _ ?= isEnumSymb(A) => valof{
-    Enm = typeOfExp(A,Tp,ErTp,Env,Path);
+  typeOfPtn(A,Tp,Env,Path) where _ ?= isEnumSymb(A) => valof{
+    Enm = typeOfExp(A,Tp,Env,Path);
     valis (Enm,.none,Env)
   }
-  typeOfPtn(A,Tp,ErTp,Env,Path) where isLitAst(A) => valof{
-    Exp = typeOfExp(A,Tp,ErTp,Env,Path);
+  typeOfPtn(A,Tp,Env,Path) where isLitAst(A) => valof{
+    Exp = typeOfExp(A,Tp,Env,Path);
     valis (Exp,.none,Env)
   }
 
-  typeOfPtn(A,Tp,ErTp,Env,Path) where (Lc,E,T) ?= isTypeAnnotation(A) && (_,Id) ?= isName(E) => valof{
+  typeOfPtn(A,Tp,Env,Path) where (Lc,E,T) ?= isTypeAnnotation(A) && (_,Id) ?= isName(E) => valof{
     if traceCanon! then
       showMsg("type annotated var $(Id)\:$(T)");
 
@@ -625,7 +626,7 @@ star.compiler.checker{
     Ev = declareVr(Id,Lc,Tp,(OLc,_,D) => .vr(OLc,Id,Tp),.none,Env);
     valis (.vr(Lc,Id,Tp),.none,Ev)
   }
-  typeOfPtn(A,Tp,ErTp,Env,Path) where (Lc,E,T) ?= isTypeAnnotation(A) => valof{
+  typeOfPtn(A,Tp,Env,Path) where (Lc,E,T) ?= isTypeAnnotation(A) => valof{
     if traceCanon! then
       showMsg("type annotated pattern $(E)\:$(T)");
 
@@ -637,55 +638,55 @@ star.compiler.checker{
     checkType(E,Tp,ETp,Env);
     if traceCanon! then
       showMsg("type annotated ptn $(E), check against $(ETp)");
-    valis typeOfPtn(E,ETp,ErTp,Env,Path)
+    valis typeOfPtn(E,ETp,Env,Path)
   }.
-  typeOfPtn(A,Tp,ErTp,Env,Path) where (Lc,E,C) ?= isWhere(A) => valof{
-    (Ptn,PCond,Ev0) = typeOfPtn(E,Tp,ErTp,Env,Path);
-    (Cond,Ev1) = checkCond(C,ErTp,Ev0,Path);
+  typeOfPtn(A,Tp,Env,Path) where (Lc,E,C) ?= isWhere(A) => valof{
+    (Ptn,PCond,Ev0) = typeOfPtn(E,Tp,Env,Path);
+    (Cond,Ev1) = checkCond(C,Ev0,Path);
     valis (Ptn,mergeGoal(Lc,PCond,.some(Cond)),Ev1)
   }.
-  typeOfPtn(A,Tp,ErTp,Env,Path) where (_,[El]) ?= isRndTpl(A) && ~ _ ?= isRndTpl(El) =>
-    typeOfPtn(El,Tp,ErTp,Env,Path).
-  typeOfPtn(A,Tp,ErTp,Env,Path) where (Lc,Els) ?= isRndTpl(A) => valof{
+  typeOfPtn(A,Tp,Env,Path) where (_,[El]) ?= isRndTpl(A) && ~ _ ?= isRndTpl(El) =>
+    typeOfPtn(El,Tp,Env,Path).
+  typeOfPtn(A,Tp,Env,Path) where (Lc,Els) ?= isRndTpl(A) => valof{
     Tvs = genTpVars(Els);
     checkType(A,.tupleType(Tvs),Tp,Env);
-    (Ptns,Cond,Ev) = typeOfPtns(Els,Tvs,ErTp,Lc,.none,[],Env,Path);
+    (Ptns,Cond,Ev) = typeOfPtns(Els,Tvs,Lc,.none,[],Env,Path);
     valis (.tple(Lc,Ptns),Cond,Ev)
   }
-  typeOfPtn(A,Tp,ErTp,Env,Path) where (Lc,Op,Els) ?= isEnumCon(A) => valof{
+  typeOfPtn(A,Tp,Env,Path) where (Lc,Op,Els) ?= isEnumCon(A) => valof{
     Ats = genTpVars(Els);
-    Fun = typeOfExp(Op,consType(Ats,Tp),ErTp,Env,Path);
+    Fun = typeOfExp(Op,consType(Ats,Tp),Env,Path);
 
     (Q,Cx,Tps) = evidenceList(Ats,Env);
     Base = declareConstraints(Lc,Cx,declareTypeVars(Q,pushScope(Env)));
 
-    (Args,Cond,Ev) = typeOfArgsPtn(Els,Tps,ErTp,Lc,Base,Path);
+    (Args,Cond,Ev) = typeOfArgsPtn(Els,Tps,Lc,Base,Path);
 
     valis (.apply(Lc,Fun,Args,Tp),Cond,Ev)
   }
-  typeOfPtn(A,Tp,ErTp,Env,Path) where (Lc,Op,Ss) ?= isBrTerm(A) && (OLc,Nm)?=isName(Op) => valof{
+  typeOfPtn(A,Tp,Env,Path) where (Lc,Op,Ss) ?= isBrTerm(A) && (OLc,Nm)?=isName(Op) => valof{
     if traceCanon! then
       showMsg("labeled record ptn: $(A)");
     At = newTypeVar("A");
-    Fun = typeOfExp(Op,.structType(At,Tp),ErTp,Env,Path);
+    Fun = typeOfExp(Op,.structType(At,Tp),Env,Path);
 
     (Q,ETp) = evidence(deRef(At),Env);
     try{
       FaceTp = ? faceOfType(ETp,Env);
       (Cx,Face) = deConstrain(FaceTp);
       Base = declareConstraints(Lc,Cx,declareTypeVars(Q,pushScope(Env)));
-      (Els,Cond,Ev) = typeOfElementPtns(Ss,Face,ErTp,Base,Path,.none,[]);
+      (Els,Cond,Ev) = typeOfElementPtns(Ss,Face,Base,Path,.none,[]);
       Args = fillinElementPtns(Lc,Els,Face);
 
       valis (.apply(Lc,Fun,Args,Tp),Cond,Ev)
     } catch {
-      _ do {
+      (_:exception) do {
 	reportError("$(At) has no fields",Lc);
 	valis (.anon(Lc,Tp),.none,Env)
       }
     }
   }
-  typeOfPtn(A,Tp,_,Env,_) => valof{
+  typeOfPtn(A,Tp,Env,_) => valof{
     Lc = locOf(A);
     reportError("illegal pattern: $(A), expecting a $(Tp)",Lc);
     valis (.anon(Lc,Tp),.none,Env)
@@ -693,34 +694,34 @@ star.compiler.checker{
 
   typeOfArgPtn:argTyper.
 
-  typeOfArgPtn(A,Tps,ErTp,Env,Path) where (Lc,Els) ?= isRndTpl(A) => valof{
+  typeOfArgPtn(A,Tps,Env,Path) where (Lc,Els) ?= isRndTpl(A) => valof{
     Tvs = genTpVars(Els);
     checkArgTypes(A,Tvs,Tps,Env);
-    (Ptns,Cond,Ev) = typeOfPtns(Els,Tvs,ErTp,Lc,.none,[],Env,Path);
+    (Ptns,Cond,Ev) = typeOfPtns(Els,Tvs,Lc,.none,[],Env,Path);
 
     valis (Ptns,Cond,Ev)
   }
-  typeOfArgPtn(A,[T],ErTp,Env,Path) => valof{
-    (Pt, Cond, Ev) = typeOfPtn(A,T,ErTp,Env,Path);
+  typeOfArgPtn(A,[T],Env,Path) => valof{
+    (Pt, Cond, Ev) = typeOfPtn(A,T,Env,Path);
     valis ([Pt], Cond, Ev)
   }
-  typeOfArgPtn(A,Tps,_,Env,_) => valof{
+  typeOfArgPtn(A,Tps,Env,_) => valof{
     reportError("expecting $([|Tps|]) arguments, not $(A)",locOf(A));
     valis ([],.none,Env)
   }
 
-  typeOfArgsPtn:(cons[ast],cons[tipe],tipe,option[locn],dict,string) =>
+  typeOfArgsPtn:(cons[ast],cons[tipe],option[locn],dict,string) =>
     (cons[canon],option[canon],dict).
-  typeOfArgsPtn(Els,Tps,ErTp,Lc,Env,Path) => typeOfPtns(Els,Tps,ErTp,Lc,.none,[],Env,Path).
+  typeOfArgsPtn(Els,Tps,Lc,Env,Path) => typeOfPtns(Els,Tps,Lc,.none,[],Env,Path).
 
-  typeOfElementPtns:(cons[ast],tipe,tipe,dict,string,option[canon],cons[(string,canon)]) =>
+  typeOfElementPtns:(cons[ast],tipe,dict,string,option[canon],cons[(string,canon)]) =>
     (cons[(string,canon)],option[canon],dict).
-  typeOfElementPtns([],_,_,Env,_,Cnd,Prs) => (Prs,Cnd,Env).
-  typeOfElementPtns([D,..Ds],Tp,ErTp,Env,Pth,Cnd,SoFr) => valof{
+  typeOfElementPtns([],_,Env,_,Cnd,Prs) => (Prs,Cnd,Env).
+  typeOfElementPtns([D,..Ds],Tp,Env,Pth,Cnd,SoFr) => valof{
     if (Lc,Lhs,R) ?= isDefn(D) && (_,Nm) ?= isName(Lhs) then{
       if FTp ?= fieldInFace(Tp,Nm) then{
-	(Ptn,C1,Ev) = typeOfPtn(R,FTp,ErTp,Env,Pth);
-	valis typeOfElementPtns(Ds,Tp,ErTp,Ev,Pth,mergeGoal(Lc,Cnd,C1),[(Nm,Ptn),..SoFr])
+	(Ptn,C1,Ev) = typeOfPtn(R,FTp,Env,Pth);
+	valis typeOfElementPtns(Ds,Tp,Ev,Pth,mergeGoal(Lc,Cnd,C1),[(Nm,Ptn),..SoFr])
       } else{
 	reportError("Field $(Nm) is not a legal element of $(Tp)",locOf(D));
 	valis ([],.none,Env)
@@ -741,56 +742,56 @@ star.compiler.checker{
 
   project1(L) => (L//snd).
 
-  typeOfPtns:(cons[ast],cons[tipe],tipe,option[locn],option[canon],cons[canon],dict,string) =>
+  typeOfPtns:(cons[ast],cons[tipe],option[locn],option[canon],cons[canon],dict,string) =>
     (cons[canon],option[canon],dict).
-  typeOfPtns([],[],_,_,Cond,Els,Env,_) => (reverse(Els),Cond,Env).
-  typeOfPtns([P,..Ps],[T,..Ts],ErTp,_,Cnd,Els,Env,Path) => valof{
-    (Pt,C,E0) = typeOfPtn(P,T,ErTp,Env,Path);
-    valis typeOfPtns(Ps,Ts,ErTp,locOf(P),mergeGoal(locOf(P),Cnd,C),[Pt,..Els],E0,Path)
+  typeOfPtns([],[],_,Cond,Els,Env,_) => (reverse(Els),Cond,Env).
+  typeOfPtns([P,..Ps],[T,..Ts],_,Cnd,Els,Env,Path) => valof{
+    (Pt,C,E0) = typeOfPtn(P,T,Env,Path);
+    valis typeOfPtns(Ps,Ts,locOf(P),mergeGoal(locOf(P),Cnd,C),[Pt,..Els],E0,Path)
   }
-  typeOfPtns([],[T,.._],_,Lc,Cnd,Els,Env,_) => valof{
+  typeOfPtns([],[T,.._],Lc,Cnd,Els,Env,_) => valof{
     reportError("insufficient arguments, expecting a $(T)",Lc);
     valis (reverse(Els),Cnd,Env)
   }
-  typeOfPtns([P,.._],[],_,_,Cnd,Els,Env,_) => valof{
+  typeOfPtns([P,.._],[],_,Cnd,Els,Env,_) => valof{
     reportError("too many arguments: $(P)",locOf(P));
     valis (reverse(Els),Cnd,Env)
   }
 
-  typeOfExp:(ast,tipe,tipe,dict,string) => canon.
-  typeOfExp(A,Tp,_,Env,Path) where isAnon(A) => valof{
+  typeOfExp:(ast,tipe,dict,string) => canon.
+  typeOfExp(A,Tp,Env,Path) where isAnon(A) => valof{
     Lc = locOf(A);
     reportError("anonymous variable not permitted in expression",Lc);
     valis .anon(Lc,Tp)
   }
-  typeOfExp(A,Tp,_,Env,_) where isUnreachable(A) => .unreach(locOf(A),Tp).
-  typeOfExp(A,Tp,_,Env,Path) where (Lc,Id) ?= isName(A) =>
+  typeOfExp(A,Tp,Env,_) where isUnreachable(A) => .unreach(locOf(A),Tp).
+  typeOfExp(A,Tp,Env,Path) where (Lc,Id) ?= isName(A) =>
     typeOfVar(Lc,Id,Tp,.true,Env,Path).
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,Nm) ?= isEnumSymb(A) => valof{
-    Fun = typeOfExp(.nme(Lc,Nm),consType([],Tp),ErTp,Env,Path);
+  typeOfExp(A,Tp,Env,Path) where (Lc,Nm) ?= isEnumSymb(A) => valof{
+    Fun = typeOfExp(.nme(Lc,Nm),consType([],Tp),Env,Path);
     valis .apply(Lc,Fun,[],Tp)
   }
-  typeOfExp(A,Tp,_,Env,Path) where (Lc,Ix) ?= isInt(A)  => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,Ix) ?= isInt(A)  => valof{
     checkType(A,intType,Tp,Env);
     valis .intr(Lc,Ix)
   }
-  typeOfExp(A,Tp,_,Env,Path) where (Lc,Ix) ?= isBig(A)  => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,Ix) ?= isBig(A)  => valof{
     checkType(A,bigintType,Tp,Env);
     valis .bintr(Lc,Ix)
   }
-  typeOfExp(A,Tp,_,Env,Path) where (Lc,Dx) ?= isFlt(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,Dx) ?= isFlt(A) => valof{
     checkType(A,fltType,Tp,Env);
     valis .flt(Lc,Dx)
   }.
-  typeOfExp(A,Tp,_,Env,Path) where (Lc,Cx) ?= isChr(A)  => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,Cx) ?= isChr(A)  => valof{
     checkType(A,chrType,Tp,Env);
     valis .kar(Lc,Cx)
   }
-  typeOfExp(A,Tp,_,Env,Path) where (Lc,Sx) ?= isStr(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,Sx) ?= isStr(A) => valof{
     checkType(A,strType,Tp,Env);
     valis .strng(Lc,Sx)
   }.
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,E,T) ?= isTypeAnnotation(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,E,T) ?= isTypeAnnotation(A) => valof{
     if traceCanon! then
       showMsg("type annotated expression $(E)\:$(T)");
     ETp = parseType(T,Env);
@@ -800,16 +801,16 @@ star.compiler.checker{
 
     checkType(E,Tp,ETp,Env);
 
-    valis typeOfExp(E,ETp,ErTp,Env,Path)
+    valis typeOfExp(E,ETp,Env,Path)
   }.
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,R,F) ?= isFieldAcc(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,R,F) ?= isFieldAcc(A) => valof{
     RcTp = newTypeVar("R");
-    Rc = typeOfExp(R,RcTp,ErTp,Env,Path);
+    Rc = typeOfExp(R,RcTp,Env,Path);
     valis .dot(Lc,Rc,F,Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,R,Ix) ?= isTupleAcc(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,R,Ix) ?= isTupleAcc(A) => valof{
     RtTp = newTypeVar("R");
-    Rc = typeOfExp(R,RtTp,ErTp,Env,Path);
+    Rc = typeOfExp(R,RtTp,Env,Path);
     if _ ?= isTupleType(RtTp) then
       valis .tdot(Lc,Rc,Ix,Tp)
     else{
@@ -817,107 +818,101 @@ star.compiler.checker{
       valis .anon(Lc,Tp)
     }
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,R,Fld,V) ?= isRecordUpdate(A) => valof{
-    Rc = typeOfExp(R,Tp,ErTp,Env,Path);
+  typeOfExp(A,Tp,Env,Path) where (Lc,R,Fld,V) ?= isRecordUpdate(A) => valof{
+    Rc = typeOfExp(R,Tp,Env,Path);
     VTp = newTypeVar("_V");
-    Vl = typeOfExp(V,VTp,ErTp,Env,Path);
+    Vl = typeOfExp(V,VTp,Env,Path);
     valis .update(Lc,Rc,Fld,Vl)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,T,L,R) ?= isConditional(A) => valof{
-    (Tst,E0) = checkCond(T,ErTp,Env,Path);
-    Thn = typeOfExp(L,Tp,ErTp,E0,Path);
-    Els = typeOfExp(R,Tp,ErTp,Env,Path);
+  typeOfExp(A,Tp,Env,Path) where (Lc,T,L,R) ?= isConditional(A) => valof{
+    (Tst,E0) = checkCond(T,Env,Path);
+    Thn = typeOfExp(L,Tp,E0,Path);
+    Els = typeOfExp(R,Tp,Env,Path);
     valis .cond(Lc,Tst,Thn,Els)
   }.
-  typeOfExp(A,Tp,ErTp,Env,Path) where _ ?= isConjunct(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where _ ?= isConjunct(A) => valof{
     checkType(A,boolType,Tp,Env);
-    (Gl,_) = checkCond(A,ErTp,Env,Path);
+    (Gl,_) = checkCond(A,Env,Path);
     valis Gl
   }.
-  typeOfExp(A,Tp,ErTp,Env,Path) where _ ?= isDisjunct(A)  => valof{
+  typeOfExp(A,Tp,Env,Path) where _ ?= isDisjunct(A)  => valof{
     checkType(A,boolType,Tp,Env);
-    (Gl,_) = checkCond(A,ErTp,Env,Path);
+    (Gl,_) = checkCond(A,Env,Path);
     valis Gl
   }.
-  typeOfExp(A,Tp,ErTp,Env,Path) where _ ?= isNegation(A)  => valof{
+  typeOfExp(A,Tp,Env,Path) where _ ?= isNegation(A)  => valof{
     checkType(A,boolType,Tp,Env);
-    (Gl,_) = checkCond(A,ErTp,Env,Path);
+    (Gl,_) = checkCond(A,Env,Path);
     valis Gl
   }.
-  typeOfExp(A,Tp,ErTp,Env,Path) where _ ?= isMatch(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where _ ?= isMatch(A) => valof{
     checkType(A,boolType,Tp,Env);
-    (Gl,_) = checkCond(A,ErTp,Env,Path);
+    (Gl,_) = checkCond(A,Env,Path);
     valis Gl
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,G,Cases) ?= isCase(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,G,Cases) ?= isCase(A) => valof{
     GTp = newTypeVar("_e");
-    Gv = typeOfExp(G,GTp,ErTp,Env,Path);
+    Gv = typeOfExp(G,GTp,Env,Path);
 
-    Rules = processCaseEqns(Cases,GTp,Tp,ErTp,[],.none,Env,Env,Path);
+    Rules = processCaseEqns(Cases,GTp,Tp,[],.none,Env,Env,Path);
 
 --    checkPtnCoverage(Rules//((.eqn(_,Ptn,_,_))=>Ptn),Env,GTp);
     valis .csexp(Lc,Gv,Rules,Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,C) ?= isCellRef(A) => valof{
-    Cl = typeOfExp(C,refType(Tp),ErTp,Env,Path);
+  typeOfExp(A,Tp,Env,Path) where (Lc,C) ?= isCellRef(A) => valof{
+    Cl = typeOfExp(C,refType(Tp),Env,Path);
     valis .get(Lc,Cl,Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,V) ?= isRef(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,V) ?= isRef(A) => valof{
     VTp = newTypeVar("_C");
-    Vl = typeOfExp(V,VTp,ErTp,Env,Path);
+    Vl = typeOfExp(V,VTp,Env,Path);
     checkType(V,refType(VTp),Tp,Env);
     valis .cell(Lc,Vl,Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (_,[El]) ?= isRndTpl(A) && ~ _ ?= isRndTpl(El) =>
-    typeOfExp(El,Tp,ErTp,Env,Path).
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,Els) ?= isRndTpl(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (_,I) ?= isParen(A) =>
+    typeOfExp(I,Tp,Env,Path).
+  typeOfExp(A,Tp,Env,Path) where (Lc,Els) ?= isTpl(A) => valof{
     Tvs = genTpVars(Els);
     checkType(A,.tupleType(Tvs),Tp,Env);
-    Ptns = typeOfExps(Els,Tvs,ErTp,Lc,[],Env,Path);
+    Ptns = typeOfExps(Els,Tvs,Lc,[],Env,Path);
     valis .tple(Lc,Ptns)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,"⟨⟩",Els) ?= isTpl(A) => valof{
-    Tvs = genTpVars(Els);
-    checkType(A,.tupleType(Tvs),Tp,Env);
-    Ptns = typeOfExps(Els,Tvs,ErTp,Lc,[],Env,Path);
-    valis .tple(Lc,Ptns)
-  }
-  typeOfExp(A,Tp,_,Env,Path) where (Lc,_,Ar,C,R) ?= isLambda(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,_,Ar,C,R) ?= isLambda(A) => valof{
     (Q,ETp) = evidence(Tp,Env);
     (Cx,ProgTp) = deConstrain(ETp);
 
-    (ATp,RTp,ErTp) = splitupProgramType(Lc,Env,ProgTp,guessArgTypes(ProgTp,Ar));
+    (ATp,RTp) = splitupProgramType(Lc,Env,ProgTp,guessArgTypes(ProgTp,Ar));
 
     Es = declareConstraints(Lc,Cx,declareTypeVars(Q,Env));
 
-    (As,ACnd,E0) = typeOfArgPtn(Ar,ATp,ErTp,Es,Path);
+    (As,ACnd,E0) = typeOfArgPtn(Ar,ATp,Es,Path);
 
     LName = genId(Path++"λ");
 
     if Cnd ?= C then {
-      (Cond,E1) = checkCond(Cnd,ErTp,E0,Path);
-      Rep = typeOfExp(R,RTp,ErTp,E1,Path);
+      (Cond,E1) = checkCond(Cnd,E0,Path);
+      Rep = typeOfExp(R,RTp,E1,Path);
 
       valis .lambda(Lc,LName,.eqn(Lc,As,mergeGoal(Lc,ACnd,.some(Cond)),Rep),Tp);
     } else{
-      Rep = typeOfExp(R,RTp,ErTp,E0,Path);
+      Rep = typeOfExp(R,RTp,E0,Path);
       valis .lambda(Lc,LName,.eqn(Lc,As,ACnd,Rep),Tp);
     }
   }
-  typeOfExp(A,Tp,_,Env,Path) where (Lc,_,_,Ar,C,R) ?= isProcedure(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,_,_,Ar,C,R) ?= isProcedure(A) => valof{
     (Q,ETp) = evidence(Tp,Env);
     (Cx,ProgTp) = deConstrain(ETp);
 
     if traceCanon! then
       showMsg("check lambda proc$(A), expected type $(Tp) @ $(Lc)");
 
-    if (ATp,ErTp) ?= isPrType(ProgTp) then{
+    if ATp ?= isPrType(ProgTp) then{
       Es = declareConstraints(Lc,Cx,declareTypeVars(Q,Env));
 
       if traceCanon! then
 	showMsg("expected arg type $(ATp)");
 
-      (As,ACnd,E0) = typeOfArgPtn( Ar,ATp,ErTp,Es,Path);
+      (As,ACnd,E0) = typeOfArgPtn( Ar,ATp,Es,Path);
 
       if traceCanon! then
 	showMsg("lambda arg ptn $(As)\:$(As//typeOf)");
@@ -925,12 +920,12 @@ star.compiler.checker{
       LName = genId(Path++"λ");
 
       if Cnd ?= C then {
-	(Cond,E1) = checkCond(Cnd,ErTp,E0,Path);
-	(Rep,_,_) = checkAction(R,.voidType,ErTp,.noVal,E1,[],Path);
+	(Cond,E1) = checkCond(Cnd,E0,Path);
+	(Rep,_,_) = checkAction(R,.voidType,.noVal,E1,[],Path);
 
 	valis .prc(Lc,LName,.prle(Lc,As,mergeGoal(Lc,ACnd,.some(Cond)),Rep),Tp);
       } else{
-	(Rep,_,_) = checkAction(R,.voidType,ErTp,.noVal,E0,[],Path);
+	(Rep,_,_) = checkAction(R,.voidType,.noVal,E0,[],Path);
 	valis .prc(Lc,LName,.prle(Lc,As,ACnd,Rep),Tp);
       }
     } else{
@@ -938,29 +933,29 @@ star.compiler.checker{
       valis .anon(Lc,Tp)
     }
   }
-  typeOfExp(A,Tp,_ErTp,Env,Path) where (Lc,E) ?= isThunk(A) =>
+  typeOfExp(A,Tp,Env,Path) where (Lc,E) ?= isThunk(A) =>
     typeOfThunk(Lc,E,Tp,Env,Path).
-  typeOfExp(A,Tp,_ErTp,Env,Path) where (Lc,E) ?= isThunkRef(A) => valof{
-    ThExp = typeOfExp(E,thunkType(Tp),.voidType,Env,Path);
+  typeOfExp(A,Tp,Env,Path) where (Lc,E) ?= isThunkRef(A) => valof{
+    ThExp = typeOfExp(E,thunkType(Tp),Env,Path);
 
     if traceCanon! then
       showMsg("thunk ref $(ThExp)\:$(Tp)");
 
     valis .thRef(Lc,ThExp,Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,E) ?= isSuppress(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,E) ?= isSuppress(A) => valof{
     if (ILc,Id)?=isName(E) then {
       valis typeOfVar(ILc,Id,Tp,.false,Env,Path)
     }
     else{
       reportError("expecting an identifier, not $(E)",Lc);
-      valis typeOfExp(E,Tp,ErTp,Env,Path)
+      valis typeOfExp(E,Tp,Env,Path)
     }
   }
-  typeOfExp(A,Tp,ErTp,Env,Pth) where (Lc,Op,Els) ?= isLabeledTheta(A) && (_,Nm)?=isName(Op) => valof{
+  typeOfExp(A,Tp,Env,Pth) where (Lc,Op,Els) ?= isLabeledTheta(A) && (_,Nm)?=isName(Op) => valof{
     FceTp = newTypeVar("_");
     ConTp = .structType(FceTp,Tp);
-    Fun = typeOfExp(Op,ConTp,ErTp,Env,Pth);
+    Fun = typeOfExp(Op,ConTp,Env,Pth);
     (Q,ETp) = evidence(FceTp,Env);
     try{
       FaceTp = ? faceOfType(ETp,Env);
@@ -971,13 +966,13 @@ star.compiler.checker{
 
       valis formTheta(Lc,Fun,Face,Defs,Decls,Tp)
     } catch {
-      _ do {
+      (_:exception) do {
 	reportError("$(FceTp) has no fields",Lc);
 	valis .anon(Lc,Tp)
       }
     }
   }
-  typeOfExp(A,Tp,ErTp,Env,Pth) where (Lc,Op,Els) ?= isBrTerm(A) && (_,Nm)?=isName(Op) => valof{
+  typeOfExp(A,Tp,Env,Pth) where (Lc,Op,Els) ?= isBrTerm(A) && (_,Nm)?=isName(Op) => valof{
     if traceCanon! then{
       showMsg("brace record: $(A)\:$(Tp)");
     };
@@ -985,7 +980,7 @@ star.compiler.checker{
     FceTp = newTypeVar("_");
     ConTp = .structType(FceTp,Tp);
 
-    Fun = typeOfExp(Op,ConTp,ErTp,Env,Pth);
+    Fun = typeOfExp(Op,ConTp,Env,Pth);
 
     (Q,ETp) = evidence(FceTp,Env);
 
@@ -1005,7 +1000,7 @@ star.compiler.checker{
       valis .anon(Lc,Tp)
     }
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,Els) ?= isBrTuple(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,Els) ?= isBrTuple(A) => valof{
     (Defs,XDecls,Decls)=recordEnv(Lc,genNewName(Path,"Γ"),Els,Tp,Env,Env);
 
     sortedFlds = let{
@@ -1076,7 +1071,7 @@ star.compiler.checker{
       valis .anon(locOf(A),Tp)
     }
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,Els,Bnd) ?= isLetRecDef(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,Els,Bnd) ?= isLetRecDef(A) => valof{
     if traceCanon! then
       showMsg("theta env: $(Els)");
 
@@ -1085,11 +1080,11 @@ star.compiler.checker{
     if traceCanon! then
       showMsg("theta decls: $(Decls)");
 
-    El = typeOfExp(Bnd,Tp,ErTp,ThEnv,Path);
+    El = typeOfExp(Bnd,Tp,ThEnv,Path);
 
     valis genLetRec(Defs,Decls,(G,D,E) => .letRec(Lc,G,D,E),El)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,Els,Bnd) ?= isLetDef(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,Els,Bnd) ?= isLetDef(A) => valof{
     (Defs,XDecls,Decls)=recordEnv(Lc,genNewName(Path,"Γ"),Els,.faceType([],[]),Env,Env);
 
     if traceCanon! then{
@@ -1098,62 +1093,61 @@ star.compiler.checker{
     };
 
 
-    El = typeOfExp(Bnd,Tp,ErTp,declareDecls(XDecls,Env),Path);
+    El = typeOfExp(Bnd,Tp,declareDecls(XDecls,Env),Path);
 
     valis foldRight((Gp,I)=>.letExp(Lc,Gp,XDecls++Decls,I),El,sortDefs(Defs))
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,Op,Args) ?= isEnumCon(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,Op,Args) ?= isEnumCon(A) => valof{
     Ats = genTpVars(Args);
-    Fun = typeOfExp(Op,consType(Ats,Tp),ErTp,Env,Path);
+    Fun = typeOfExp(Op,consType(Ats,Tp),Env,Path);
 
     (Q,Cx,Tps) = evidenceList(Ats,Env);
     Base = declareConstraints(Lc,Cx,declareTypeVars(Q,pushScope(Env)));
 
-    valis .apply(Lc,Fun,typeOfExps(Args,Tps,ErTp,Lc,[],Base,Path),Tp)
+    valis .apply(Lc,Fun,typeOfExps(Args,Tps,Lc,[],Base,Path),Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,Op,Args) ?= isRoundTerm(A) =>
-    typeOfRoundTerm(Lc,Op,Args,Tp,ErTp,Env,Path).
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,Ac) ?= isValof(A) => valof{
-    (Act,_,_) = checkActions(Lc,Ac,Tp,ErTp,.mustVal,Env,[],Path);
+  typeOfExp(A,Tp,Env,Path) where (Lc,Op,Args) ?= isRoundTerm(A) =>
+    typeOfRoundTerm(Lc,Op,Args,Tp,Env,Path).
+  typeOfExp(A,Tp,Env,Path) where (Lc,Ac) ?= isValof(A) => valof{
+    (Act,_,_) = checkActions(Lc,Ac,Tp,.mustVal,Env,[],Path);
     valis .vlof(Lc,Act,Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,Body,Rls) ?= isTry(A) => valof{
-    BErTp = newTypeVar("E");
-    ErNm = genNewName(Path,"δ");
-    NB = typeOfExp(Body,Tp,BErTp,Env,Path);
-    HEnv = declareVar(ErNm,ErNm,Lc,BErTp,.none,Env);
-
-    HandlerCase = mkCaseExp(Lc,.nme(Lc,ErNm),Rls);
-    Handler = typeOfExp(HandlerCase,Tp,ErTp,HEnv,Path);
-    valis .trycatch(Lc,NB,.vr(Lc,ErNm,BErTp),Handler,Tp)
+  -- The body is checked with no knowledge of the error type; only the catch
+  -- patterns pin it, and the token is left for the resolver to fill in.
+  typeOfExp(A,Tp,Env,Path) where (Lc,Body,Rls) ?= isTry(A) => valof{
+    ETp = newTypeVar("E");
+    NB = typeOfExp(Body,Tp,Env,Path);
+    Handler = processCaseEqns(Rls,ETp,Tp,[],.none,Env,Env,Path);
+    valis .trycatch(Lc,NB,.anon(Lc,ETp),Handler,Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,E) ?= isThrow(A) => valof{
-    V = typeOfExp(E,ErTp,.voidType,Env,Path);
-    valis .thrw(Lc,V,Tp)
+  typeOfExp(A,Tp,Env,Path) where (Lc,E) ?= isThrow(A) => valof{
+    ETp = newTypeVar("Er");
+    V = typeOfExp(E,ETp,Env,Path);
+    valis .thrw(Lc,.over(Lc,.anon(Lc,ETp),.raIses(ETp)),V,Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,L,R) ?= isSuspend(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,L,R) ?= isSuspend(A) => valof{
     MsgTp = newTypeVar("_M");
     FTp = fiberType(Tp,MsgTp);
-    Tsk = typeOfExp(L,FTp,ErTp,Env,Path);
-    Msg = typeOfExp(R,MsgTp,ErTp,Env,Path);
+    Tsk = typeOfExp(L,FTp,Env,Path);
+    Msg = typeOfExp(R,MsgTp,Env,Path);
     valis .susp(Lc,Tsk,Msg,Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,L,R) ?= isRetire(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,L,R) ?= isRetire(A) => valof{
     TTp = newTypeVar("_T");
     MsgTp = newTypeVar("_M");
     FTp = fiberType(TTp,MsgTp);
-    Tsk = typeOfExp(L,FTp,ErTp,Env,Path);
-    Msg = typeOfExp(R,MsgTp,ErTp,Env,Path);
+    Tsk = typeOfExp(L,FTp,Env,Path);
+    Msg = typeOfExp(R,MsgTp,Env,Path);
     valis .retyre(Lc,Tsk,Msg,Tp)
   }
-  typeOfExp(A,Tp,ErTp,Env,Path) where (Lc,L,R) ?= isResume(A) => valof{
+  typeOfExp(A,Tp,Env,Path) where (Lc,L,R) ?= isResume(A) => valof{
     MsgTp = newTypeVar("_M");
     FTp = fiberType(MsgTp,Tp);
-    Tsk = typeOfExp(L,FTp,ErTp,Env,Path);
-    Msg = typeOfExp(R,MsgTp,ErTp,Env,Path);
+    Tsk = typeOfExp(L,FTp,Env,Path);
+    Msg = typeOfExp(R,MsgTp,Env,Path);
     valis .resum(Lc,Tsk,Msg,Tp)
   }
-  typeOfExp(A,Tp,_,_,_) => valof{
+  typeOfExp(A,Tp,_,_) => valof{
     reportError("cannot type check expression $(A)",locOf(A));
     valis .anon(locOf(A),Tp)
   }.
@@ -1173,51 +1167,54 @@ star.compiler.checker{
     }
   }
 
-  typeOfExps:(cons[ast],cons[tipe],tipe,option[locn],cons[canon],dict,string) =>
+  typeOfExps:(cons[ast],cons[tipe],option[locn],cons[canon],dict,string) =>
     cons[canon].
-  typeOfExps([],[],_,_,Els,Env,_) =>reverse(Els).
-  typeOfExps([P,..Ps],[T,..Ts],ErTp,_,Els,Env,Path) =>
-    typeOfExps(Ps,Ts,ErTp,locOf(P),[typeOfExp(P,T,ErTp,Env,Path),..Els],Env,Path).
-  typeOfExps([],[T,.._],_,Lc,Els,Env,_) => valof{
+  typeOfExps([],[],_,Els,Env,_) =>reverse(Els).
+  typeOfExps([P,..Ps],[T,..Ts],_,Els,Env,Path) =>
+    typeOfExps(Ps,Ts,locOf(P),[typeOfExp(P,T,Env,Path),..Els],Env,Path).
+  typeOfExps([],[T,.._],Lc,Els,Env,_) => valof{
     reportError("insufficient arguments, expecting a $(T)",Lc);
     valis reverse(Els)
   }
-  typeOfExps([P,.._],[],_,_,Els,Env,_) => valof{
+  typeOfExps([P,.._],[],_,Els,Env,_) => valof{
     reportError("too many arguments: $(P)",locOf(P));
     valis reverse(Els)
   }
 
-  -- This is intricate because we want to be careful about exception types
-  typeOfRoundTerm:(option[locn],ast,cons[ast],tipe,tipe,dict,string) => canon.
-  typeOfRoundTerm(Lc,Op,As,Tp,ErTp,Env,Path) => valof{
+  typeOfRoundTerm:(option[locn],ast,cons[ast],tipe,dict,string) => canon.
+  typeOfRoundTerm(Lc,Op,As,Tp,Env,Path) => valof{
     Vrs = genTpVars(As);
     FnTp = newTypeVar("F");
-    FETp = newTypeVar("E");
-    Fun = typeOfExp(Op,FnTp,ErTp,Env,Path);
+    Fun = typeOfExp(Op,FnTp,Env,Path);
 
-    if sameType(FnTp,.funType(Vrs,Tp,FETp),Env) then{
-      Args = typeOfExps(As,Vrs,ErTp,Lc,[],Env,Path);
-
-      if ErTp==.voidType then{
-	if sameType(FETp,.voidType,Env) then
-	  valis .apply(Lc,Fun,Args,Tp)
-	else{
-	  reportError("$(Op)\:$(FnTp) throws $(FETp) outside a try/catch",Lc);
-	  valis .vr(Lc,"_",Tp)
-	}
-      } else if .voidType == FETp then
-	valis .apply(Lc,Fun,Args,Tp)
-      else if sameType(FETp,ErTp,Env) then
-	valis .tapply(Lc,Fun,Args,Tp,ErTp)
-      else{
-	reportError("$(Op) throws $(FETp), which not consistent with $(ErTp)",Lc);
-	valis .vr(Lc,"_",Tp)
-      }
+    if sameType(FnTp,.funType(Vrs,Tp),Env) then{
+      Args = typeOfExps(As,Vrs,Lc,[],Env,Path);
+      valis mkCall(Lc,Fun,Args,Tp)
     } else{
-      reportError("type of $(Op)\:$(FnTp) not consistent with $(.funType(Vrs,Tp,ErTp))",Lc);
+      reportError("type of $(Op)\:$(FnTp) not consistent with $(.funType(Vrs,Tp))",Lc);
       valis .vr(Lc,"_",Tp)
     }
   }
+
+  -- A raising escape needs the token the resolver will supply; its own argument
+  -- list never carries it. Everything else is an ordinary call: a throwing
+  -- callee unwinds from inside, so its caller has nothing to check.
+  callErType:(canon)=>option[tipe].
+  callErType(.over(_,_,.raIses(E))) => .some(E).
+  callErType(.over(_,T,_)) => callErType(T).
+  callErType(_) default => .none.
+
+  calleeName:(canon)=>option[string].
+  calleeName(.over(_,T,_)) => calleeName(T).
+  calleeName(.vr(_,Nm,_)) => .some(Nm).
+  calleeName(.enm(_,Nm,_)) => .some(Nm).
+  calleeName(_) default => .none.
+
+  mkCall:(option[locn],canon,cons[canon],tipe)=>canon.
+  mkCall(Lc,Fun,Args,Tp) where Nm ?= calleeName(Fun) && isEscape(Nm) &&
+      ETp ?= callErType(Fun) =>
+    .escapeCall(Lc,Nm,Args,Tp,.over(Lc,.anon(Lc,ETp),.raIses(ETp))).
+  mkCall(Lc,Fun,Args,Tp) default => .apply(Lc,Fun,Args,Tp).
 
   /*
   Thunk $$ E is mapped to
@@ -1247,117 +1244,114 @@ star.compiler.checker{
 	      .eqn(Lc,[],.none,.cond(Lc,.match(Lc,.svGet(Lc,XVr,SvTp),SavVr),
 		  XVr,
 		  .svSet(Lc,SavVr,
-		    typeOfExp(E,VlTp,.voidType,Env,Path)))),funcType([],Tp)))),Tp),Tp)
+		    typeOfExp(E,VlTp,Env,Path)))),funcType([],Tp)))),Tp),Tp)
   }
 
   actionMode ::= .mustVal | .noVal | .notLast.
 
-  checkAction:(ast,tipe,tipe,actionMode,dict,cons[decl],string) => (canonAction,dict,cons[decl]).
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,[St]) ?= isBrTuple(A) =>
-    checkAction(St,Tp,ErTp,Mode,Env,Dcls,Path).
-  checkAction(A,Tp,_,Mode,Env,Dcls,Path) where (Lc,[]) ?= isBrTuple(A) => valof{
+  checkAction:(ast,tipe,actionMode,dict,cons[decl],string) => (canonAction,dict,cons[decl]).
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,[St]) ?= isBrTuple(A) =>
+    checkAction(St,Tp,Mode,Env,Dcls,Path).
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,[]) ?= isBrTuple(A) => valof{
     isValidLastAct(Lc,Tp,Mode);
     valis (.doNop(Lc),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,L,R) ?= isActionSeq(A) => valof{
-    (LL,E0,D0) = checkAction(L,Tp,ErTp,.notLast,Env,Dcls,Path);
-    (RR,E1,D1) = checkAction(R,Tp,ErTp,Mode,E0,D0,Path);
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,L,R) ?= isActionSeq(A) => valof{
+    (LL,E0,D0) = checkAction(L,Tp,.notLast,Env,Dcls,Path);
+    (RR,E1,D1) = checkAction(R,Tp,Mode,E0,D0,Path);
     valis (.doSeq(Lc,LL,RR),E1,D1)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (_,L) ?= isSoloSeq(A) =>
-    checkAction(L,Tp,ErTp,Mode,Env,Dcls,Path).
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,Lb,Ac) ?= isLbldAction(A) => valof{
-    (RR,E1,_) = checkActions(Lc,Ac,Tp,ErTp,Mode,Env,Dcls,Path);
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (_,L) ?= isSoloSeq(A) =>
+    checkAction(L,Tp,Mode,Env,Dcls,Path).
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,Lb,Ac) ?= isLbldAction(A) => valof{
+    (RR,E1,_) = checkActions(Lc,Ac,Tp,Mode,Env,Dcls,Path);
     valis (.doLbld(Lc,Lb,RR),E1,Dcls)
   }
-  checkAction(A,Tp,_ErTp,Mode,Env,Dcls,_Path) where (Lc,Lb) ?= isBreak(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,_Path) where (Lc,Lb) ?= isBreak(A) => valof{
     isValidLastAct(Lc,Tp,Mode);
     valis (.doBrk(Lc,Lb),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,_Mode,Env,Dcls,Path) where (Lc,E) ?= isValis(A) => valof{
-    V = typeOfExp(E,Tp,ErTp,Env,Path);
+  checkAction(A,Tp,_Mode,Env,Dcls,Path) where (Lc,E) ?= isValis(A) => valof{
+    V = typeOfExp(E,Tp,Env,Path);
     valis (.doValis(Lc,V),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,_Mode,Env,Dcls,Path) where (Lc,E) ?= isThrow(A) => valof{
-    Thrw = typeOfExp(E,ErTp,.voidType,Env,Path);
-    valis (.doThrow(Lc,Thrw),Env,Dcls)
+  checkAction(A,Tp,_Mode,Env,Dcls,Path) where (Lc,E) ?= isThrow(A) => valof{
+    ETp = newTypeVar("Er");
+    Thrw = typeOfExp(E,ETp,Env,Path);
+    valis (.doThrow(Lc,.over(Lc,.anon(Lc,ETp),.raIses(ETp)),Thrw),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,_Mode,Env,Dcls,Path) where (Lc,E,T) ?= isTypeDeclaration(A) && (_,Id) ?= isName(E) => valof{
+  checkAction(A,Tp,_Mode,Env,Dcls,Path) where (Lc,E,T) ?= isTypeDeclaration(A) && (_,Id) ?= isName(E) => valof{
     if traceCanon! then
       showMsg("type annotated var $(Id)\:$(T)");
     valis (.doNop(Lc),Env,[.varDec(Lc,Id,Id,parseType(T,Env)),..Dcls])
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,Lhs,Rhs) ?= isDefn(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,Lhs,Rhs) ?= isDefn(A) => valof{
     isValidLastAct(Lc,Tp,Mode);
     if (ILc,Id) ?= isName(Lhs) then{
       if varDefined(Id,Env) then{
         reportError("May not redefine variable: #(Id)",Lc);
 	valis (.doNop(Lc),Env,Dcls)
       } else if VTp ?= {! VTp | .varDec(_,Id,_,VTp) in Dcls !} then{
-	Val = typeOfExp(Rhs,VTp,ErTp,Env,Path);
+	Val = typeOfExp(Rhs,VTp,Env,Path);
 	Ev = declareVar(Id,Id,Lc,VTp,faceOfType(VTp,Env),Env);
 	valis (.doDefn(Lc,.vr(ILc,Id,VTp),Val),Ev,Dcls)
       } else {
 	VTp = newTypeVar("_VD");
-	Val = typeOfExp(Rhs,VTp,ErTp,Env,Path);
+	Val = typeOfExp(Rhs,VTp,Env,Path);
 	Ev = declareVar(Id,Id,Lc,VTp,faceOfType(Tp,Env),Env);
 	valis (.doDefn(Lc,.vr(ILc,Id,VTp),Val),Ev,Dcls)
       }
     } else if (ILc,Els) ?= isRndTpl(Lhs) then {
       TTp = newTypeVar("_T");
-      (Ptn,PCond,Ev) = typeOfPtn(Lhs,TTp,ErTp,Env,Path);
+      (Ptn,PCond,Ev) = typeOfPtn(Lhs,TTp,Env,Path);
       if C?=PCond then
 	reportError("Not permitted to have where clauses in action $(A)",Lc);
-      Val = typeOfExp(Rhs,TTp,ErTp,Env,Path);
+      Val = typeOfExp(Rhs,TTp,Env,Path);
       valis (.doMatch(Lc,Ptn,Val),Ev,Dcls)
     } else{
       reportError("invalid lhs $(Lhs) of definition",locOf(Lhs));
       valis (.doNop(Lc),Env,Dcls)
     }
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,Lhs,Rhs) ?= isAssignment(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,Lhs,Rhs) ?= isAssignment(A) => valof{
     isValidLastAct(Lc,Tp,Mode);
     XTp = newTypeVar("_VA");
     RfTp = refType(XTp);
     if (ILc,Id) ?= isName(Lhs) && ~ varDefined(Id,Env) then {
-      Val = typeOfExp(Rhs,XTp,ErTp,Env,Path);
+      Val = typeOfExp(Rhs,XTp,Env,Path);
       Ev = declareVar(Id,Id,ILc,RfTp,.none,Env);
       valis (.doDefn(Lc,.vr(ILc,Id,RfTp),.cell(Lc,Val,RfTp)),Ev,Dcls)
     } else{
-      Val = typeOfExp(Rhs,XTp,ErTp,Env,Path);
-      Var = typeOfExp(Lhs,RfTp,ErTp,Env,Path);
+      Val = typeOfExp(Rhs,XTp,Env,Path);
+      Var = typeOfExp(Lhs,RfTp,Env,Path);
       valis (.doAssign(Lc,Var,Val),Env,Dcls)
     }
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,Body,Rls) ?= isTry(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,Body,Rls) ?= isTry(A) => valof{
     ETp = newTypeVar("_E");
-    ErNm = genNewName(Path,"δ");
-    (NB,_,_) = checkAction(Body,Tp,ETp,Mode,Env,Dcls,Path);
-    HEnv = declareVar(ErNm,ErNm,Lc,ETp,.none,Env);
-
-    HandlerCase = mkCaseExp(Lc,.nme(Lc,ErNm),Rls);
-    (Handler,_,_) = checkAction(HandlerCase,Tp,ErTp,Mode,HEnv,Dcls,Path);
-    valis (.doTry(Lc,NB,.vr(Lc,ErNm,ETp),Handler),Env,Dcls)
+    (NB,_,_) = checkAction(Body,Tp,Mode,Env,Dcls,Path);
+    Handler = processCaseRules(Rls,ETp,Tp,[],.none,Env,Env,Path);
+    valis (.doTry(Lc,NB,.anon(Lc,ETp),Handler),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,C,T,E) ?= isIfThenElse(A) => valof{
-    (CC,E0) = checkGoal(C,ErTp,Env,Path);
-    (TT,_,_) = checkAction(T,Tp,ErTp,Mode,E0,Dcls,Path);
-    (EE,_,_) = checkAction(E,Tp,ErTp,Mode,Env,Dcls,Path);
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,C,T,E) ?= isIfThenElse(A) => valof{
+    (CC,E0) = checkGoal(C,Env,Path);
+    (TT,_,_) = checkAction(T,Tp,Mode,E0,Dcls,Path);
+    (EE,_,_) = checkAction(E,Tp,Mode,Env,Dcls,Path);
     valis (.doIfThen(Lc,CC,TT,EE),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,C,T) ?= isIfThen(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,C,T) ?= isIfThen(A) => valof{
     isValidLastAct(Lc,Tp,Mode);
-    (CC,E0) = checkGoal(C,ErTp,Env,Path);
-    (TT,_,_) = checkAction(T,Tp,ErTp,Mode,E0,Dcls,Path);
+    (CC,E0) = checkGoal(C,Env,Path);
+    (TT,_,_) = checkAction(T,Tp,Mode,E0,Dcls,Path);
     valis (.doIfThen(Lc,CC,TT,.doNop(Lc)),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,C,B) ?= isWhileDo(A) => valof{
-    (CC,E0) = checkGoal(C,ErTp,Env,Path);
-    (BB,_,_) = checkAction(B,Tp,ErTp,.notLast,E0,Dcls,Path);
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,C,B) ?= isWhileDo(A) => valof{
+    (CC,E0) = checkGoal(C,Env,Path);
+    (BB,_,_) = checkAction(B,Tp,.notLast,E0,Dcls,Path);
     isValidLastAct(Lc,Tp,Mode);
     valis (.doWhile(Lc,CC,BB),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,Ds,B) ?= isLetDef(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,Ds,B) ?= isLetDef(A) => valof{
     (Defs,XDecls,Decls)=recordEnv(Lc,genNewName(Path,"Γ"),Ds,.faceType([],[]),Env,Env);
 
     if traceCanon! then{
@@ -1365,65 +1359,65 @@ star.compiler.checker{
       showMsg("exported decls: $(XDecls)");
     };
 
-    (Ac,_,_) = checkAction(B,Tp,ErTp,Mode,declareDecls(XDecls,Env),Dcls,Path);
+    (Ac,_,_) = checkAction(B,Tp,Mode,declareDecls(XDecls,Env),Dcls,Path);
     Sorted = sortDefs(Defs);
 
     valis (foldRight((Gp,I)=>.doLet(Lc,Gp,Decls,I),Ac,Sorted),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,Ds,B) ?= isLetRecDef(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,Ds,B) ?= isLetRecDef(A) => valof{
     (Defs,Decls,ThEnv)=thetaEnv(Lc,genNewName(Path,"Γ"),Ds,.faceType([],[]),Env);
-    (Ac,_,_) = checkAction(B,Tp,ErTp,Mode,ThEnv,Dcls,Path);
+    (Ac,_,_) = checkAction(B,Tp,Mode,ThEnv,Dcls,Path);
 
     valis (genLetRec(Defs,Decls,(G,D,E)=>.doLetRec(Lc,G,D,E),Ac),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,G,Cases) ?= isCase(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,G,Cases) ?= isCase(A) => valof{
     ETp = newTypeVar("_e");
-    Gv = typeOfExp(G,ETp,ErTp,Env,Path);
+    Gv = typeOfExp(G,ETp,Env,Path);
 
     if traceCanon! then
       showMsg("handle action case $(A)\:$(Tp)");
 
-    Rules = processCaseRules(Cases,ETp,Tp,ErTp,[],.none,Env,Env,Path);
+    Rules = processCaseRules(Cases,ETp,Tp,[],.none,Env,Env,Path);
 
     valis (.doCase(Lc,Gv,Rules),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,L,R) ?= isSuspend(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,L,R) ?= isSuspend(A) => valof{
     TTp = newTypeVar("_T");
     MsgTp = newTypeVar("_M");
     FTp = fiberType(TTp,MsgTp);
-    Tsk = typeOfExp(L,FTp,ErTp,Env,Path);
-    Msg = typeOfExp(R,MsgTp,ErTp,Env,Path);
+    Tsk = typeOfExp(L,FTp,Env,Path);
+    Msg = typeOfExp(R,MsgTp,Env,Path);
     isValidLastAct(Lc,Tp,Mode);
     valis (.doExp(Lc,.susp(Lc,Tsk,Msg,TTp)),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,_Mode,Env,Dcls,Path) where (Lc,L,R) ?= isRetire(A) => valof{
+  checkAction(A,Tp,_Mode,Env,Dcls,Path) where (Lc,L,R) ?= isRetire(A) => valof{
     TTp = newTypeVar("_T");
     MsgTp = newTypeVar("_M");
     FTp = fiberType(TTp,MsgTp);
-    Tsk = typeOfExp(L,FTp,ErTp,Env,Path);
-    Msg = typeOfExp(R,MsgTp,ErTp,Env,Path);
+    Tsk = typeOfExp(L,FTp,Env,Path);
+    Msg = typeOfExp(R,MsgTp,Env,Path);
     valis (.doExp(Lc,.retyre(Lc,Tsk,Msg,Tp)),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,L,R) ?= isResume(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,L,R) ?= isResume(A) => valof{
     TTp = newTypeVar("_T");
     MsgTp = newTypeVar("_M");
     FTp = fiberType(MsgTp,TTp);
-    Tsk = typeOfExp(L,FTp,ErTp,Env,Path);
-    Msg = typeOfExp(R,MsgTp,ErTp,Env,Path);
+    Tsk = typeOfExp(L,FTp,Env,Path);
+    Msg = typeOfExp(R,MsgTp,Env,Path);
     isValidLastAct(Lc,Tp,Mode);
     valis (.doExp(Lc,.resum(Lc,Tsk,Msg,TTp)),Env,Dcls)
   }
-  checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path) where (Lc,Op,Args) ?= isRoundTerm(A) => valof{
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,Op,Args) ?= isRoundTerm(A) => valof{
     isValidLastAct(Lc,Tp,Mode);
 
-    Call = checkProcCall(Lc,Op,Args,ErTp,Env,Path);
+    Call = checkProcCall(Lc,Op,Args,Env,Path);
     valis (.doExp(Lc,Call),Env,Dcls)
   }
-  checkAction(A,Tp,_ErTp,_Mode,Env,Dcls,_Path) where isUnreachable(A) => valof{
+  checkAction(A,Tp,_Mode,Env,Dcls,_Path) where isUnreachable(A) => valof{
     Lc = locOf(A);
     valis (.doExp(Lc,.unreach(Lc,Tp)),Env,Dcls)
   }
-  checkAction(A,_Tp,_ErTp,_Mode,Env,Dcls,_Path) default => valof{
+  checkAction(A,_Tp,_Mode,Env,Dcls,_Path) default => valof{
     Lc = locOf(A);
     reportError("invalid action $(A)",Lc);
     valis (.doNop(Lc),Env,Dcls)
@@ -1431,76 +1425,39 @@ star.compiler.checker{
 
 
   -- This is intricate because we want to be careful about exception types
-  checkProcCall:(option[locn],ast,cons[ast],tipe,dict,string) => canon.
-  checkProcCall(Lc,Op,As,ErTp,Env,Path) => valof{
+  checkProcCall:(option[locn],ast,cons[ast],dict,string) => canon.
+  checkProcCall(Lc,Op,As,Env,Path) => valof{
     Vrs = genTpVars(As);
     FnTp = newTypeVar("F");
-    FETp = newTypeVar("E");
     RTp = newTypeVar("_");
-    Fun = typeOfExp(Op,FnTp,ErTp,Env,Path);
+    Fun = typeOfExp(Op,FnTp,Env,Path);
 
     if traceCanon! then
       showMsg("Check call: $(Op)($(As)) Op:$(FnTp)");
 
-    if sameType(FnTp,.funType(Vrs,RTp,FETp),Env) then{
-      Args = typeOfExps(As,Vrs,ErTp,Lc,[],Env,Path);
-
-      if traceCanon! then
-	showMsg("Round term type: $(Op)\:$(FnTp), ErTp=$(ErTp), FETp=$(FETp) ");
-
-      if ErTp==.voidType then{
-	if sameType(FETp,.voidType,Env) then
-	  valis .apply(Lc,Fun,Args,RTp)
-	else{
-	  reportError("$(Op)\:$(FnTp) throws $(FETp) outside a try/catch",Lc);
-	  valis .vr(Lc,"_",.voidType)
-	}
-      } else if .voidType == FETp then
-	valis .apply(Lc,Fun,Args,RTp)
-      else if sameType(FETp,ErTp,Env) then
-	valis .tapply(Lc,Fun,Args,RTp,ErTp)
-      else{
-	reportError("$(Op) throws $(FETp), which not consistent with $(ErTp)",Lc);
-	valis .vr(Lc,"_",.voidType)
-      }
+    if sameType(FnTp,.funType(Vrs,RTp),Env) then{
+      Args = typeOfExps(As,Vrs,Lc,[],Env,Path);
+      valis mkCall(Lc,Fun,Args,RTp)
     }
-    else if sameType(FnTp,.prcType(Vrs,FETp),Env) then{
-      Args = typeOfExps(As,Vrs,ErTp,Lc,[],Env,Path);
-
-      if traceCanon! then
-	showMsg("Round term type: $(Op)\:$(FnTp), ErTp=$(ErTp), FETp=$(FETp) ");
-
-      if ErTp==.voidType then{
-	if sameType(FETp,.voidType,Env) then
-	  valis .apply(Lc,Fun,Args,.voidType)
-	else{
-	  reportError("$(Op)\:$(FnTp) throws $(FETp) outside a try/catch",Lc);
-	  valis .vr(Lc,"_",.voidType)
-	}
-      } else if .voidType == FETp then
-	valis .apply(Lc,Fun,Args,.voidType)
-      else if sameType(FETp,ErTp,Env) then
-	valis .tapply(Lc,Fun,Args,.voidType,ErTp)
-      else{
-	reportError("$(Op) throws $(FETp), which not consistent with $(ErTp)",Lc);
-	valis .vr(Lc,"_",.voidType)
-      }
+    else if sameType(FnTp,.prcType(Vrs),Env) then{
+      Args = typeOfExps(As,Vrs,Lc,[],Env,Path);
+      valis mkCall(Lc,Fun,Args,.voidType)
     } else{
-      reportError("type of $(Op)\:$(FnTp) not consistent with $(.prcType(Vrs,ErTp))",Lc);
+      reportError("type of $(Op)\:$(FnTp) not consistent with $(.prcType(Vrs))",Lc);
       valis .vr(Lc,"_",.voidType)
     }
   }
 
 
-  checkActions:(option[locn],cons[ast],tipe,tipe,actionMode,dict,cons[decl],string) => (canonAction,dict,cons[decl]).
-  checkActions(Lc,[],Tp,_ErTp,Mode,Env,Dcls,_Path) => valof{
+  checkActions:(option[locn],cons[ast],tipe,actionMode,dict,cons[decl],string) => (canonAction,dict,cons[decl]).
+  checkActions(Lc,[],Tp,Mode,Env,Dcls,_Path) => valof{
     isValidLastAct(Lc,Tp,Mode);
     valis (.doNop(Lc),Env,Dcls)
   }
-  checkActions(_,[A],Tp,ErTp,Mode,Env,Dcls,Path) => checkAction(A,Tp,ErTp,Mode,Env,Dcls,Path).
-  checkActions(Lc,[A,..As],Tp,ErTp,Mode,Env,Dcls,Path) => valof{
-    (LL,E1,D1) = checkAction(A,Tp,ErTp,.notLast,Env,Dcls,Path);
-    (RR,Ex,Dx) = checkActions(locOf(A),As,Tp,ErTp,Mode,E1,D1,Path);
+  checkActions(_,[A],Tp,Mode,Env,Dcls,Path) => checkAction(A,Tp,Mode,Env,Dcls,Path).
+  checkActions(Lc,[A,..As],Tp,Mode,Env,Dcls,Path) => valof{
+    (LL,E1,D1) = checkAction(A,Tp,.notLast,Env,Dcls,Path);
+    (RR,Ex,Dx) = checkActions(locOf(A),As,Tp,Mode,E1,D1,Path);
     valis (.doSeq(Lc,LL,RR),Ex,Dx)
   }
 
@@ -1519,40 +1476,40 @@ star.compiler.checker{
   mergeCond(_,Gl,.none) => Gl.
   mergeCond(Lc,Gl,.some(G2)) => .conj(Lc,Gl,G2).
 
-  checkCond:(ast,tipe,dict,string) => (canon,dict).
-  checkCond(A,ErTp,Env,Path) => checkGoal(A,ErTp,Env,Path).
+  checkCond:(ast,dict,string) => (canon,dict).
+  checkCond(A,Env,Path) => checkGoal(A,Env,Path).
 
-  checkGoal:(ast,tipe,dict,string) => (canon,dict).
-  checkGoal(A,ErTp,Env,Path) where (Lc,L,R) ?= isConjunct(A) => valof{
-    (Lhs,E0) = checkGoal(L,ErTp,Env,Path);
-    (Rhs,E1) = checkGoal(R,ErTp,E0,Path);
+  checkGoal:(ast,dict,string) => (canon,dict).
+  checkGoal(A,Env,Path) where (Lc,L,R) ?= isConjunct(A) => valof{
+    (Lhs,E0) = checkGoal(L,Env,Path);
+    (Rhs,E1) = checkGoal(R,E0,Path);
     valis (.conj(Lc,Lhs,Rhs),E1)
   }.
-  checkGoal(A,ErTp,Env,Path) where (Lc,L,R) ?= isDisjunct(A) => valof{
-    (Lhs,E0) = checkGoal(L,ErTp,Env,Path);
-    (Rhs,E1) = checkGoal(R,ErTp,Env,Path);
+  checkGoal(A,Env,Path) where (Lc,L,R) ?= isDisjunct(A) => valof{
+    (Lhs,E0) = checkGoal(L,Env,Path);
+    (Rhs,E1) = checkGoal(R,Env,Path);
     valis (.disj(Lc,Lhs,Rhs),mergeDict(E0,E1,Env))
   }.
-  checkGoal(A,ErTp,Env,Path) where (Lc,R) ?= isNegation(A) => valof{
-    (Rhs,_) = checkGoal(R,ErTp,Env,Path);
+  checkGoal(A,Env,Path) where (Lc,R) ?= isNegation(A) => valof{
+    (Rhs,_) = checkGoal(R,Env,Path);
     valis (.neg(Lc,Rhs),Env)
   }.
-  checkGoal(A,ErTp,Env,Path) where (Lc,T,L,R) ?= isConditional(A) => valof{
-    (Tst,E0) = checkGoal(T,ErTp,Env,Path);
-    (Thn,E1) = checkGoal(L,ErTp,E0,Path);
-    (Els,E2) = checkGoal(R,ErTp,Env,Path);
+  checkGoal(A,Env,Path) where (Lc,T,L,R) ?= isConditional(A) => valof{
+    (Tst,E0) = checkGoal(T,Env,Path);
+    (Thn,E1) = checkGoal(L,E0,Path);
+    (Els,E2) = checkGoal(R,Env,Path);
     valis (.cond(Lc,Tst,Thn,Els),mergeDict(E1,E2,Env))
   }.
-  checkGoal(A,ErTp,Env,Path) where (Lc,L,R) ?= isMatch(A) => valof{
+  checkGoal(A,Env,Path) where (Lc,L,R) ?= isMatch(A) => valof{
     PtnTp = newTypeVar("_M");
-    Val = typeOfExp(R,PtnTp,ErTp,Env,Path);
-    (Ptn,PCond,Ev) = typeOfPtn(L,PtnTp,ErTp,Env,Path);
+    Val = typeOfExp(R,PtnTp,Env,Path);
+    (Ptn,PCond,Ev) = typeOfPtn(L,PtnTp,Env,Path);
     valis (mergeCond(Lc,.match(Lc,Ptn,Val),PCond),Ev)
   }
-  checkGoal(A,ErTp,Env,Path) where (_,[Inner]) ?= isRndTpl(A) =>
-    checkGoal(Inner,ErTp,Env,Path).
-  checkGoal(A,ErTp,Env,Path) => valof{
-    Exp = typeOfExp(A,boolType,ErTp,Env,Path);
+  checkGoal(A,Env,Path) where (_,[Inner]) ?= isRndTpl(A) =>
+    checkGoal(Inner,Env,Path).
+  checkGoal(A,Env,Path) => valof{
+    Exp = typeOfExp(A,boolType,Env,Path);
     valis (Exp,Env)
   }
 

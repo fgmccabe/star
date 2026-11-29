@@ -46,13 +46,11 @@ star.compiler.normalize{
   etaConstrained:(eqn,tipe,tipe) => option[(eqn,tipe)].
   etaConstrained(.eqn(ELc,Cvrs,G,Val),LTp,DTp) where arity(DTp) > arity(LTp) => valof{
     (Qx,LQt) = deQuant(LTp);
-    if .funType(CxTps,ITp,_) .= deRef(LQt) &&
-	.funType(ArgTps,ResTp,ErTp) .= deRef(ITp) then{
+    if .funType(CxTps,ITp) .= deRef(LQt) &&
+	.funType(ArgTps,ResTp) .= deRef(ITp) then{
       Xs = ArgTps//(T)=>.vr(ELc,genSym("η"),T);
-      Call = (isThrowingType(ITp) ??
-	  .tapply(ELc,Val,Xs,ResTp,ErTp) ||
-	  .apply(ELc,Val,Xs,ResTp));
-      XTp = reQuant(Qx,.funType(CxTps++ArgTps,ResTp,ErTp));
+      Call = .apply(ELc,Val,Xs,ResTp);
+      XTp = reQuant(Qx,.funType(CxTps++ArgTps,ResTp));
       if traceNormalize! then
 	showMsg("eta-expand constrained definition to $(.eqn(ELc,Cvrs++Xs,G,Call))\:$(XTp)");
       valis .some((.eqn(ELc,Cvrs++Xs,G,Call),XTp))
@@ -117,8 +115,6 @@ star.compiler.normalize{
 
 	ClosEntry =
 	  .fnDef(Lc,ClosureNm,ClosTp,[.cV(Exv,ExTp::ltipe),..ClVars],
-	  (_,ResType,ErTp)?=isThrowingFunType(Tp) ??
-	  .cXCall(Lc,FullNm,ClArgs,reduceTp(ResType),reduceTp(ErTp)) ||
 	  .cCall(Lc,FullNm,ClArgs,reduceTp(funTypeRes(Tp))));
 	if traceNormalize! then
 	  showMsg("closure entry $(ClosEntry):t;");
@@ -129,15 +125,13 @@ star.compiler.normalize{
 
 	ClosEntry =
 	  .fnDef(Lc,ClosureNm,ClosTp,[ClVar,..ClVars],
-	  (_,ResType,ErTp)?=isThrowingFunType(Tp) ??
-	  .cXCall(Lc,FullNm,ClArgs,reduceTp(ResType),reduceTp(ErTp)) ||
 	  .cCall(Lc,FullNm,ClArgs,reduceTp(funTypeRes(Tp))));
 	if traceNormalize! then
 	  showMsg("closure entry $(ClosEntry):t;");
 	valis [Func,ClosEntry,..Ex1]
       }
     } catch {
-      _ do {
+      (_:exception) do {
 	reportError("cannot build matcher for function $(FullNm)",Lc);
 	valis Ex
       }
@@ -169,8 +163,6 @@ star.compiler.normalize{
 	ClosEntry =
 	  .prDef(Lc,ClosureNm,ClosTp,[.cV(Exv,ExTp::ltipe),..ClVars],
 	  .aDo(Lc,
-	    (_,_,ErTp)?=isThrowingFunType(Tp) ??
-	    .cXCall(Lc,FullNm,ClArgs,.vdTipe,reduceTp(ErTp)) ||
 	    .cCall(Lc,FullNm,ClArgs,.vdTipe)));
 	if traceNormalize! then
 	  showMsg("closure entry $(ClosEntry)");
@@ -181,15 +173,13 @@ star.compiler.normalize{
 
 	ClosEntry =
 	  .prDef(Lc,ClosureNm,ClosTp,[ClVar,..ClVars],.aDo(Lc,
-	    (_,_,ErTp)?=isThrowingFunType(Tp) ??
-	    .cXCall(Lc,FullNm,ClArgs,.vdTipe,reduceTp(ErTp)) ||
 	    .cCall(Lc,FullNm,ClArgs,.vdTipe)));
 	if traceNormalize! then
 	  showMsg("closure entry $(ClosEntry)");
 	valis [Proc,ClosEntry,..Ex1]
       }
     } catch {
-      _ do {
+      (_:exception) do {
 	reportError("cannot build matcher for procedure $(FullNm)",Lc);
 	valis Ex
       }
@@ -388,9 +378,10 @@ star.compiler.normalize{
     (LEls,Ex1) = liftExps(Els,Q,Map,Ex);
     valis liftExpCallOp(Lc,Op,LEls,Tp::ltipe,Map,Q,Ex1)
   }
-  liftExp(.tapply(Lc,Op,Els,Tp,ErTp),Map,Q,Ex) => valof{
+  liftExp(.escapeCall(Lc,Nm,Els,Tp,Tk),Map,Q,Ex) => valof{
     (LEls,Ex1) = liftExps(Els,Q,Map,Ex);
-    valis liftThrowingOp(Lc,Op,LEls,Tp::ltipe,ErTp::ltipe,Map,Q,Ex1)
+    (LTk,Ex2) = liftExp(Tk,Map,Q,Ex1);
+    valis (.cXECall(Lc,Nm,LEls,Tp::ltipe,LTk),Ex2)
   }
   liftExp(.dot(Lc,Rc,Fld,Tp),Map,Q,Ex) => valof{
     reportError("unexpected dot expression $(.dot(Lc,Rc,Fld,Tp))",Lc);
@@ -489,15 +480,22 @@ star.compiler.normalize{
 	    .aValis(Lc,Res)),Tp::ltipe),Ex2)
     }
   }
-  liftExp(.trycatch(Lc,B,E,H,Tp),Map,Q,Ex) => valof{
-    (BB,Ex1) = liftExp(B,Map,Q,Ex);
-    (EE,Ex2) = liftExp(E,Map,Q,Ex1);
-    (HH,Ex3) = liftExp(H,Map,Q,Ex2);
-    valis (.cTry(Lc,BB,EE,HH,Tp::ltipe),Ex3)
+  -- The canon try carries no exception variable; it is created here, where the
+  -- Try instruction's error slot needs one, and the handler cases become a
+  -- match over it.
+  liftExp(.trycatch(Lc,B,Tk,H,Tp),Map,Q,Ex) => valof{
+    (TkE,Ex0) = liftExp(Tk,Map,Q,Ex);
+    -- the token is a local of the body, so a lambda in there must capture it
+    (BB,Ex1) = liftExp(B,Map,ptnVars(Tk,Q,[]),Ex0);
+    (Cs,Ex2) = transformEqns(H,Map,Map,Q,.none,Ex1);
+    ErV = genVar("ε",typeOf(Tk)::ltipe);
+    HH = caseMatcher(Lc,Map,ErV,.cAbort(Lc,"no matching handler"),Cs);
+    valis (.cTry(Lc,BB,TkE,.cVar(Lc,ErV),HH,Tp::ltipe),Ex2)
   }
-  liftExp(.thrw(Lc,E,Tp),Map,Q,Ex) => valof{
-    (LE,Ex2) = liftExp(E,Map,Q,Ex);
-    valis (.cThrw(Lc,LE,Tp::ltipe),Ex)
+  liftExp(.thrw(Lc,Tk,E,Tp),Map,Q,Ex) => valof{
+    (TkE,Ex1) = liftExp(Tk,Map,Q,Ex);
+    (LE,Ex2) = liftExp(E,Map,Q,Ex1);
+    valis (.cThrw(Lc,TkE,LE,Tp::ltipe),Ex2)
   }
   liftExp(.resum(Lc,T,M,Tp),Map,Q,Ex) => valof{
     (TT,Ex1) = liftExp(T,Map,Q,Ex);
@@ -558,7 +556,7 @@ star.compiler.normalize{
   liftExpCallOp:(option[locn],canon,cons[cExp],ltipe,nameMap,set[canonVar],cons[cDefn]) =>
     crFlow[cExp].
   liftExpCallOp(Lc,.vr(_,Nm,_),Args,Tp,Map,_,Ex) where isEscape(Nm) =>
-    (.cCall(Lc,Nm,Args,Tp),Ex).
+    (.cECall(Lc,Nm,Args,Tp),Ex).
   liftExpCallOp(Lc,.vr(_,Nm,_),Args,Tp,Map,_,Ex) where Entry ?= lookupVarName(Map,Nm) =>
     implementFunCall(Lc,Entry,Nm,Args,Tp,Map,Ex).
   liftExpCallOp(Lc,.enm(_,Nm,_),Args,Tp,Map,_,Ex) where Entry ?= lookupVarName(Map,Nm) =>
@@ -588,39 +586,6 @@ star.compiler.normalize{
     reportError("illegal variable $(Vr) - $(V)",Lc);
     valis (.cVoid(Lc),[])
   }
-
-  liftThrowingOp:(option[locn],canon,cons[cExp],ltipe,ltipe,nameMap,set[canonVar],cons[cDefn]) =>
-    crFlow[cExp].
-  liftThrowingOp(Lc,.vr(_,Nm,_),Args,Tp,ErTp,Map,_,Ex) where isEscape(Nm) =>
-    (.cXCall(Lc,Nm,Args,Tp,ErTp),Ex).
-  liftThrowingOp(Lc,.vr(_,Nm,_),Args,Tp,ErTp,Map,_,Ex)
-      where Entry ?= lookupVarName(Map,Nm) =>
-    case Entry in {
-    | .moduleFun(_,Fn,_) => (.cXCall(Lc,Fn,Args,Tp,ErTp),Ex)
-    | .localFun(Th,Nm,_,_,_) => valof{
-      V = liftVarExp(Lc,Th,Map);
-      valis (.cXCall(Lc,Nm,[V,..Args],Tp,ErTp),Ex)
-    }
-    | .labelArg(Base,Ix) => valof{
-      V = liftVarExp(Lc,Base,Map);
-      valis (.cXOCall(Lc,.cNth(Lc,V,Ix,.ptr),Args,Tp,ErTp),Ex)
-    }
-    | .thunkArg(Base,VFn,_) =>
-      (.cXOCall(Lc,.cCall(Lc,VFn,[liftVarExp(Lc,Base,Map)],.ptr),Args,Tp,ErTp),Ex)
-    | .globalVar(Nm,GTp) => (.cXOCall(Lc,.cVar(Lc,.cV(Nm,GTp)),Args,Tp,ErTp),Ex)
-    | _ default => valof{
-      reportError("illegal call variable $(Nm)\:$(Entry)",Lc);
-      valis (.cVoid(Lc),[])
-    }
-    }.
-  liftThrowingOp(Lc,Op,Args,Tp,ErTp,Map,Q,Ex) => valof{
-    (LOp,Ex0) = liftExp(Op,Map,Q,Ex);
-    valis (.cXOCall(Lc,LOp,Args,Tp,ErTp),Ex0)
-  }
-  liftThrowingOp(Lc,Op,Args,Tp,_,_,_,_) => valof{
-    reportError("cannot compile function $(Op) applied to $(Args)",Lc);
-    valis (.cVoid(Lc),[])
-  }.
 
   implConstructor:(option[locn],nameMapEntry,string,cons[cExp],nameMap,cons[cDefn]) =>
     crFlow[cExp].
@@ -839,7 +804,7 @@ star.compiler.normalize{
     SV = .cVar(Lc,genVar("_SVr",.ptr));
     X = .cVar(Lc,genVar("ϕ",Tp::ltipe));
 
-    ThDf = .fnDef(Lc,Nm,.fnTipe([typeOf(ThVr)::ltipe],Tp::ltipe,.vdTipe),
+    ThDf = .fnDef(Lc,Nm,.fnTipe([typeOf(ThVr)::ltipe],Tp::ltipe),
       [ThVr::cV],
       .cValof(Lc,
 	.aSeq(Lc,
@@ -888,15 +853,8 @@ star.compiler.normalize{
     Ex1 = transformProcedure(Lc,FullNm,Rls,Tp,Map,Outer,Q,Extra,Ex);
     valis (Fx,Ex1)
   }
-  transformLetDef(.varDef(Lc,_,FullNm,.lambda(_,_,Eqn,LTp),_,DTp),Map,Outer,Q,Extra,Fx,Ex)
-      where (XEqn,XTp) ?= etaConstrained(Eqn,LTp,DTp) => valof{
-    Ex1 = transformFunction(Lc,FullNm,[XEqn],XTp,Map,Outer,Q,Extra,Ex);
-    valis (Fx,Ex1)
-  }
-  transformLetDef(.varDef(Lc,_,FullNm,.lambda(_,_,Eqn,Tp),_,_),Map,Outer,Q,Extra,Fx,Ex) => valof{
-    Ex1 = transformFunction(Lc,FullNm,[Eqn],Tp,Map,Outer,Q,Extra,Ex);
-    valis (Fx,Ex1)
-  }
+  -- No lambda clause here: a let/theta member's decl is a varDec, so promoting
+  -- it to a function leaves the reference with no name-map entry.
   transformLetDef(.varDef(Lc,_,FullNm,Val,Cx,Tp),Map,Outer,Q,.none,Fx,Ex) => valof{
     (Vl,Defs) = liftExp(Val,Outer,Q,Ex);
     valis (Fx,[uniqify(.glDef(Lc,FullNm,Tp::ltipe,Vl)),..Defs])
@@ -979,16 +937,18 @@ star.compiler.normalize{
       valis (.aSeq(Lc,.aDefn(Lc,.cVar(Lc,V),LGv),Res),Ex2)
     }
   }
-  liftAction(.doTry(Lc,B,E,H),Map,Q,Ex) => valof{
-    (BB,Ex1) = liftAction(B,Map,Q,Ex);
-    Q1 = ptnVars(E,Q,[]);
-    (EE,Ex2) = liftPtn(E,Map,Q1,Ex1);
-    (HH,Ex3) = liftAction(H,Map,Q1,Ex2);
-    valis (.aTry(Lc,BB,EE,HH),Ex3)
+  liftAction(.doTry(Lc,B,Tk,H),Map,Q,Ex) => valof{
+    (TkE,Ex0) = liftExp(Tk,Map,Q,Ex);
+    (BB,Ex1) = liftAction(B,Map,ptnVars(Tk,Q,[]),Ex0);
+    (Cs,Ex2) = transformRules(H,Map,Map,Q,.none,Ex1);
+    ErV = genVar("ε",typeOf(Tk)::ltipe);
+    HH = caseMatcher(Lc,Map,ErV,.aAbort(Lc,"no matching handler"),Cs);
+    valis (.aTry(Lc,BB,TkE,.cVar(Lc,ErV),HH),Ex2)
   }
-  liftAction(.doThrow(Lc,E),Map,Q,Ex) => valof{
-    (EE,Ex1) = liftExp(E,Map,Q,Ex);
-    valis (.aThrw(Lc,EE),Ex1)
+  liftAction(.doThrow(Lc,Tk,E),Map,Q,Ex) => valof{
+    (TkE,Ex0) = liftExp(Tk,Map,Q,Ex);
+    (EE,Ex1) = liftExp(E,Map,Q,Ex0);
+    valis (.aThrw(Lc,TkE,EE),Ex1)
   }
   liftAction(.doExp(Lc,E),Map,Q,Ex) => valof{
     (EE,Ex1) = liftExp(E,Map,Q,Ex);
@@ -1012,9 +972,11 @@ star.compiler.normalize{
   varDefs:(cons[canonDef]) => cons[(canonVar,canon)].
   varDefs(Defs) => { V | D in Defs && V?=isVarDef(D) }.
 
-  isVarDef(.varDef(_,_,Nm,Vl,_,Tp)) where ~isFunDef(Vl) =>
+  -- A lambda value is still a var def: only a module-level def, whose decl is a
+  -- funDec, may be promoted to a function (see transformDef).
+  isVarDef(.varDef(_,_,Nm,Vl,_,Tp)) =>
     .some((.var(Nm,Tp),Vl)).
-  isVarDef(.implDef(_,_,Nm,Vl,_,Tp)) where ~isFunDef(Vl) =>
+  isVarDef(.implDef(_,_,Nm,Vl,_,Tp)) =>
     .some((.var(Nm,Tp),Vl)).
   isVarDef(_) default => .none.
 
@@ -1115,6 +1077,6 @@ star.compiler.normalize{
   }
 
   makeFunVars:(ltipe)=>cons[cV].
-  makeFunVars(.fnTipe(As,_,_)) => (As//(T)=>genVar("_",T)).
-  makeFunVars(.prTipe(As,_)) => (As//(T)=>genVar("_",T)).
+  makeFunVars(.fnTipe(As,_)) => (As//(T)=>genVar("_",T)).
+  makeFunVars(.prTipe(As)) => (As//(T)=>genVar("_",T)).
 }

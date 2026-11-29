@@ -9,8 +9,8 @@ star.compiler.ltipe{
   .uni |
   .bool |
   .ptr |
-  .fnTipe(cons[ltipe],ltipe,ltipe) |
-  .prTipe(cons[ltipe],ltipe) |
+  .fnTipe(cons[ltipe],ltipe) |
+  .prTipe(cons[ltipe]) |
   .tplTipe(cons[ltipe]) |
   .vdTipe.
 
@@ -22,10 +22,8 @@ star.compiler.ltipe{
       | .uni => "uni"
       | .bool => "bol"
       | .ptr => "ptr"
-      | .fnTipe(As,R,.vdTipe) => "#(showTp(.tplTipe(As)))->#(showTp(R))"
-      | .fnTipe(As,R,E) => "#(showTp(.tplTipe(As)))->#(showTp(R)) throws #(showTp(E))"
-      | .prTipe(As,.vdTipe) => "#(showTp(.tplTipe(As))){}"
-      | .prTipe(As,E) => "#(showTp(.tplTipe(As))){} throws #(showTp(E))"
+      | .fnTipe(As,R) => "#(showTp(.tplTipe(As)))->#(showTp(R))"
+      | .prTipe(As) => "#(showTp(.tplTipe(As))){}"
       | .tplTipe(As) => "⟪#(interleave(As//showTp,",")*)⟫"
       | .vdTipe => "v"
     }
@@ -40,9 +38,8 @@ star.compiler.ltipe{
       | .uni => .uni.=Tp2
       | .bool => .bool.=Tp2
       | .ptr => .ptr.=Tp2
-      | .fnTipe(A1,R1,E1) => .fnTipe(A2,R2,E2).=Tp2 &&
-	  eqs(A1,A2) && eq(R1,R2) && eq(E1,E2)
-      | .prTipe(A1,E1) => .prTipe(A2,E2).=Tp2 && eqs(A1,A2) && eq(E1,E2)
+      | .fnTipe(A1,R1) => .fnTipe(A2,R2).=Tp2 && eqs(A1,A2) && eq(R1,R2)
+      | .prTipe(A1) => .prTipe(A2).=Tp2 && eqs(A1,A2)
       | .tplTipe(A1) => .tplTipe(A2).=Tp2 && eqs(A1,A2)
       | .vdTipe => .vdTipe.=Tp2
     }
@@ -60,8 +57,8 @@ star.compiler.ltipe{
       | .flt64 => hash("flt64")
       | .bool => hash("bool")
       | .ptr => hash("ptr")
-      | .fnTipe(A1,R1,E1)=> (hshs(A1,hash("=>"))*37+hsh(R1))*37+hsh(E1)
-      | .prTipe(A1,E1)=> hshs(A1,hash("{}"))*37+hsh(E1)
+      | .fnTipe(A1,R1)=> hshs(A1,hash("=>"))*37+hsh(R1)
+      | .prTipe(A1)=> hshs(A1,hash("{}"))
       | .tplTipe(A1)=>hshs(A1,hash("()"))
       | .vdTipe => hash("v")
     }
@@ -72,15 +69,15 @@ star.compiler.ltipe{
     hash(X) => hsh(X)
   }
 
-  public implementation coercion[tipe,ltipe->>_] => {
+  public implementation coercion[tipe,ltipe] => {
     _coerce(T) => reduceTp(T)
   }
 
-  public implementation coercion[ltipe,multi[char]->>void] => {
+  public implementation coercion[ltipe,multi[char]] => {
     _coerce(LT) => encTp(LT)
   }
 
-  public implementation coercion[ltipe,string->>void] => {
+  public implementation coercion[ltipe,string] => {
     _coerce(LT) => (encTp(LT)::cons[char])::string
   }
 
@@ -91,13 +88,13 @@ star.compiler.ltipe{
     | .flt64 => [`f`]
     | .bool => [`l`]
     | .ptr => [`p`]
-    | .fnTipe(As,R,E) => [`F`,..encTp(.tplTipe(As))]++encTp(R)++encTp(E)
-    | .prTipe(As,E) => [`P`,..encTp(.tplTipe(As))]++encTp(E)
+    | .fnTipe(As,R) => [`F`,..encTp(.tplTipe(As))]++encTp(R)
+    | .prTipe(As) => [`P`,..encTp(.tplTipe(As))]
     | .tplTipe(As) => [`(`]++.multi(As//encTp)++[`)`]
     | .vdTipe => [`v`]
   }
 
-  public decTp:(cons[char])=>(ltipe,cons[char]) throws exception.
+  public decTp:raises exception |= (cons[char])=>(ltipe,cons[char]).
   decTp([Ch,..Cs]) => case Ch in {
     | `c` => (.uni,Cs)
     | `i` => (.int64,Cs)
@@ -105,14 +102,15 @@ star.compiler.ltipe{
     | `l` => (.bool,Cs)
     | `p` => (.ptr,Cs)
     | `(` => let{.
-      decTps:(cons[char],cons[ltipe])=>(ltipe,cons[char]) throws exception.
+      decTps:raises exception |= (cons[char],cons[ltipe])=>
+	(ltipe,cons[char]).
       decTps([`)`,..Chs],So) => (.tplTipe(reverse(So)),Chs).
       decTps(Chs,So) where (E,C1).=decTp(Chs) => decTps(C1,[E,..So]).
     .} in decTps(Cs,[])
-    | `F` where (.tplTipe(As),C0).=decTp(Cs) && (Rt,C1) .= decTp(C0) && (Et,Cx) .= decTp(C1)  =>
-      (.fnTipe(As,Rt,Et),Cx)
-    | `P` where (.tplTipe(As),C0).=decTp(Cs) && (Et,Cx) .= decTp(C0) =>
-      (.prTipe(As,Et),Cx)
+    | `F` where (.tplTipe(As),C0).=decTp(Cs) && (Rt,Cx) .= decTp(C0) =>
+      (.fnTipe(As,Rt),Cx)
+    | `P` where (.tplTipe(As),Cx).=decTp(Cs) =>
+      (.prTipe(As),Cx)
     | `v` => (.vdTipe,Cs)
     | _ default => throw .exception("invalid ltipe encoding: $(Ch)")
   }
@@ -126,43 +124,34 @@ star.compiler.ltipe{
     | .nomnal("float") => .flt64
     | .nomnal("boolean") => .bool
     | .nomnal(_) => .ptr
-    | _ where (As,R,E) ?= isFunType(Tp) =>
-      .fnTipe(As//reduceTp,reduceTp(R),reduceTp(E))
-    | _ where (As,E) ?= isPrType(Tp) =>
-      .prTipe(As//reduceTp,reduceTp(E))
+    | .funType(As,R) =>
+      .fnTipe(As//reduceTp,reduceTp(R))
+    | .prcType(As) =>
+      .prTipe(As//reduceTp)
     | .tupleType(A) => .tplTipe(A//reduceTp)
     | .voidType => .vdTipe
     | .allType(_,BTp) => redTp(deRef(BTp))
     | .existType(_,BTp) => redTp(deRef(BTp))
     | .constrainedType(BTp,Co) => extendFunTipe(redTp(deRef(BTp)),conArg(Co))
-    | .constrainedType(BTp,_) => redTp(deRef(BTp))
     | _ default => .ptr
   }
 
   conArg(.conTract(_,_,_)) => .some(.ptr).
   conArg(.hasField(_,_,_)) => .some(.ptr).
   conArg(.implicit(_,_)) => .some(.ptr).
+  conArg(.raIses(_)) => .some(.int64).
   conArg(_) default => .none.
 
   public extendFunTipe:(ltipe,option[ltipe])=>ltipe.
-  extendFunTipe(.fnTipe(As,Rs,Et),.some(T)) => .fnTipe([T,..As],Rs,Et).
-  extendFunTipe(.prTipe(As,Et),.some(T)) => .prTipe([T,..As],Et).
+  extendFunTipe(.fnTipe(As,Rs),.some(T)) => .fnTipe([T,..As],Rs).
+  extendFunTipe(.prTipe(As),.some(T)) => .prTipe([T,..As]).
   extendFunTipe(.ptr,_) => .ptr.
-  extendFunTipe(Tp,.some(T)) => .fnTipe([T],Tp,.vdTipe).
+  extendFunTipe(Tp,.some(T)) => .fnTipe([T],Tp).
   extendFunTipe(Tp,.none) => Tp.
 
-  public isThrowingTipe:(ltipe) => boolean.
-  isThrowingTipe(.fnTipe(_,_,Et)) => Et~=.vdTipe.
-  isThrowingTipe(.prTipe(_,Et)) => Et~=.vdTipe.
-  isThrowingTipe(_) default => .false.
-
-  public tipeThrows:(ltipe) => ltipe.
-  tipeThrows(.fnTipe(_,_,Et)) => Et.
-  tipeThrows(.prTipe(_,Et)) => Et.
-
   public implementation measured[ltipe->>integer] => {
-    [| .fnTipe(A,_,_) |] => size(A).
-    [| .prTipe(A,_) |] => size(A).
+    [| .fnTipe(A,_) |] => size(A).
+    [| .prTipe(A) |] => size(A).
     [| .tplTipe(A) |] => size(A).
   }
 

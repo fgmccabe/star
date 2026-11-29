@@ -287,7 +287,9 @@ star.compiler.macro.rules{
   coercionMacro(A,.expression) where (Lc,L,R) ?= isCoerce(A) =>
     .active(mkTypeAnnotation(Lc,unary(Lc,"_coerce",L),R)).
   coercionMacro(A,.expression) where (Lc,L,R) ?= isOptCoerce(A) =>
-    .active(mkTry(Lc,mkTypeAnnotation(Lc,unary(Lc,"_coerce",L),R), [equation(Lc,mkAnon(Lc),mkUnreachable(Lc))])).
+    .active(mkTry(Lc,mkTypeAnnotation(Lc,unary(Lc,"_coerce",L),R),
+	[equation(Lc,mkTypeAnnotation(Lc,mkAnon(Lc),.nme(Lc,"exception")),
+	    mkUnreachable(Lc))])).
   coercionMacro(_,_) => .inactive.
 
   indexMacro(A,.expression) where (Lc,L,R) ?= isIndexTerm(A) =>

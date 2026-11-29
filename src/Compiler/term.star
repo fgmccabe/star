@@ -36,8 +36,8 @@ star.compiler.term{
   | .cSvSet(option[locn],cExp,cExp)
   | .cCall(option[locn],string,cons[cExp],ltipe)
   | .cOCall(option[locn],cExp,cons[cExp],ltipe)
-  | .cXCall(option[locn],string,cons[cExp],ltipe,ltipe)
-  | .cXOCall(option[locn],cExp,cons[cExp],ltipe,ltipe)
+  | .cECall(option[locn],string,cons[cExp],ltipe)
+  | .cXECall(option[locn],string,cons[cExp],ltipe,cExp)
   | .cSeq(option[locn],cExp,cExp)
   | .cCnj(option[locn],cExp,cExp)
   | .cDsj(option[locn],cExp,cExp)
@@ -52,8 +52,8 @@ star.compiler.term{
   | .cRetyr(option[locn],cExp,cExp,ltipe)
   | .cVarNme(option[locn],string,cExp,cExp)
   | .cAbort(option[locn],string)
-  | .cTry(option[locn],cExp,cExp,cExp,ltipe)
-  | .cThrw(option[locn],cExp,ltipe)
+  | .cTry(option[locn],cExp,cExp,cExp,cExp,ltipe)
+  | .cThrw(option[locn],cExp,cExp,ltipe)
   | .cValof(option[locn],aAction,ltipe).
 
   public cV ::= .cV(string,ltipe).
@@ -74,8 +74,8 @@ star.compiler.term{
   | .aIxCase(option[locn],cExp,cons[cCase[aAction]],aAction)
   | .aIftte(option[locn],cExp,aAction,aAction)
   | .aWhile(option[locn],cExp,aAction)
-  | .aTry(option[locn],aAction,cExp,aAction)
-  | .aThrw(option[locn],cExp)
+  | .aTry(option[locn],aAction,cExp,cExp,aAction)
+  | .aThrw(option[locn],cExp,cExp)
   | .aLtt(option[locn],cV,cExp,aAction)
   | .aVarNme(option[locn],string,cExp,aAction)
   | .aAbort(option[locn],string).
@@ -131,8 +131,8 @@ star.compiler.term{
     | .cString(_,Sx) => disp(Sx)
     | .cCall(_,Op,As,Tp) => "#(Op)(#(dsplyExps(As,ShTp,Off)*))#(ShTp??":$(Tp)"||"")"
     | .cOCall(_,Op,As,Tp) => "#(pDspExp(Op,ShTp,Off))°(#(dsplyExps(As,ShTp,Off)*))#(ShTp??":$(Tp)"||"")"
-    | .cXCall(_,Op,As,Tp,ETp) => "#(Op)(#(dsplyExps(As,ShTp,Off)*))#(ShTp??":$(Tp)"||"") throws $(ETp)"
-    | .cXOCall(_,Op,As,Tp,ETp) => "#(pDspExp(Op,ShTp,Off))°°(#(dsplyExps(As,ShTp,Off)*))#(ShTp??":$(Tp)"||"") throws $(ETp)"
+    | .cECall(_,Op,As,Tp) => "ε#(Op)(#(dsplyExps(As,ShTp,Off)*))#(ShTp??":$(Tp)"||"")"
+    | .cXECall(_,Op,As,Tp,Tk) => "ε#(Op)(#(dsplyExps(As,ShTp,Off)*))#(ShTp??":$(Tp)"||"") via #(dspExp(Tk,ShTp,Off))"
     | .cTerm(_,Op,_,As) where isTplLbl(Op) => "(#(dsplyExps(As,ShTp,Off)*))"
     | .cTerm(_,Op,Ix,As) => ".#(Op)[$(Ix)](#(dsplyExps(As,ShTp,Off)*))"
     | .cNth(_,O,Ix,Tp) => "#(dspExp(O,ShTp,Off)).$(Ix)#(ShTp??":$(Tp)"||"")"
@@ -165,9 +165,9 @@ star.compiler.term{
     | .cRetyr(_,P,E,_) => "#(dspExp(P,ShTp,Off)) retire #(dspExp(E,ShTp,Off))"
     | .cVarNme(_,Nm,V,E) => "<var #(Nm) = #(dspExp(V,ShTp,Off)) in #(dspExp(E,ShTp,Off))>"
     | .cAbort(_,M) => "abort #(M)"
-    | .cTry(_,B,E,H,_)=>
-      "(try #(dspExp(B,ShTp,Off)) catch $(E) in #(dspExp(H,ShTp,Off)))"
-    | .cThrw(_,E,_) => "throw #(dspExp(E,ShTp,Off))"
+    | .cTry(_,B,Tk,E,H,_)=>
+      "(try [#(dspExp(Tk,ShTp,Off))] #(dspExp(B,ShTp,Off)) catch $(E) in #(dspExp(H,ShTp,Off)))"
+    | .cThrw(_,Tk,E,_) => "throw [#(dspExp(Tk,ShTp,Off))] #(dspExp(E,ShTp,Off))"
     | .cValof(_,A,_) => "valof #(dspAct(A,ShTp,Off))"
   }
 
@@ -185,7 +185,7 @@ star.compiler.term{
   needParens(.cVarNme(_,_,_,_)) => .true.
   needParens(.cCase(_,_,_,_,_)) => .true.
   needParens(.cIxCase(_,_,_,_,_)) => .true.
-  needParens(.cTry(_,_,_,_,_)) => .true.
+  needParens(.cTry(_,_,_,_,_,_)) => .true.
   needParens(_) default => .false.
 
   dspAct:(aAction,boolean,string)=>string.
@@ -215,8 +215,8 @@ star.compiler.term{
       Off2=Off++"  ";
       valis "while #(dspExp(C,ShTp,Off)) do#(dspAct(A,ShTp,Off2))"
     }
-    | .aTry(_,B,V,H) => "{ try #(dspAct(B,ShTp,Off)) catch $(V) in #(dspAct(H,ShTp,Off))}"
-    | .aThrw(_,E) => "throw #(dspExp(E,ShTp,Off))"
+    | .aTry(_,B,Tk,V,H) => "{ try [#(dspExp(Tk,ShTp,Off))] #(dspAct(B,ShTp,Off)) catch $(V) in #(dspAct(H,ShTp,Off))}"
+    | .aThrw(_,Tk,E) => "throw [#(dspExp(Tk,ShTp,Off))] #(dspExp(E,ShTp,Off))"
     | .aLtt(_,V,D,I) => valof{
       Off2=Off++"  ";
       valis "let $(V) = #(dspExp(D,ShTp,Off2)) in\n#(Off2)#(dspAct(I,ShTp,Off2))"
@@ -291,8 +291,8 @@ star.compiler.term{
     onSvSet(_,_,TCmp,VCmp)=>(X2)=>(.cSvSet(_,T2,V2).=X2 && TCmp(T2) && VCmp(V2)).
     onCall(_,_,S1,ArgCmps,_)=>(X2)=>(.cCall(_,S2,A2,_).=X2 && S1==S2 && eqsWith(ArgCmps,A2)).
     onOCall(_,_,OpCmp,ArgCmps,_)=>(X2)=>(.cOCall(_,S2,A2,_).=X2 && OpCmp(S2) && eqsWith(ArgCmps,A2)).
-    onXCall(_,_,S1,ArgCmps,_,_)=>(X2)=>(.cXCall(_,S2,A2,_,_).=X2 && S1==S2 && eqsWith(ArgCmps,A2)).
-    onXOCall(_,_,OpCmp,ArgCmps,_,_)=>(X2)=>(.cXOCall(_,S2,A2,_,_).=X2 && OpCmp(S2) && eqsWith(ArgCmps,A2)).
+    onECall(_,_,S1,ArgCmps,_)=>(X2)=>(.cECall(_,S2,A2,_).=X2 && S1==S2 && eqsWith(ArgCmps,A2)).
+    onXECall(_,_,S1,ArgCmps,_,TkCmp)=>(X2)=>(.cXECall(_,S2,A2,_,K2).=X2 && S1==S2 && eqsWith(ArgCmps,A2) && TkCmp(K2)).
     onSeq(_,_,LCmp,RCmp)=>(X2)=>(.cSeq(_,L2,R2).=X2 && LCmp(L2) && RCmp(R2)).
     onCnj(_,_,LCmp,RCmp)=>(X2)=>(.cCnj(_,L2,R2).=X2 && LCmp(L2) && RCmp(R2)).
     onDsj(_,_,LCmp,RCmp)=>(X2)=>(.cDsj(_,L2,R2).=X2 && LCmp(L2) && RCmp(R2)).
@@ -307,8 +307,8 @@ star.compiler.term{
     onRetyr(_,_,PCmp,VCmp,_)=>(X2)=>(.cRetyr(_,P2,V2,_).=X2 && VCmp(V2) && PCmp(P2)).
     onVarNme(_,_,N1,VCmp,BCmp)=>(X2)=>(.cVarNme(_,N2,V2,B2).=X2 && N1==N2 && VCmp(V2) && BCmp(B2)).
     onAbort(_,_,M1)=>(X2)=>(.cAbort(_,M2).=X2 && M1==M2).
-    onTry(_,_,MCmp,ECmp,HCmp,_)=>(X2)=>(.cTry(_,M2,E2,H2,_).=X2 && MCmp(M2) && ECmp(E2) && HCmp(H2)).
-    onThrw(_,_,SCmp,_)=>(X2)=>(.cThrw(_,S2,_).=X2 && SCmp(S2)).
+    onTry(_,_,MCmp,KCmp,ECmp,HCmp,_)=>(X2)=>(.cTry(_,M2,K2,E2,H2,_).=X2 && MCmp(M2) && KCmp(K2) && ECmp(E2) && HCmp(H2)).
+    onThrw(_,_,KCmp,SCmp,_)=>(X2)=>(.cThrw(_,K2,S2,_).=X2 && KCmp(K2) && SCmp(S2)).
     onValof(_,_,ACmp,_)=>(X2)=>(.cValof(_,A2,_).=X2 && ACmp(A2)).
 
     onANop(_,_)=>(X2)=>(.aNop(_).=X2).
@@ -325,8 +325,8 @@ star.compiler.term{
     onAIxCase(_,_,SCmp,Cs,DCmp)=>(X2)=>(.aIxCase(_,S2,C2,D2).=X2 && SCmp(S2) && eqCasesA(Cs,C2) && DCmp(D2)).
     onAIftte(_,_,CCmp,LCmp,RCmp)=>(X2)=>(.aIftte(_,C2,L2,R2).=X2 && CCmp(C2) && LCmp(L2) && RCmp(R2)).
     onAWhile(_,_,CCmp,LCmp)=>(X2)=>(.aWhile(_,C2,L2).=X2 && CCmp(C2) && LCmp(L2)).
-    onATry(_,_,MCmp,ECmp,HCmp)=>(X2)=>(.aTry(_,M2,E2,H2).=X2 && MCmp(M2) && ECmp(E2) && HCmp(H2)).
-    onAThrw(_,_,ECmp)=>(X2)=>(.aThrw(_,E2).=X2 && ECmp(E2)).
+    onATry(_,_,MCmp,KCmp,ECmp,HCmp)=>(X2)=>(.aTry(_,M2,K2,E2,H2).=X2 && MCmp(M2) && KCmp(K2) && ECmp(E2) && HCmp(H2)).
+    onAThrw(_,_,KCmp,ECmp)=>(X2)=>(.aThrw(_,K2,E2).=X2 && KCmp(K2) && ECmp(E2)).
     onALtt(_,_,V1,DCmp,ACmp)=>(X2)=>(.aLtt(_,V2,D2,Ac2).=X2 && V1==V2 && DCmp(D2) && ACmp(Ac2)).
     onAVarNme(_,_,N1,VCmp,ACmp)=>(X2)=>(.aVarNme(_,N2,V2,Ac2).=X2 && N1==N2 && VCmp(V2) && ACmp(Ac2)).
     onAAbort(_,_,M1)=>(X2)=>(.aAbort(_,M2).=X2 && M1==M2).
@@ -407,8 +407,8 @@ star.compiler.term{
       | .cIxCase(Lc,_,_,_,_) => Lc
       | .cCall(Lc,_,_,_)=>Lc
       | .cOCall(Lc,_,_,_)=>Lc
-      | .cXCall(Lc,_,_,_,_)=>Lc
-      | .cXOCall(Lc,_,_,_,_)=>Lc
+      | .cECall(Lc,_,_,_)=>Lc
+      | .cXECall(Lc,_,_,_,_)=>Lc
       | .cSeq(Lc,_,_) => Lc
       | .cCnj(Lc,_,_) => Lc
       | .cDsj(Lc,_,_) => Lc
@@ -419,8 +419,8 @@ star.compiler.term{
       | .cSusp(Lc,_,_,_) => Lc
       | .cRetyr(Lc,_,_,_) => Lc
       | .cVarNme(Lc,_,_,_) => Lc
-      | .cTry(Lc,_,_,_,_) => Lc
-      | .cThrw(Lc,_,_) => Lc
+      | .cTry(Lc,_,_,_,_,_) => Lc
+      | .cThrw(Lc,_,_,_) => Lc
       | .cValof(Lc,_,_) => Lc
     }
   }
@@ -445,9 +445,9 @@ star.compiler.term{
       | .cGet(_,_,Tp) => Tp
       | .cCall(_,_,_,Tp) => Tp
       | .cOCall(_,_,_,Tp) => Tp
-      | .cXCall(_,_,_,Tp,_) => Tp
-      | .cXOCall(_,_,_,Tp,_) => Tp
-      | .cThrw(_,_,Tp) => Tp
+      | .cECall(_,_,_,Tp) => Tp
+      | .cXECall(_,_,_,Tp,_) => Tp
+      | .cThrw(_,_,_,Tp) => Tp
       | .cNth(_,_,_,Tp) => Tp
       | .cSetNth(_,T,_,_) => tpOf(T)
       | .cSeq(_,_,R) => tpOf(R)
@@ -462,7 +462,7 @@ star.compiler.term{
       | .cResum(_,_,_,T) => T
       | .cSusp(_,_,_,T) => T
       | .cRetyr(_,_,_,T) => T
-      | .cTry(_,_,_,_,T) => T
+      | .cTry(_,_,_,_,_,T) => T
       | .cValof(_,_,T) => T
       | .cAbort(_,_) => .vdTipe
       | .cVarNme(_,_,_,E) => tpOf(E)
@@ -503,8 +503,8 @@ star.compiler.term{
       | .aIxCase(Lc,_,_,_) => Lc
       | .aIftte(Lc,_,_,_) => Lc
       | .aWhile(Lc,_,_) => Lc
-      | .aTry(Lc,_,_,_) => Lc
-      | .aThrw(Lc,_) => Lc
+      | .aTry(Lc,_,_,_,_) => Lc
+      | .aThrw(Lc,_,_) => Lc
       | .aLtt(Lc,_,_,_) => Lc
       | .aVarNme(Lc,_,_,_) => Lc
       | .aAbort(Lc,_) => Lc
@@ -515,7 +515,7 @@ star.compiler.term{
     disp(A) => dspAct(A,.false,"")
   }
 
-  public implementation coercion[cExp,data->>exception] => {.
+  public implementation raises exception |= coercion[cExp,data] => {.
     _coerce(Tr) => case Tr in {
       | .cInt(_,Ix) => .intgr(Ix)
       | .cBig(_,Ix) => .bigi(Ix)
@@ -529,12 +529,13 @@ star.compiler.term{
       | _ default => throw .exception("Cannot coerce $(Tr) to data")
     }.
 
-    private mapArgs:(cons[cExp],cons[data]) => cons[data] throws exception.
+    private mapArgs:raises exception |= (cons[cExp],cons[data]) =>
+      cons[data].
     mapArgs([],So) => reverse(So).
     mapArgs([A,..As],So) where NA.=_coerce(A) => mapArgs(As,[NA,..So]).
   .}
 
-  public implementation coercion[locn,cExp->>_] => {
+  public implementation coercion[locn,cExp] => {
     _coerce(Lc) where .locn(Nm,Line,Col,Off,Len).=Lc &&
 	OLc .= .some(Lc) =>
       mcTpl(OLc,[.cString(OLc,Nm),
@@ -585,8 +586,8 @@ star.compiler.term{
     onSvSet  : (env,option[locn],r,r) => r.
     onCall   : (env,option[locn],string,cons[r],ltipe) => r.
     onOCall  : (env,option[locn],r,cons[r],ltipe) => r.
-    onXCall  : (env,option[locn],string,cons[r],ltipe,ltipe) => r.
-    onXOCall : (env,option[locn],r,cons[r],ltipe,ltipe) => r.
+    onECall  : (env,option[locn],string,cons[r],ltipe) => r.
+    onXECall : (env,option[locn],string,cons[r],ltipe,r) => r.
     onSeq    : (env,option[locn],r,r) => r.
     onCnj    : (env,option[locn],r,r) => r.
     onDsj    : (env,option[locn],r,r) => r.
@@ -601,8 +602,8 @@ star.compiler.term{
     onRetyr  : (env,option[locn],r,r,ltipe) => r.
     onVarNme : (env,option[locn],string,r,r) => r.
     onAbort  : (env,option[locn],string) => r.
-    onTry    : (env,option[locn],r,r,r,ltipe) => r.
-    onThrw   : (env,option[locn],r,ltipe) => r.
+    onTry    : (env,option[locn],r,r,r,r,ltipe) => r.
+    onThrw   : (env,option[locn],r,r,ltipe) => r.
     onValof  : (env,option[locn],ra,ltipe) => r.
 
     onANop   : (env,option[locn]) => ra.
@@ -619,8 +620,8 @@ star.compiler.term{
     onAIxCase: (env,option[locn],r,cons[cCase[aAction]],ra) => ra.
     onAIftte : (env,option[locn],r,ra,ra) => ra.
     onAWhile : (env,option[locn],r,ra) => ra.
-    onATry   : (env,option[locn],ra,r,ra) => ra.
-    onAThrw  : (env,option[locn],r) => ra.
+    onATry   : (env,option[locn],ra,r,r,ra) => ra.
+    onAThrw  : (env,option[locn],r,r) => ra.
     onALtt   : (env,option[locn],cV,r,ra) => ra.
     onAVarNme: (env,option[locn],string,r,ra) => ra.
     onAAbort : (env,option[locn],string) => ra.
@@ -656,8 +657,8 @@ star.compiler.term{
     | .cSvSet(Lc,E,V) => Alg.onSvSet(Nv,Lc,foldExp(E,Nv,Alg),foldExp(V,Nv,Alg))
     | .cCall(Lc,Op,Args,Tp) => Alg.onCall(Nv,Lc,Op,foldExps(Args,Nv,Alg),Tp)
     | .cOCall(Lc,Op,Args,Tp) => Alg.onOCall(Nv,Lc,foldExp(Op,Nv,Alg),foldExps(Args,Nv,Alg),Tp)
-    | .cXCall(Lc,Op,Args,Tp,ErTp) => Alg.onXCall(Nv,Lc,Op,foldExps(Args,Nv,Alg),Tp,ErTp)
-    | .cXOCall(Lc,Op,Args,Tp,ErTp) => Alg.onXOCall(Nv,Lc,foldExp(Op,Nv,Alg),foldExps(Args,Nv,Alg),Tp,ErTp)
+    | .cECall(Lc,Op,Args,Tp) => Alg.onECall(Nv,Lc,Op,foldExps(Args,Nv,Alg),Tp)
+    | .cXECall(Lc,Op,Args,Tp,Tk) => Alg.onXECall(Nv,Lc,Op,foldExps(Args,Nv,Alg),Tp,foldExp(Tk,Nv,Alg))
     | .cSeq(Lc,L,R) => Alg.onSeq(Nv,Lc,foldExp(L,Nv,Alg),foldExp(R,Nv,Alg))
     | .cCnj(Lc,L,R) => Alg.onCnj(Nv,Lc,foldExp(L,Nv,Alg),foldExp(R,Nv,Alg))
     | .cDsj(Lc,L,R) => Alg.onDsj(Nv,Lc,foldExp(L,Nv,Alg),foldExp(R,Nv,Alg))
@@ -674,8 +675,8 @@ star.compiler.term{
     | .cRetyr(Lc,T,M,Tp) => Alg.onRetyr(Nv,Lc,foldExp(T,Nv,Alg),foldExp(M,Nv,Alg),Tp)
     | .cVarNme(Lc,N,V,E) => Alg.onVarNme(Nv,Lc,N,foldExp(V,Nv,Alg),foldExp(E,Nv,Alg))
     | .cAbort(Lc,Ms) => Alg.onAbort(Nv,Lc,Ms)
-    | .cTry(Lc,B,E,H,Tp) => Alg.onTry(Nv,Lc,foldExp(B,Nv,Alg),foldExp(E,Nv,Alg),foldExp(H,Nv,Alg),Tp)
-    | .cThrw(Lc,E,Tp) => Alg.onThrw(Nv,Lc,foldExp(E,Nv,Alg),Tp)
+    | .cTry(Lc,B,Tk,E,H,Tp) => Alg.onTry(Nv,Lc,foldExp(B,Nv,Alg),foldExp(Tk,Nv,Alg),foldExp(E,Nv,Alg),foldExp(H,Nv,Alg),Tp)
+    | .cThrw(Lc,Tk,E,Tp) => Alg.onThrw(Nv,Lc,foldExp(Tk,Nv,Alg),foldExp(E,Nv,Alg),Tp)
     | .cValof(Lc,A,Tp) => Alg.onValof(Nv,Lc,foldAct(A,Nv,Alg),Tp)
   }.
 
@@ -701,8 +702,8 @@ star.compiler.term{
     | .aIxCase(Lc,G,Cs,D) => Alg.onAIxCase(Nv,Lc,foldExp(G,Nv,Alg),Cs,foldAct(D,Nv,Alg))
     | .aIftte(Lc,C,L,R) => Alg.onAIftte(Nv,Lc,foldExp(C,Nv,Alg),foldAct(L,Nv,Alg),foldAct(R,Nv,Alg))
     | .aWhile(Lc,C,B) => Alg.onAWhile(Nv,Lc,foldExp(C,Nv,Alg),foldAct(B,Nv,Alg))
-    | .aTry(Lc,B,E,Hs) => Alg.onATry(Nv,Lc,foldAct(B,Nv,Alg),foldExp(E,Nv,Alg),foldAct(Hs,Nv,Alg))
-    | .aThrw(Lc,E) => Alg.onAThrw(Nv,Lc,foldExp(E,Nv,Alg))
+    | .aTry(Lc,B,Tk,E,Hs) => Alg.onATry(Nv,Lc,foldAct(B,Nv,Alg),foldExp(Tk,Nv,Alg),foldExp(E,Nv,Alg),foldAct(Hs,Nv,Alg))
+    | .aThrw(Lc,Tk,E) => Alg.onAThrw(Nv,Lc,foldExp(Tk,Nv,Alg),foldExp(E,Nv,Alg))
     | .aLtt(Lc,V,D,A) => Alg.onALtt(Nv,Lc,V,foldExp(D,Nv,Alg),foldAct(A,Alg.extendLtt(Nv,V),Alg))
     | .aVarNme(Lc,N,V,E) => Alg.onAVarNme(Nv,Lc,N,foldExp(V,Nv,Alg),foldAct(E,Nv,Alg))
     | .aAbort(Lc,Ms) => Alg.onAAbort(Nv,Lc,Ms)
@@ -733,8 +734,8 @@ star.compiler.term{
     onSvSet(_,Lc,E,V)=>.cSvSet(Lc,E,V).
     onCall(_,Lc,Op,Args,Tp)=>.cCall(Lc,Op,Args,Tp).
     onOCall(_,Lc,Op,Args,Tp)=>.cOCall(Lc,Op,Args,Tp).
-    onXCall(_,Lc,Op,Args,Tp,ErTp)=>.cXCall(Lc,Op,Args,Tp,ErTp).
-    onXOCall(_,Lc,Op,Args,Tp,ErTp)=>.cXOCall(Lc,Op,Args,Tp,ErTp).
+    onECall(_,Lc,Op,Args,Tp)=>.cECall(Lc,Op,Args,Tp).
+    onXECall(_,Lc,Op,Args,Tp,Tk)=>.cXECall(Lc,Op,Args,Tp,Tk).
     onSeq(_,Lc,L,R)=>.cSeq(Lc,L,R).
     onCnj(_,Lc,L,R)=>.cCnj(Lc,L,R).
     onDsj(_,Lc,L,R)=>.cDsj(Lc,L,R).
@@ -749,8 +750,8 @@ star.compiler.term{
     onRetyr(_,Lc,T,M,Tp)=>.cRetyr(Lc,T,M,Tp).
     onVarNme(_,Lc,N,V,E)=>.cVarNme(Lc,N,V,E).
     onAbort(_,Lc,Ms)=>.cAbort(Lc,Ms).
-    onTry(_,Lc,B,E,H,Tp)=>.cTry(Lc,B,E,H,Tp).
-    onThrw(_,Lc,E,Tp)=>.cThrw(Lc,E,Tp).
+    onTry(_,Lc,B,Tk,E,H,Tp)=>.cTry(Lc,B,Tk,E,H,Tp).
+    onThrw(_,Lc,Tk,E,Tp)=>.cThrw(Lc,Tk,E,Tp).
     onValof(_,Lc,A,Tp)=>.cValof(Lc,A,Tp).
 
     onANop(_,Lc)=>.aNop(Lc).
@@ -767,8 +768,8 @@ star.compiler.term{
     onAIxCase(Nv,Lc,G,Cs,D)=>.aIxCase(Lc,G,foldCasesA(Cs,Nv,identityAlgebra),D).
     onAIftte(_,Lc,C,L,R)=>.aIftte(Lc,C,L,R).
     onAWhile(_,Lc,C,B)=>.aWhile(Lc,C,B).
-    onATry(_,Lc,B,E,Hs)=>.aTry(Lc,B,E,Hs).
-    onAThrw(_,Lc,E)=>.aThrw(Lc,E).
+    onATry(_,Lc,B,Tk,E,Hs)=>.aTry(Lc,B,Tk,E,Hs).
+    onAThrw(_,Lc,Tk,E)=>.aThrw(Lc,Tk,E).
     onALtt(_,Lc,V,D,A)=>.aLtt(Lc,V,D,A).
     onAVarNme(_,Lc,N,V,E)=>.aVarNme(Lc,N,V,E).
     onAAbort(_,Lc,Ms)=>.aAbort(Lc,Ms).
@@ -801,8 +802,8 @@ star.compiler.term{
     onSvSet(_,Lc,E,V)=>.cSvSet(Lc,E,V).
     onCall(_,Lc,Op,Args,Tp)=>.cCall(Lc,Op,Args,Tp).
     onOCall(_,Lc,Op,Args,Tp)=>.cOCall(Lc,Op,Args,Tp).
-    onXCall(_,Lc,Op,Args,Tp,ErTp)=>.cXCall(Lc,Op,Args,Tp,ErTp).
-    onXOCall(_,Lc,Op,Args,Tp,ErTp)=>.cXOCall(Lc,Op,Args,Tp,ErTp).
+    onECall(_,Lc,Op,Args,Tp)=>.cECall(Lc,Op,Args,Tp).
+    onXECall(_,Lc,Op,Args,Tp,Tk)=>.cXECall(Lc,Op,Args,Tp,Tk).
     onSeq(_,Lc,L,R)=>.cSeq(Lc,L,R).
     onCnj(_,Lc,L,R)=>.cCnj(Lc,L,R).
     onDsj(_,Lc,L,R)=>.cDsj(Lc,L,R).
@@ -817,8 +818,8 @@ star.compiler.term{
     onRetyr(_,Lc,T,M,Tp)=>.cRetyr(Lc,T,M,Tp).
     onVarNme(_,Lc,N,V,E)=>.cVarNme(Lc,N,V,E).
     onAbort(_,Lc,Ms)=>.cAbort(Lc,Ms).
-    onTry(_,Lc,B,E,H,Tp)=>.cTry(Lc,B,E,H,Tp).
-    onThrw(_,Lc,E,Tp)=>.cThrw(Lc,E,Tp).
+    onTry(_,Lc,B,Tk,E,H,Tp)=>.cTry(Lc,B,Tk,E,H,Tp).
+    onThrw(_,Lc,Tk,E,Tp)=>.cThrw(Lc,Tk,E,Tp).
     onValof(_,Lc,A,Tp)=>.cValof(Lc,A,Tp).
 
     onANop(_,Lc)=>.aNop(Lc).
@@ -835,8 +836,8 @@ star.compiler.term{
     onAIxCase(Tst,Lc,G,Cs,D)=>.aIxCase(Lc,G,rwCasesA(Cs,Tst),D).
     onAIftte(_,Lc,C,L,R)=>.aIftte(Lc,C,L,R).
     onAWhile(_,Lc,C,B)=>.aWhile(Lc,C,B).
-    onATry(_,Lc,B,E,Hs)=>.aTry(Lc,B,E,Hs).
-    onAThrw(_,Lc,E)=>.aThrw(Lc,E).
+    onATry(_,Lc,B,Tk,E,Hs)=>.aTry(Lc,B,Tk,E,Hs).
+    onAThrw(_,Lc,Tk,E)=>.aThrw(Lc,Tk,E).
     onALtt(_,Lc,V,D,A)=>.aLtt(Lc,V,D,A).
     onAVarNme(_,Lc,N,V,E)=>.aVarNme(Lc,N,V,E).
     onAAbort(_,Lc,Ms)=>.aAbort(Lc,Ms).
@@ -901,9 +902,9 @@ star.compiler.term{
     onSvSet(_,_,E,V)=>sum1([E,V]).
     onCall(_,_,_,As,_)=>sum1(As).
     onOCall(_,_,Op,As,_)=>sum1([Op,..As]).
-    onXCall(_,_,_,As,_,_)=>sum1(As).
-    onXOCall(_,_,Op,As,_,_)=>sum1([Op,..As]).
-    onThrw(_,_,E,_)=>sum1([E]).
+    onECall(_,_,_,As,_)=>sum1(As).
+    onXECall(_,_,_,As,_,Tk)=>sum1([Tk,..As]).
+    onThrw(_,_,Tk,E,_)=>sum1([Tk,E]).
     onSeq(_,_,L,R)=>sum0([L,R]).
     onCnj(_,_,L,R)=>sum1([L,R]).
     onDsj(_,_,L,R)=>sum1([L,R]).
@@ -917,7 +918,7 @@ star.compiler.term{
     onSusp(_,_,T,M,_)=>sum1([T,M]).
     onRetyr(_,_,T,M,_)=>sum1([T,M]).
     onVarNme(_,_,_,_,E)=>sum1([E]).
-    onTry(_,_,B,_,H,_)=>sum1([B,H]).
+    onTry(_,_,B,Tk,_,H,_)=>sum1([B,Tk,H]).
     onValof(_,_,A,_)=>A.
 
     onANop(_,_)=>1. onABreak(_,_,_)=>1. onAAbort(_,_,_)=>1.
@@ -933,8 +934,8 @@ star.compiler.term{
     onAIxCase(Nv,_,G,Cs,D)=>caseSumA(Cs,Nv,G)+D+1.
     onAIftte(_,_,C,L,R)=>sum1([C,L,R]).
     onAWhile(_,_,C,B)=>sum1([C,B]).
-    onATry(_,_,B,_,Hs)=>sum1([B,Hs]).
-    onAThrw(_,_,E)=>sum1([E]).
+    onATry(_,_,B,Tk,_,Hs)=>sum1([B,Tk,Hs]).
+    onAThrw(_,_,Tk,E)=>sum1([Tk,E]).
     onALtt(_,_,_,D,A)=>sum1([D,A]).
     onAVarNme(_,_,_,_,E)=>E.
 
@@ -997,8 +998,8 @@ star.compiler.term{
     onSvSet(_,Lc,E,V)=>.cSvSet(Lc,E,V).
     onCall(_,Lc,Op,Args,Tp)=>.cCall(Lc,Op,Args,Tp).
     onOCall(_,Lc,Op,Args,Tp)=>.cOCall(Lc,Op,Args,Tp).
-    onXCall(_,Lc,Op,Args,Tp,ErTp)=>.cXCall(Lc,Op,Args,Tp,ErTp).
-    onXOCall(_,Lc,Op,Args,Tp,ErTp)=>.cXOCall(Lc,Op,Args,Tp,ErTp).
+    onECall(_,Lc,Op,Args,Tp)=>.cECall(Lc,Op,Args,Tp).
+    onXECall(_,Lc,Op,Args,Tp,Tk)=>.cXECall(Lc,Op,Args,Tp,Tk).
     onSeq(_,Lc,L,R)=>.cSeq(Lc,L,R).
     onCnj(_,Lc,L,R)=>.cCnj(Lc,L,R).
     onDsj(_,Lc,L,R)=>.cDsj(Lc,L,R).
@@ -1013,8 +1014,8 @@ star.compiler.term{
     onRetyr(_,Lc,T,M,Tp)=>.cRetyr(Lc,T,M,Tp).
     onVarNme(_,Lc,N,V,E)=>.cVarNme(Lc,N,V,E).
     onAbort(_,Lc,Ms)=>.cAbort(Lc,Ms).
-    onTry(_,Lc,B,E,H,Tp)=>.cTry(Lc,B,E,H,Tp).
-    onThrw(_,Lc,E,Tp)=>.cThrw(Lc,E,Tp).
+    onTry(_,Lc,B,Tk,E,H,Tp)=>.cTry(Lc,B,Tk,E,H,Tp).
+    onThrw(_,Lc,Tk,E,Tp)=>.cThrw(Lc,Tk,E,Tp).
     onValof(_,Lc,A,Tp)=>.cValof(Lc,A,Tp).
 
     onANop(_,Lc)=>.aNop(Lc).
@@ -1031,8 +1032,8 @@ star.compiler.term{
     onAIxCase(Sc,Lc,G,Cs,D)=>.aIxCase(Lc,G,frshnCasesA(Cs,Sc),D).
     onAIftte(_,Lc,C,L,R)=>.aIftte(Lc,C,L,R).
     onAWhile(_,Lc,C,B)=>.aWhile(Lc,C,B).
-    onATry(_,Lc,B,E,Hs)=>.aTry(Lc,B,E,Hs).
-    onAThrw(_,Lc,E)=>.aThrw(Lc,E).
+    onATry(_,Lc,B,Tk,E,Hs)=>.aTry(Lc,B,Tk,E,Hs).
+    onAThrw(_,Lc,Tk,E)=>.aThrw(Lc,Tk,E).
     onALtt(_,Lc,V,D,A)=>.aLtt(Lc,V,D,A).
     onAVarNme(_,Lc,N,V,E)=>.aVarNme(Lc,N,V,E).
     onAAbort(_,Lc,Ms)=>.aAbort(Lc,Ms).
@@ -1057,10 +1058,14 @@ star.compiler.term{
       Sc1 = newVars(glVars(Trm,[]),Sc);
       valis .cDsj(Lc,foldExp(L,Sc1,frshnAlgebra),foldExp(R,Sc1,frshnAlgebra))
     }).
-  frshnOnRaw(Sc,.cTry(Lc,B,E,H,Tp)) => .some(valof{
-      Sc0 = pushScope(Sc);
+  -- The token is bound by the Try and used in the body; the error variable is
+  -- bound by it and used in the handler. Both need fresh names when a branch
+  -- carrying a try gets duplicated, or two copies share one local slot.
+  frshnOnRaw(Sc,.cTry(Lc,B,Tk,E,H,Tp)) => .some(valof{
+      Sc0 = newVars(ptnVrs(Tk,[]),pushScope(Sc));
       Sc1 = newVars(ptnVrs(E,[]),Sc0);
-      valis .cTry(Lc,foldExp(B,Sc0,frshnAlgebra),foldExp(E,Sc1,frshnAlgebra),foldExp(H,Sc1,frshnAlgebra),Tp)
+      valis .cTry(Lc,foldExp(B,Sc0,frshnAlgebra),foldExp(Tk,Sc0,frshnAlgebra),
+	  foldExp(E,Sc1,frshnAlgebra),foldExp(H,Sc1,frshnAlgebra),Tp)
     }).
   frshnOnRaw(Sc,.cValof(Lc,Act,Tp)) =>
     .some(.cValof(Lc,foldAct(Act,pushScope(Sc),frshnAlgebra),Tp)).
@@ -1295,11 +1300,9 @@ star.compiler.term{
     | .cGet(_,E,_) => validE(E,Vrs)
     | .cCall(_,_,Args,_) => {? E in Args *> validE(E,Vrs) ?}
     | .cOCall(_,Op,Args,_) => validE(Op,Vrs) && {? E in Args *> validE(E,Vrs) ?}
-    | .cXCall(_,_,Args,_,ErTp) => {? E in Args *> validE(E,Vrs) ?} && ~.vdTipe.=ErTp
-    | .cXOCall(_,Op,Args,_,ErTp) => validE(Op,Vrs) &&
-	{? E in Args *> validE(E,Vrs) ?} &&
-	    ~.vdTipe.=ErTp
-    | .cThrw(_,E,_) => validE(E,Vrs)
+    | .cECall(_,_,Args,_) => {? E in Args *> validE(E,Vrs) ?}
+    | .cXECall(_,_,Args,_,Tk) => {? E in Args *> validE(E,Vrs) ?} && validE(Tk,Vrs)
+    | .cThrw(_,Tk,E,_) => validE(Tk,Vrs) && validE(E,Vrs)
     | .cSeq(_,L,R) => validE(L,Vrs) && validE(R,Vrs)
     | .cCnj(_,L,R) => valof{
       V1 = glVars(L,Vrs);
@@ -1323,9 +1326,11 @@ star.compiler.term{
     | .cRetyr(_,L,R,_) => validE(L,Vrs) && validE(R,Vrs)
     | .cVarNme(_,_,_,E) => validE(E,Vrs)
     | .cAbort(_,_) => .true
-    | .cTry(_,B,E,H,_) => valof{
-      V1 = ptnVrs(E,Vrs);
-      valis validE(B,Vrs) && validE(E,V1) && validE(H,V1)
+    | .cTry(_,B,Tk,E,H,_) => valof{
+      -- the Try binds both the token (for the body) and the error variable
+      V0 = ptnVrs(Tk,Vrs);
+      V1 = ptnVrs(E,V0);
+      valis validE(B,V0) && validE(H,V1)
     }
     | .cValof(_,A,_) => validA(A,Vrs)
   }
@@ -1387,11 +1392,12 @@ star.compiler.term{
       D1 = glVars(G,Vrs);
       valis validE(G,D1) && validA(A,D1)
     }
-    | .aTry(_,B,E,Hs) => valof{
-      V2 = ptnVrs(E,Vrs);
-      valis validA(B,Vrs) && validE(E,V2) && validA(Hs,V2)
+    | .aTry(_,B,Tk,E,Hs) => valof{
+      V1 = ptnVrs(Tk,Vrs);
+      V2 = ptnVrs(E,V1);
+      valis validA(B,V1) && validA(Hs,V2)
     }
-    | .aThrw(_,E) => validE(E,Vrs)
+    | .aThrw(_,Tk,E) => validE(Tk,Vrs) && validE(E,Vrs)
     | .aLtt(_,B,V,A) => validE(V,Vrs) && validA(A,Vrs\+B)
     | .aVarNme(_,_,_,A) => validA(A,Vrs)
     | .aAbort(_,_) => .true
@@ -1481,8 +1487,8 @@ star.compiler.term{
     onSvSet(_,_,E,V)=>E||V.
     onCall((_,ET),Lc,Nm,Args,Tp)=>ET(.cCall(Lc,Nm,[],Tp))||orAll(Args).
     onOCall((_,ET),Lc,Op,Args,Tp)=>ET(.cOCall(Lc,.cVoid(Lc),[],Tp))||Op||orAll(Args).
-    onXCall((_,ET),Lc,Nm,Args,Tp,ErTp)=>ET(.cXCall(Lc,Nm,[],Tp,ErTp))||orAll(Args).
-    onXOCall((_,ET),Lc,Op,Args,Tp,ErTp)=>ET(.cXOCall(Lc,.cVoid(Lc),[],Tp,ErTp))||Op||orAll(Args).
+    onECall((_,ET),Lc,Nm,Args,Tp)=>ET(.cECall(Lc,Nm,[],Tp))||orAll(Args).
+    onXECall((_,ET),Lc,Nm,Args,Tp,Tk)=>ET(.cXECall(Lc,Nm,[],Tp,.cVoid(Lc)))||orAll(Args)||Tk.
     onSeq(_,_,L,R)=>L||R.
     onCnj(_,_,L,R)=>L||R.
     onDsj(_,_,L,R)=>L||R.
@@ -1497,8 +1503,8 @@ star.compiler.term{
     onRetyr(_,_,T,M,_)=>T||M.
     onVarNme(_,_,_,_,E)=>E.
     onAbort((_,ET),Lc,Ms)=>ET(.cAbort(Lc,Ms)).
-    onTry(_,_,B,E,H,_)=>B||E||H.
-    onThrw(_,_,E,_)=>E.
+    onTry(_,_,B,Tk,E,H,_)=>B||Tk||E||H.
+    onThrw(_,_,Tk,E,_)=>Tk||E.
     onValof(_,_,A,_)=>A.
 
     onANop((AT,_),Lc)=>AT(.aNop(Lc)).
@@ -1515,8 +1521,8 @@ star.compiler.term{
     onAIxCase(Env,_,G,Cs,D)=>G||presentCasesA(Cs,Env)||D.
     onAIftte(_,_,G,Th,El)=>G||Th||El.
     onAWhile(_,_,G,B)=>G||B.
-    onATry(_,_,B,E,H)=>B||E||H.
-    onAThrw(_,_,E)=>E.
+    onATry(_,_,B,Tk,E,H)=>B||Tk||E||H.
+    onAThrw(_,_,Tk,E)=>Tk||E.
     onALtt(_,_,_,D,B)=>D||B.
     onAVarNme(_,_,_,_,B)=>B.
     onAAbort((AT,_),Lc,Ms)=>AT(.aAbort(Lc,Ms)).
@@ -1589,13 +1595,13 @@ star.compiler.term{
 	frzeTp(Tp)])
     | .cOCall(Lc,Op,Args,Tp) => mkCons("ocll",[Lc::data,frzeExp(Op),
 	mkTpl(Args//frzeExp),frzeTp(Tp)])
-    | .cXCall(Lc,Nm,Args,Tp,ErTp) => mkCons("xcall",[Lc::data,.strg(Nm),mkTpl(Args//frzeExp),
-	frzeTp(Tp),frzeTp(ErTp)])
-    | .cXOCall(Lc,Op,Args,Tp,ErTp) => mkCons("xocll",[Lc::data,frzeExp(Op),
-	mkTpl(Args//frzeExp),frzeTp(Tp),frzeTp(ErTp)])
+    | .cECall(Lc,Nm,Args,Tp) => mkCons("ecall",[Lc::data,.strg(Nm),mkTpl(Args//frzeExp),
+	frzeTp(Tp)])
+    | .cXECall(Lc,Nm,Args,Tp,Tk) => mkCons("xecall",[Lc::data,.strg(Nm),
+	mkTpl(Args//frzeExp),frzeTp(Tp),frzeExp(Tk)])
     | .cCel(Lc,E,Tp) => mkCons("cel",[Lc::data,frzeExp(E),frzeTp(Tp)])
     | .cGet(Lc,E,Tp) => mkCons("get",[Lc::data,frzeExp(E),frzeTp(Tp)])
-    | .cThrw(Lc,X,Tp) => mkCons("throw",[Lc::data,frzeExp(X),frzeTp(Tp)])
+    | .cThrw(Lc,Tk,X,Tp) => mkCons("throw",[Lc::data,frzeExp(Tk),frzeExp(X),frzeTp(Tp)])
     | .cSeq(Lc,L,R) => mkCons("seq",[Lc::data,frzeExp(L),frzeExp(R)])
     | .cCnj(Lc,L,R) => mkCons("cnj",[Lc::data,frzeExp(L),frzeExp(R)])
     | .cDsj(Lc,L,R) => mkCons("dsj",[Lc::data,frzeExp(L),frzeExp(R)])
@@ -1609,7 +1615,7 @@ star.compiler.term{
     | .cIxCase(Lc,G,Cs,Df,Tp) => mkCons("index",[Lc::data,frzeExp(G),
 	freezeCases(Cs,frzeExp),frzeExp(Df),frzeTp(Tp)])
     | .cAbort(Lc,Msg) => mkCons("abrt",[Lc::data,.strg(Msg)])
-    | .cTry(Lc,B,E,H,Tp) => mkCons("try",[Lc::data,frzeExp(B),frzeExp(E),frzeExp(H),frzeTp(Tp)])
+    | .cTry(Lc,B,Tk,E,H,Tp) => mkCons("try",[Lc::data,frzeExp(B),frzeExp(Tk),frzeExp(E),frzeExp(H),frzeTp(Tp)])
     | .cResum(Lc,L,R,Tp) => mkCons("rsme",[Lc::data,frzeExp(L),frzeExp(R),frzeTp(Tp)])
     | .cSusp(Lc,L,R,Tp) => mkCons("susp",[Lc::data,frzeExp(L),frzeExp(R),frzeTp(Tp)])
     | .cRetyr(Lc,L,R,Tp) => mkCons("retyr",[Lc::data,frzeExp(L),frzeExp(R),frzeTp(Tp)])
@@ -1641,15 +1647,15 @@ star.compiler.term{
 	freezeCases(C,frzeAct),frzeAct(D)])
     | .aIftte(Lc,T,L,R) => mkCons("iftt",[Lc::data,frzeExp(T),frzeAct(L),frzeAct(R)])
     | .aWhile(Lc,T,I) => mkCons("whle",[Lc::data,frzeExp(T),frzeAct(I)])
-    | .aTry(Lc,B,E,H) => mkCons("try",[Lc::data,frzeAct(B),frzeExp(E),frzeAct(H)])
-    | .aThrw(Lc,E) => mkCons("throw",[Lc::data,frzeExp(E)])
+    | .aTry(Lc,B,Tk,E,H) => mkCons("try",[Lc::data,frzeAct(B),frzeExp(Tk),frzeExp(E),frzeAct(H)])
+    | .aThrw(Lc,Tk,E) => mkCons("throw",[Lc::data,frzeExp(Tk),frzeExp(E)])
     | .aLtt(Lc,.cV(V,Tp),B,X) => mkCons("ltt",[Lc::data,.strg(V),frzeTp(Tp),
 	frzeExp(B),frzeAct(X)])
     | .aVarNme(Lc,N,V,B) => mkCons("vrs",[Lc::data,.strg(N),frzeExp(V),frzeAct(B)])
     | .aAbort(Lc,Msg) => mkCons("abrt",[Lc::data,.strg(Msg)])
   }
 
-  public thawDefn:(data) => cDefn throws exception.
+  public thawDefn:raises exception |= (data) => cDefn.
   thawDefn(D) => case D in {
     | .term("fun",[Lc,.strg(Nm),Sig,.term(_,Vrs),Vl]) =>
       .fnDef(thawLoc(Lc),Nm,thwTp(Sig),Vrs//thawVr,thwTrm(Vl))
@@ -1664,10 +1670,10 @@ star.compiler.term{
       .lblDef(thawLoc(Lc),Lbl,decodeSig(Sig),Ix)
   }
 
-  thawVr:(data) => cV throws exception.
+  thawVr:raises exception |= (data) => cV.
   thawVr(.term(_,[.strg(Vn),Sig]))=>.cV(Vn,thwTp(Sig)).
 
-  thwTrm:(data) => cExp throws exception.
+  thwTrm:raises exception |= (data) => cExp.
   thwTrm(D) => case D in {
     | .term("void",[Lc]) => .cVoid(thawLoc(Lc))
     | .term("anon",[Lc,Sig]) => .cAnon(thawLoc(Lc),thwTp(Sig))
@@ -1694,12 +1700,12 @@ star.compiler.term{
       .cCall(thawLoc(Lc),Nm,thwTerms(Args),thwTp(Sig))
     | .term("ocll",[Lc,Op,.term(_,Args),Sig]) =>
       .cOCall(thawLoc(Lc),thwTrm(Op),thwTerms(Args),thwTp(Sig))
-    | .term("xcall",[Lc,.strg(Nm),.term(_,Args),Sig,ESig]) =>
-      .cXCall(thawLoc(Lc),Nm,thwTerms(Args),thwTp(Sig),thwTp(ESig))
-    | .term("xocll",[Lc,Op,.term(_,Args),Sig,ESig]) =>
-      .cXOCall(thawLoc(Lc),thwTrm(Op),thwTerms(Args),thwTp(Sig),thwTp(ESig))
-    | .term("throw",[Lc,Op,Sig]) =>
-      .cThrw(thawLoc(Lc),thwTrm(Op),thwTp(Sig))
+    | .term("ecall",[Lc,.strg(Nm),.term(_,Args),Sig]) =>
+      .cECall(thawLoc(Lc),Nm,thwTerms(Args),thwTp(Sig))
+    | .term("xecall",[Lc,.strg(Nm),.term(_,Args),Sig,KTrm]) =>
+      .cXECall(thawLoc(Lc),Nm,thwTerms(Args),thwTp(Sig),thwTrm(KTrm))
+    | .term("throw",[Lc,Tk,Op,Sig]) =>
+      .cThrw(thawLoc(Lc),thwTrm(Tk),thwTrm(Op),thwTp(Sig))
     | .term("seq",[Lc,L,R]) =>
       .cSeq(thawLoc(Lc),thwTrm(L),thwTrm(R))
     | .term("cnj",[Lc,L,R]) =>
@@ -1718,8 +1724,8 @@ star.compiler.term{
     | .term("index",[Lc,G,Cs,Df,Sig]) => .cIxCase(thawLoc(Lc),thwTrm(G),
       thawCases(Cs,thwTrm),thwTrm(Df),thwTp(Sig))
     | .term("abrt",[Lc,.strg(M)]) => .cAbort(thawLoc(Lc),M)
-    | .term("try",[Lc,B,E,H,Sig]) =>
-      .cTry(thawLoc(Lc),thwTrm(B),thwTrm(E),thwTrm(H),thwTp(Sig))
+    | .term("try",[Lc,B,Tk,E,H,Sig]) =>
+      .cTry(thawLoc(Lc),thwTrm(B),thwTrm(Tk),thwTrm(E),thwTrm(H),thwTp(Sig))
     | .term("rsme",[Lc,L,R,Sig]) => .cResum(thawLoc(Lc),thwTrm(L),thwTrm(R),thwTp(Sig))
     | .term("susp",[Lc,L,R,Sig]) => .cSusp(thawLoc(Lc),thwTrm(L),thwTrm(R),thwTp(Sig))
     | .term("retyr",[Lc,L,R,Sig]) => .cRetyr(thawLoc(Lc),thwTrm(L),thwTrm(R),thwTp(Sig))
@@ -1727,20 +1733,20 @@ star.compiler.term{
     | .term("valof",[Lc,A,T]) => .cValof(thawLoc(Lc),thawAct(A),thwTp(T))
   }
 
-  thwTerms:(cons[data]) => cons[cExp] throws exception.
+  thwTerms:raises exception |= (cons[data]) => cons[cExp].
   thwTerms([]) => [].
   thwTerms([A,..As]) => [thwTrm(A),..thwTerms(As)].
 
-  thwTp:(data) => ltipe throws exception.
+  thwTp:raises exception |= (data) => ltipe.
   thwTp(.strg(Sg)) where (Tp,[]) .= decTp(Sg::cons[char]) => Tp.
 
   thawLoc(L:data) => L::option[locn].
 
-  thawCases:all e ~~ (data,(data)=>e throws exception) => cons[cCase[e]].
+  thawCases:all e ~~ (data,(data)=>e) => cons[cCase[e]].
   thawCases(.term(_,Args),T) => (Args//(.term(_,[Lc,P,E]))=>
-      (thawLoc(Lc),(try thwTrm(P) catch { _ => unreachable}),(try T(E) catch { _ => unreachable}))).
+      (thawLoc(Lc),(try thwTrm(P) catch { (_:exception) => unreachable}),(try T(E) catch { (_:exception) => unreachable}))).
 
-  thawAct:(data) => aAction throws exception.
+  thawAct:raises exception |= (data) => aAction.
   thawAct(A) => case A in {
     | .term("nop",[Lc]) => .aNop(thawLoc(Lc))
     | .term("seq",[Lc,L,R]) => .aSeq(thawLoc(Lc),thawAct(L),thawAct(R))
@@ -1758,8 +1764,8 @@ star.compiler.term{
       thawAct(D))
     | .term("iftt",[Lc,T,L,R]) => .aIftte(thawLoc(Lc),thwTrm(T),thawAct(L),thawAct(R))
     | .term("whle",[Lc,T,I]) => .aWhile(thawLoc(Lc),thwTrm(T),thawAct(I))
-    | .term("try",[Lc,B,E,H]) => .aTry(thawLoc(Lc),thawAct(B),thwTrm(E),thawAct(H))
-    | .term("throw",[Lc,E]) => .aThrw(thawLoc(Lc),thwTrm(E))
+    | .term("try",[Lc,B,Tk,E,H]) => .aTry(thawLoc(Lc),thawAct(B),thwTrm(Tk),thwTrm(E),thawAct(H))
+    | .term("throw",[Lc,Tk,E]) => .aThrw(thawLoc(Lc),thwTrm(Tk),thwTrm(E))
     | .term("vrs",[Lc,.strg(N),V,B]) => .aVarNme(thawLoc(Lc),N,thwTrm(V),thawAct(B))
     | .term("ltt",[Lc,.strg(V),Sig,B,X]) =>
       .aLtt(thawLoc(Lc),.cV(V,thwTp(Sig)),thwTrm(B),thawAct(X))
@@ -1826,9 +1832,9 @@ star.compiler.term{
     | .cGet(Lc,E,Tp) => foldV(E,Mode,Fn,SoF)
     | .cCall(Lc,F,Args,Tp) => foldRight((Arg,SF)=>foldV(Arg,Mode,Fn,SF),Fn(.cVar(Lc,.cV(F,Tp)),Mode,SoF),Args)
     | .cOCall(_,Op,Args,_) => foldRight((Arg,SF)=>foldV(Arg,Mode,Fn,SF),foldV(Op,Mode,Fn,SoF),Args)
-    | .cXCall(Lc,F,Args,Tp,_) => foldRight((Arg,SF)=>foldV(Arg,Mode,Fn,SF),Fn(.cVar(Lc,.cV(F,Tp)),Mode,SoF),Args)
-    | .cXOCall(_,Op,Args,_,_) => foldRight((Arg,SF)=>foldV(Arg,Mode,Fn,SF),foldV(Op,Mode,Fn,SoF),Args)
-    | .cThrw(_,X,_) => foldV(X,Mode,Fn,SoF)
+    | .cECall(_,_,Args,_) => foldRight((Arg,SF)=>foldV(Arg,Mode,Fn,SF),SoF,Args)
+    | .cXECall(_,_,Args,_,Tk) => foldRight((Arg,SF)=>foldV(Arg,Mode,Fn,SF),foldV(Tk,Mode,Fn,SoF),Args)
+    | .cThrw(_,Tk,X,_) => foldV(X,Mode,Fn,foldV(Tk,Mode,Fn,SoF))
     | .cSeq(_,L,R) => foldV(R,Mode,Fn,foldV(L,Mode,Fn,SoF))
     | .cCnj(_,L,R) => foldV(R,Mode,Fn,foldV(L,Mode,Fn,SoF))
     | .cDsj(_,L,R) => foldV(R,Mode,Fn,foldV(L,Mode,Fn,SoF))
@@ -1841,7 +1847,7 @@ star.compiler.term{
     | .cIxCase(_,G,Cs,Df,_) =>
       foldV(Df,.inExp,Fn,foldECases(Cs,Mode,Fn,foldV(G,.inExp,Fn,SoF)))
     | .cAbort(_,_) => SoF
-    | .cTry(_,B,E,H,_) => foldV(H,.inExp,Fn,foldV(B,.inExp,Fn,foldV(E,.inExp,Fn,SoF)))
+    | .cTry(_,B,Tk,E,H,_) => foldV(H,.inExp,Fn,foldV(B,.inExp,Fn,foldV(E,.inExp,Fn,foldV(Tk,.inExp,Fn,SoF))))
     | .cResum(_,L,R,_) => foldV(R,.inExp,Fn,foldV(L,.inPtn,Fn,SoF))
     | .cSusp(_,L,R,_) => foldV(R,.inExp,Fn,foldV(L,.inPtn,Fn,SoF))
     | .cRetyr(_,L,R,_) => foldV(R,.inExp,Fn,foldV(L,.inPtn,Fn,SoF))
@@ -1870,8 +1876,8 @@ star.compiler.term{
     | .aIxCase(_,G,C,D) => foldA(D,Fn,foldACases(C,Fn,foldV(G,.inExp,Fn,SoF)))
     | .aIftte(_,T,L,R) => foldA(R,Fn,foldA(L,Fn,foldV(T,.inExp,Fn,SoF)))
     | .aWhile(_,T,I) => foldA(I,Fn,foldV(T,.inExp,Fn,SoF))
-    | .aTry(_,B,E,H) => foldA(B,Fn,foldA(H,Fn,SoF))
-    | .aThrw(_,E) => foldV(E,.inExp,Fn,SoF)
+    | .aTry(_,B,Tk,E,H) => foldA(B,Fn,foldA(H,Fn,foldV(Tk,.inExp,Fn,SoF)))
+    | .aThrw(_,Tk,E) => foldV(E,.inExp,Fn,foldV(Tk,.inExp,Fn,SoF))
     | .aVarNme(_,_,_,B) => foldA(B,Fn,SoF)
     | .aLtt(_,_,B,A) => foldA(A,Fn,foldV(B,.inExp,Fn,SoF))
     | .aAbort(_,_) => SoF

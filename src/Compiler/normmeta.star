@@ -123,7 +123,7 @@ star.compiler.normalize.meta{
   public varClosureNm:(string)=>string.
   varClosureNm(Nm) => Nm++"$".
 
-  public implementation coercion[canonVar,cV->>_] => {
+  public implementation coercion[canonVar,cV] => {
     _coerce(.var(V,T)) => .cV(V,T::ltipe)
   }
 }

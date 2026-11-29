@@ -106,9 +106,25 @@ star.compiler.wff{
 
   public qbraceTerm(Lc,Op,Els) => .app(Lc,Op,.tpl(Lc,"{..}",Els)).
 
+  public isTpl:(ast) => option[(option[locn],cons[ast])].
+  isTpl(.tpl(Lc,"()",As)) => .some((Lc,As)).
+  isTpl(.tpl(Lc,"⟨⟩",A)) => .some((Lc,A)).
+  isTpl(T) where (Lc,R) ?= isUnary(T,".") && (_,Els)?=isRndTpl(R) =>
+    .some((Lc,Els)).
+  isTpl(_) default => .none.
+
   public isRndTpl:(ast) => option[(option[locn],cons[ast])].
   isRndTpl(.tpl(Lc,"()",A)) => .some((Lc,A)).
   isRndTpl(_) default => .none.
+
+  public rndTpl:(option[locn],cons[ast]) => ast.
+  rndTpl(Lc,Els) => .tpl(Lc,"⟨⟩",Els).
+
+  public isParen(.tpl(Lc,"()",[A])) where ~ .tpl(_,"()",_).=A =>
+    .some((Lc,A)).
+  isParen(_) default => .none.
+
+  public mkParen(Lc,X) => .tpl(Lc,"()",[X]).
 
   public isQuantified:(ast)=>option[(option[locn],cons[ast],ast)].
   isQuantified(T) where
@@ -648,7 +664,7 @@ star.compiler.wff{
   public surfaceName(T) where (_,Id) ?= isName(T) => Id.
   surfaceName(T) where (_,Id,_) ?= isSquareApply(T) => Id.
   surfaceName(T) where (_,_,I) ?= isQuantified(T) => surfaceName(I).
-  surfaceName(T) where (_,Els) ?= isRndTpl(T) => "()$(size(Els))".
+  surfaceName(T) where (_,Els) ?= isTpl(T) => "()$(size(Els))".
   surfaceName(T) where _ ?= isFuncType(T) => "=>".
   surfaceName(T) where _ ?= isThrwFunctionType(T) => "=>".
   surfaceName(T) where _ ?= isRef(T) => "ref".
@@ -662,10 +678,16 @@ star.compiler.wff{
 
   public mkImplicit(Lc,N,T) => binary(Lc,":",.nme(Lc,N),T).
 
+  public isRaises:(ast) => option[(option[locn],ast)].
+  isRaises(A) => isUnary(A,"raises").
+
+  public mkRaises:(option[locn],ast) => ast.
+  mkRaises(Lc,T) => unary(Lc,"raises",T).
+
   public typeName:(ast)=>string.
   typeName(Tp) where (_,Id) ?= isName(Tp) => Id.
   typeName(Tp) where (_,Id,_) ?= isSquareApply(Tp) => Id.
-  typeName(Tp) where (_,Els) ?= isRndTpl(Tp) => "()$(size(Els))".
+  typeName(Tp) where (_,Els) ?= isTpl(Tp) => "()$(size(Els))".
 
   public collectImports:(cons[ast], cons[importSpec], cons[ast]) => (cons[importSpec],cons[ast]).
   collectImports([],Imp,Oth) => (Imp,reverse(Oth)).
@@ -687,7 +709,7 @@ star.compiler.wff{
   headName(A) where
       (_,D) ?= isDefault(A) => headName(D).
   headName(A) where (_,H,_) ?= isWhere(A) => headName(H).
-  headName(A) where (_,[E]) ?= isRndTpl(A) => headName(E).
+  headName(A) where (_,I) ?= isParen(A) => headName(I).
   headName(_) default => .none.
 
   public isDefn:(ast) => option[(option[locn],ast,ast)].
@@ -1068,7 +1090,7 @@ star.compiler.wff{
   public mkRecordUpdate(Lc,Rc,Fld,Vl) =>
     binary(Lc,"=",mkFieldAcc(Lc,Rc,Fld),Vl).
 
-  public implementation coercion[locn,ast->>void]=>{
+  public implementation coercion[locn,ast]=>{
     _coerce(Lc where .locn(Pkg,Line,Col,Off,Ln).=Lc)=>
       roundTerm(.some(Lc),.nme(.none,"locn"),[.str(.none,Pkg),
 	.int(.none,Line), .int(.none,Col), .int(.none,Off), .int(.none,Ln)]).

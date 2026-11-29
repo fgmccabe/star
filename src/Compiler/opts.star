@@ -13,7 +13,7 @@ star.compiler.opts{
     _ == _ default => .false
   }
 
-  public implementation coercion[string,optimizationLvl->>exception] => {
+  public implementation raises exception |= coercion[string,optimizationLvl] => {
     _coerce(Lvl) => case Lvl in {
       | "base" => .base
       | "inline" => .inlining

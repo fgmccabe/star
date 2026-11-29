@@ -73,8 +73,8 @@ star.compiler.resolve{
 
     REqns = Eqns//(Eq)=>resolveEqn(Eq,Extra,CDict);
     (_,ITp) = deConstrain(Qt);
-    if (AITp,RITp,Etp) ?= isFunType(deRef(ITp)) then {
-      CTp = reQuant(Qx,.funType((Cx//typeOf)++AITp,RITp,Etp));
+    if (AITp,RITp) ?= isFunType(deRef(ITp)) then {
+      CTp = reQuant(Qx,.funType((Cx//typeOf)++AITp,RITp));
       if traceResolve! then
 	showMsg("overloaded fun $(.funDef(Lc,Nm,REqns,[],CTp))");
       valis .funDef(Lc,Nm,REqns,[],CTp)
@@ -100,8 +100,8 @@ star.compiler.resolve{
     RRls = Rls//(Eq)=>resolveRule(Eq,Extra,CDict);
 
     (_,ITp) = deConstrain(Qt);
-    if (AITp,ETp) ?= isPrType(deRef(ITp)) then{
-      CTp = reQuant(Qx,procType((Cx//typeOf)++AITp,ETp));
+    if AITp ?= isPrType(deRef(ITp)) then{
+      CTp = reQuant(Qx,procType((Cx//typeOf)++AITp));
       if traceResolve! then
 	showMsg("overloaded proc $(.prcDef(Lc,Nm,RRls,[],CTp))");
       valis .prcDef(Lc,Nm,RRls,[],CTp)
@@ -180,6 +180,8 @@ star.compiler.resolve{
 
   genContractType(.conTract(Nm,Tps,Dps)) => mkConType(Nm,Tps,Dps).
   genContractType(.implicit(Nm,Tp)) => Tp.
+  genContractType(.hasField(Tp,_,FTp)) => funcType([Tp],FTp).
+  genContractType(.raIses(_)) => .nomnal("integer").
 
   defineCVars:(option[locn],cons[constraint],cons[canon],dict) => (cons[canon],dict).
   defineCVars(_,[],Vrs,D) => (reverse(Vrs),D).
@@ -200,6 +202,11 @@ star.compiler.resolve{
   defineCVars(Lc,[.implicit(Nm,Tp),..Tps],Vrs,D) => valof{
     valis defineCVars(Lc,Tps,[.vr(Lc,Nm,Tp),..Vrs],
       declareVar(Nm,Nm,Lc,Tp,.none,D))
+  }
+  defineCVars(Lc,[(T where .raIses(ETp).=T),..Tps],Vrs,D) => valof{
+    TkNm = implementationName(T);
+    valis defineCVars(Lc,Tps,[.vr(Lc,TkNm,ETp),..Vrs],
+      declareVar(TkNm,TkNm,Lc,ETp,.none,D))
   }
 
   defineArgVars(Ptns,D) =>
@@ -262,6 +269,10 @@ star.compiler.resolve{
   }
   overloadTerm(.mtd(Lc,Nm,Tp),Dict,St) =>
     (.mtd(Lc,Nm,Tp),.active(Lc,"cannot resolve unconstrained method #(Nm)\:$(Tp)")).
+  -- A bare raise-token placeholder resolves to the token itself, not to an
+  -- application of it.
+  overloadTerm(.over(Lc,.anon(_,_),(C where .raIses(_).=C)),Dict,St) =>
+    resolveConstraint(Lc,C,Dict,St).
   overloadTerm(.over(Lc,T,Cx),Dict,St) => valof{
     (DArg,St1) = resolveConstraint(Lc,Cx,Dict,St);
     (OverOp,NArgs,St2) = resolveRef(T,DArg,[],Dict,St1);
@@ -285,23 +296,10 @@ star.compiler.resolve{
     (RArgs,St2) = overloadTplEls(Args,Dict,St1);
     valis (.apply(lc,ROp,RArgs,Tp),St2)
   }
-  overloadTerm(.tapply(Lc,.over(OLc,T,Cx),Args,Tp,ErTp),Dict,St) => valof{
-    if traceResolve! then
-      showMsg("$(Lc)\: overload $(.over(OLc,T,Cx)) in call");
-
-    (DArg,St1) = resolveConstraint(OLc,Cx,Dict,St);
-    (RArgs,St2) = overloadTplEls(Args,Dict,St1);
-    (OverOp,NArgs,St3) = resolveRef(T,DArg,RArgs,Dict,St2);
-
-    if traceResolve! then
-      showMsg("overloaded $(.over(OLc,T,Cx)) is $(OverOp)");
-
-    valis overloadTerm(makeTApply(Lc,OverOp,NArgs,Tp,ErTp),Dict,markResolved(St3))
-  }
-  overloadTerm(.tapply(lc,Op,Args,Tp,ErTp),Dict,St) => valof{
-    (ROp,St1) = overloadTerm(Op,Dict,St);
-    (RArgs,St2) = overloadTplEls(Args,Dict,St1);
-    valis (makeTApply(lc,ROp,RArgs,Tp,ErTp),St2)
+  overloadTerm(.escapeCall(Lc,Nm,Args,Tp,Tk),Dict,St) => valof{
+    (KK,St0) = overloadTerm(Tk,Dict,St);
+    (RArgs,St1) = overloadTplEls(Args,Dict,St0);
+    valis (.escapeCall(Lc,Nm,RArgs,Tp,KK),St1)
   }
   overloadTerm(.match(Lc,Ptn,Src),Dict,St) => valof{
     (RPtn,St1) = overloadTerm(Ptn,Dict,St);
@@ -368,8 +366,8 @@ star.compiler.resolve{
       Eqn = resolveEqn(Rl,Extra,CDict);
       (Qx,Qt) = deQuant(Tp);
       (_,ITp) = deConstrain(Qt);
-      if .funType(AITp,RITp,EITp).=deRef(ITp) then {
-	CTp = reQuant(Qx,.funType((Cx//typeOf)++AITp,RITp,EITp));
+      if .funType(AITp,RITp).=deRef(ITp) then {
+	CTp = reQuant(Qx,.funType((Cx//typeOf)++AITp,RITp));
 	if traceResolve! then
 	  showMsg("overloaded constrained lambda $(.lambda(Lc,Nm,Eqn,CTp))");
 	valis (.lambda(Lc,Nm,Eqn,CTp),St)
@@ -400,13 +398,13 @@ star.compiler.resolve{
       RRle = resolveRule(Rl,Extra,CDict);
       (Qx,Qt) = deQuant(Tp);
       (_,ITp) = deConstrain(Qt);
-      if .funType(AITp,RITp,EITp).=deRef(ITp) then {
-	CTp = reQuant(Qx,.funType((Cx//typeOf)++AITp,RITp,EITp));
+      if AITp ?= isPrType(deRef(ITp)) then {
+	CTp = reQuant(Qx,procType((Cx//typeOf)++AITp));
 	if traceResolve! then
 	  showMsg("overloaded constrained rule $(.prc(Lc,Nm,RRle,CTp))");
 	valis (.prc(Lc,Nm,RRle,CTp),St)
       } else{
-	reportError("type of $(Nm) not a function type",Lc);
+	reportError("type of $(Nm) not a procedure type",Lc);
 	valis (.prc(Lc,Nm,RRle,Tp),St)
       }
     } else{
@@ -437,15 +435,28 @@ star.compiler.resolve{
     (RCases,St2) = overloadEqns([],Cases,Dict,St1);
     valis (.csexp(Lc,RGov,RCases,Tp),St2)
   }
-  overloadTerm(.trycatch(Lc,B,E,H,Tp),Dict,St) => valof{
-    (BB,St0) = overloadTerm(B,Dict,St);
-    (EE,St1) = overloadTerm(E,Dict,St0);
-    (HH,St2) = overloadTerm(H,Dict,St1);
-    valis (.trycatch(Lc,BB,EE,HH,Tp),St2)
+  -- Each try needs its own token variable - two of the same error type in one
+  -- scope would otherwise share a slot - but the dictionary key stays the
+  -- mangled constraint name, which is how a throw finds it.
+  overloadTerm(.trycatch(Lc,B,.anon(TLc,ETp),H,Tp),Dict,St) => valof{
+    TkKey = implementationName(.raIses(ETp));
+    TkVr = genId(TkKey);
+    BDict = declareVar(TkKey,TkVr,TLc,ETp,.none,Dict);
+    (BB,St0) = overloadTerm(B,BDict,St);
+    (HH,St1) = overloadEqns([],H,Dict,St0);
+    valis (.trycatch(Lc,BB,.vr(TLc,TkVr,ETp),HH,Tp),St1)
   }
-  overloadTerm(.thrw(Lc,E,Tp),Dict,St) => valof{
-    (EE,St1) = overloadTerm(E,Dict,St);
-    valis (.thrw(Lc,EE,Tp),St1)
+  overloadTerm(.trycatch(Lc,B,(K where .vr(TLc,TkVr,ETp).=K),H,Tp),Dict,St) => valof{
+    TkKey = implementationName(.raIses(ETp));
+    BDict = declareVar(TkKey,TkVr,TLc,ETp,.none,Dict);
+    (BB,St0) = overloadTerm(B,BDict,St);
+    (HH,St1) = overloadEqns([],H,Dict,St0);
+    valis (.trycatch(Lc,BB,K,HH,Tp),St1)
+  }
+  overloadTerm(.thrw(Lc,Tk,E,Tp),Dict,St) => valof{
+    (KK,St0) = overloadTerm(Tk,Dict,St);
+    (EE,St1) = overloadTerm(E,Dict,St0);
+    valis (.thrw(Lc,KK,EE,Tp),St1)
   }
   overloadTerm(.susp(Lc,T,M,Tp),Dict,St) => valof{
     (TT,St1) = overloadTerm(T,Dict,St);
@@ -477,9 +488,6 @@ star.compiler.resolve{
     valis (OverOp,Args,St1)
   }
   resolveRef(C,DArg,Args,_,St) default => (C,[DArg,..Args],St).
-
-  makeTApply(Lc,Op,Args,Tp,ErTp) where .voidType.=deRef(ErTp) => .apply(Lc,Op,Args,Tp).
-  makeTApply(Lc,Op,Args,Tp,ErTp) => .tapply(Lc,Op,Args,Tp,ErTp).
 
   overApply(_,OverOp,[],_) => OverOp.
   overApply(Lc,OverOp,Args,Tp) where ~ _ ?= isFunType(Tp) =>
@@ -514,9 +522,10 @@ star.compiler.resolve{
     (EE,St1) = overloadTerm(E,Dict,St);
     valis (.doValis(Lc,EE),St1)
   }
-  overloadAction(.doThrow(Lc,E),Dict,St) => valof{
-    (EE,St1) = overloadTerm(E,Dict,St);
-    valis (.doThrow(Lc,EE),St1)
+  overloadAction(.doThrow(Lc,Tk,E),Dict,St) => valof{
+    (KK,St0) = overloadTerm(Tk,Dict,St);
+    (EE,St1) = overloadTerm(E,Dict,St0);
+    valis (.doThrow(Lc,KK,EE),St1)
   }
   overloadAction(.doDefn(Lc,P,V),Dict,St) => valof{
     (PP,St1) = overloadTerm(P,Dict,St);
@@ -533,11 +542,20 @@ star.compiler.resolve{
     (VV,St2) = overloadTerm(V,Dict,St1);
     valis (.doAssign(Lc,PP,VV),St2)
   }
-  overloadAction(.doTry(Lc,A,E,H),Dict,St) => valof{
-    (AA,St0) = overloadAction(A,Dict,St);
-    (EE,St1) = overloadTerm(E,Dict,St0);
-    (HH,St2) = overloadAction(H,Dict,St1);
-    valis (.doTry(Lc,AA,EE,HH),St2)
+  overloadAction(.doTry(Lc,A,.anon(TLc,ETp),H),Dict,St) => valof{
+    TkKey = implementationName(.raIses(ETp));
+    TkVr = genId(TkKey);
+    BDict = declareVar(TkKey,TkVr,TLc,ETp,.none,Dict);
+    (AA,St0) = overloadAction(A,BDict,St);
+    (HH,St1) = overloadRules([],H,Dict,St0);
+    valis (.doTry(Lc,AA,.vr(TLc,TkVr,ETp),HH),St1)
+  }
+  overloadAction(.doTry(Lc,A,(K where .vr(TLc,TkVr,ETp).=K),H),Dict,St) => valof{
+    TkKey = implementationName(.raIses(ETp));
+    BDict = declareVar(TkKey,TkVr,TLc,ETp,.none,Dict);
+    (AA,St0) = overloadAction(A,BDict,St);
+    (HH,St1) = overloadRules([],H,Dict,St0);
+    valis (.doTry(Lc,AA,K,HH),St1)
   }
   overloadAction(.doIfThen(Lc,T,Th,El),Dict,St) => valof{
     (TT,St1) = overloadTerm(T,Dict,St);
@@ -660,6 +678,23 @@ star.compiler.resolve{
       valis (AccessOp,St1)
     } else{
       valis (.anon(Lc,FldTp),.active(Lc,"cannot find accessor for $(RcTp).#(Fld)"))
+    }
+  }
+  resolveConstraint(Lc,(C where .raIses(ETp).=C),Dict,St) => valof{
+    if traceResolve! then
+      showMsg("resolve raises $(ETp) @ $(Lc)");
+
+    TkNm = implementationName(C);
+    if Tk ?= findVar(Lc,TkNm,.true,Dict) then{
+      if sameType(typeOf(Tk),ETp,Dict) then{
+        Tok = (.vr(VLc,VrNm,_) .= Tk ?? .vr(VLc,VrNm,.nomnal("integer")) || Tk);
+	valis (Tok,markResolved(St))
+      } else{
+	valis (.anon(Lc,ETp),
+	  .fatal(Lc,"raises $(typeOf(Tk)) not consistent with $(ETp)"))
+      }
+    } else{
+      valis (.anon(Lc,ETp),.active(Lc,"raises #(TkNm)\:$(ETp) not defined"))
     }
   }
   resolveConstraint(Lc,Con,Dict,St) => valof{
@@ -811,13 +846,12 @@ star.compiler.resolve{
 
   public splitupProgramType(Lc,Env,PTp,ATp) => valof{
     RTp = newTypeVar("_R");
-    ETp = newTypeVar("_E");
 
-    if sameType(.funType(ATp,RTp,ETp),PTp,Env) then
-      valis (ATp,RTp,ETp)
+    if sameType(.funType(ATp,RTp),PTp,Env) then
+      valis (ATp,RTp)
     else{
       reportError("expecting a function type, not $(PTp)",Lc);
-      valis (ATp,RTp,ETp)
+      valis (ATp,RTp)
     }
   }
 }

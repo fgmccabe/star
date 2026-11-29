@@ -43,9 +43,13 @@ star.compiler.peephole{
   vrRead(Vr,.iHalt(V)) => V==Vr.
   vrRead(Vr,.iAbort(_,V)) => V==Vr.
   vrRead(Vr,.iRet(V)) => V==Vr.
-  vrRead(Vr,.iXRet(V)) => V==Vr.
-
-  vrRead(Vr,.iRSX(_,V)) => V==Vr. -- special case, because of the jump
+  -- V counts as read as well as written: the instruction is the exception check,
+  -- so dropping it when nobody wants the value would lose the check too
+  vrRead(Vr,.iRSX(K,V)) => K==Vr || V==Vr.
+  vrRead(Vr,.iThrow(K,V)) => K==Vr || V==Vr.
+  vrRead(Vr,.iPopTry(K)) => K==Vr.
+  vrRead(Vr,.iTry(E,K,Is)) => E==Vr || K==Vr || varRead(Vr,Is).
+  vrRead(Vr,.iResumeThrow(F,K,V)) => F==Vr || K==Vr || V==Vr.
 
   vrRead(Vr,.iBlock(As,Is)) => Vr.<.As || varRead(Vr,Is).
   vrRead(Vr,.iResult(_,As)) => Vr .<. As.
@@ -81,15 +85,16 @@ star.compiler.peephole{
   vrRead(Vr,.iIAdd(_,L,R)) => L==Vr || R==Vr.
   vrRead(Vr,.iISub(_,L,R)) => L==Vr || R==Vr.
   vrRead(Vr,.iIMul(_,L,R)) => L==Vr || R==Vr.
-  vrRead(Vr,.iIDiv(_,_,L,R)) => L==Vr || R==Vr.
-  vrRead(Vr,.iIMod(_,_,L,R)) => L==Vr || R==Vr.
+  -- the first operand is the try token, not a label
+  vrRead(Vr,.iIDiv(K,_,L,R)) => K==Vr || L==Vr || R==Vr.
+  vrRead(Vr,.iIMod(K,_,L,R)) => K==Vr || L==Vr || R==Vr.
 
   vrRead(Vr,.iFAbs(_,L)) => L==Vr.
   vrRead(Vr,.iFAdd(_,L,R)) => L==Vr || R==Vr.
   vrRead(Vr,.iFSub(_,L,R)) => L==Vr || R==Vr.
   vrRead(Vr,.iFMul(_,L,R)) => L==Vr || R==Vr.
-  vrRead(Vr,.iFDiv(_,_,L,R)) => L==Vr || R==Vr.
-  vrRead(Vr,.iFMod(_,_,L,R)) => L==Vr || R==Vr.
+  vrRead(Vr,.iFDiv(K,_,L,R)) => K==Vr || L==Vr || R==Vr.
+  vrRead(Vr,.iFMod(K,_,L,R)) => K==Vr || L==Vr || R==Vr.
 
   vrRead(Vr,.iIEq(_,L,R)) => L==Vr || R==Vr.
   vrRead(Vr,.iILt(_,L,R)) => L==Vr || R==Vr.
@@ -119,6 +124,7 @@ star.compiler.peephole{
 
   vrWrite(Vr,.iRSP(V)) => V==Vr.
   vrWrite(Vr,.iRSX(_,V)) => V==Vr.
+  vrWrite(Vr,.iTry(E,K,_)) => E==Vr || K==Vr.
   vrWrite(Vr,.iBlock(Vrs,_)) => Vr .<. Vrs.
   vrWrite(Vr,.iFiber(V,_)) => V==Vr.
 
@@ -177,6 +183,7 @@ star.compiler.peephole{
 
   dropVar(Vr,[]) => [].
   dropVar(Vr,[.iBlock(Vs,BI),..Is]) => [.iBlock(Vs,dropVar(Vr,BI)),..dropVar(Vr,Is)].
+  dropVar(Vr,[.iTry(E,Tk,BI),..Is]) => [.iTry(E,Tk,dropVar(Vr,BI)),..dropVar(Vr,Is)].
   dropVar(Vr,[.iLbl(Lb,I),..Is]) => valof{
     Ix = dropVar(Vr,[I]);
     if isEmpty(Ix) then
@@ -197,7 +204,7 @@ star.compiler.peephole{
   dropUnreachable([.iCont(Lvl),.._]) => [.iCont(Lvl)].
   dropUnreachable([.iRtn,.._]) => [.iRtn].
   dropUnreachable([.iRet(V),.._]) => [.iRet(V)].
-  dropUnreachable([.iXRet(V),.._]) => [.iXRet(V)].
+  dropUnreachable([.iThrow(K,V),.._]) => [.iThrow(K,V)].
   dropUnreachable([.iTCall(Lb,As),.._]) => [.iTCall(Lb,As)].
   dropUnreachable([.iTOCall(O,As),.._]) => [.iTOCall(O,As)].
   dropUnreachable([.iAbort(Lc,Vr),.._]) => [.iAbort(Lc,Vr)].
@@ -213,8 +220,8 @@ star.compiler.peephole{
   peep([],_) => [].
   peep([.iLine(Lc),.iLine(_),..Ins],Lbls) => peep([.iLine(Lc),..Ins],Lbls).
   peep([.iMv(D,S),.iRet(D),.._],_) => [.iRet(S)].
-  peep([.iMv(D,S),.iXRet(D),.._],_) => [.iXRet(S)].
   peep([.iBlock(L,Is),..Ins],Lbls) => [.iBlock(L,peepCode(Is,Lbls)),..peep(Ins,Lbls)].
+  peep([.iTry(E,Tk,Is),..Ins],Lbls) => [.iTry(E,Tk,peepCode(Is,Lbls)),..peep(Ins,Lbls)].
   peep([.iLbl(Lb,.iBlock(Vs,Is)),..Ins],Lbls) => valof{
     Is0 = peepCode(Is,[(Lb,Is),..Lbls]);
     if lblReferenced(Lb,Is0) then
@@ -242,7 +249,7 @@ star.compiler.peephole{
   peep([.iCont(Lb),.._],_Lbls) => [.iCont(Lb)].
   peep([.iRtn,.._],_Lbls) => [.iRtn].
   peep([.iRet(Vr),.._],_Lbls) => [.iRet(Vr)].
-  peep([.iXRet(Vr),.._],_Lbls) => [.iXRet(Vr)].
+  peep([.iThrow(K,Vr),.._],_Lbls) => [.iThrow(K,Vr)].
   peep([.iRetire(T,E),.._],_Lbls) => [.iRetire(T,E)].
   peep([.iICase(Mx,Cs),.._],Lbls) => [.iICase(Mx,Cs)].
   peep([.iCase(Mx,Cs),.._],Lbls) => [.iCase(Mx,Cs)].
@@ -256,19 +263,18 @@ star.compiler.peephole{
   lblReferenced(Lb,[.iBreak(Lb),.._]) => .true.
   lblReferenced(Lb,[.iCont(Lb),.._]) => .true.
   lblReferenced(Lb,[.iResult(Lb,_),.._]) => .true.
-  lblReferenced(Lb,[.iRSX(Lb,_),.._]) => .true.
   lblReferenced(Lb,[.iCInt(_,Lb,_),.._]) => .true.
   lblReferenced(Lb,[.iCChar(_,Lb,_),.._]) => .true.
   lblReferenced(Lb,[.iCFlt(_,Lb,_),.._]) => .true.
   lblReferenced(Lb,[.iCLit(_,Lb,_),.._]) => .true.
   lblReferenced(Lb,[.iCLbl(_,Lb,_),.._]) => .true.
-  lblReferenced(Lb,[.iIDiv(Lb,_,_,_),.._]) => .true.
-  lblReferenced(Lb,[.iIMod(Lb,_,_,_),.._]) => .true.
-  lblReferenced(Lb,[.iFDiv(Lb,_,_,_),.._]) => .true.
-  lblReferenced(Lb,[.iFMod(Lb,_,_,_),.._]) => .true.
+  -- No iRSX or div/mod clauses: the first operand of each is a resolved
+  -- local-var try token now, not a block label -- see vrRead above.
   lblReferenced(Lb,[.iLbl(_,I),..Ins]) =>
     lblReferenced(Lb,[I]) || lblReferenced(Lb,Ins).
   lblReferenced(Lb,[.iBlock(_,I),..Ins]) =>
+    lblReferenced(Lb,I) || lblReferenced(Lb,Ins).
+  lblReferenced(Lb,[.iTry(_,_,I),..Ins]) =>
     lblReferenced(Lb,I) || lblReferenced(Lb,Ins).
   lblReferenced(Lb,[.iCase(_,I),..Ins]) =>
     lblReferenced(Lb,I) || lblReferenced(Lb,Ins).

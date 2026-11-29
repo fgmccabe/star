@@ -138,7 +138,7 @@ star.compiler.dependencies{
   }
   collectConstructors(T,H,Defs,Pb,Vz) where (Lc,Op,Els) ?= isEnumCon(T) && (_,Id) ?= isName(Op) => valof{
     Sp = .cnsSp(Id);
-    valis ([.defnSpec(Sp,Lc,[mkConstructorType(Lc,rndTuple(Lc,Els),H)]),..Defs],publishName(Sp,Vz,Pb))
+    valis ([.defnSpec(Sp,Lc,[mkConstructorType(Lc,rndTpl(Lc,Els),H)]),..Defs],publishName(Sp,Vz,Pb))
   }
   collectConstructors(T,H,Defs,Pb,Vz) where (_Lc,_Q,I) ?= isQuantified(T) =>
     collectConstructors(I,H,Defs,Pb,Vz).
@@ -284,7 +284,7 @@ star.compiler.dependencies{
     Rf1 = collectCondRefs(L,All,Rf0);
     valis collectCondRefs(R,All,Rf1)
   }
-  collectCondRefs(A,All,Rf) where (_,[C]) ?= isRndTpl(A) =>
+  collectCondRefs(A,All,Rf) where (_,C) ?= isParen(A) =>
     collectCondRefs(C,All,Rf).
   collectCondRefs(E,All,Rf) => collectTermRefs(E,All,Rf).
 
@@ -315,9 +315,9 @@ star.compiler.dependencies{
     collectTermRefs(I,All,Rf).
   collectTermRefs(T,All,Rf) where (_,Op,Args) ?= isRoundTerm(T) =>
     collectTermListRefs(Args,All,collectTermRefs(Op,All,Rf)).
-  collectTermRefs(T,All,Rf) where (_,Args) ?= isRndTpl(T) =>
-    collectTermListRefs(Args,All,Rf).
-  collectTermRefs(T,All,Rf) where (_,"⟨⟩",Args) ?= isTpl(T) =>
+  collectTermRefs(T,All,Rf) where (_,I) ?= isParen(T) =>
+    collectTermRefs(I,All,Rf).
+  collectTermRefs(T,All,Rf) where (_,Args) ?= isTpl(T) =>
     collectTermListRefs(Args,All,Rf).
   collectTermRefs(T,All,Rf) where (_,L,R) ?= isCons(T) =>
     collectTermRefs(R,All,collectTermRefs(L,All,Rf)).
@@ -451,7 +451,7 @@ star.compiler.dependencies{
   collectCaseRefs(Cse,F,All,Rf) where (_,_,_,A,C,Rhs) ?= isProcedure(Cse) =>
     F(Rhs,All,collectHeadRefs(A,C,All,Rf)).
   collectCaseRefs(Cse,_,_,Rf) => valof{
-    reportError("cannot fathm case rule $(Cse)",locOf(Cse));
+    reportError("cannot fathom case rule $(Cse)",locOf(Cse));
     valis Rf
   }.
 
@@ -492,7 +492,9 @@ star.compiler.dependencies{
     collectTypeRefs(I,filterOut(All,Q),SoFar).
   collectTypeRefs(T,All,Rf) where (_,Cx,Tp) ?= isConstrained(T) =>
     collectConstraintRefs(Cx,All,collectTypeRefs(Tp,All,Rf)).
-  collectTypeRefs(T,All,SoFar) where (_,Els) ?= isRndTpl(T) =>
+  collectTypeRefs(T,All,SoFar) where (_,I) ?= isParen(T) =>
+    collectTypeRefs(I,All,SoFar).
+  collectTypeRefs(T,All,SoFar) where (_,Els) ?= isTpl(T) =>
     collectTypeList(Els,All,SoFar).
   collectTypeRefs(T,All,SoFar) where (_,Els) ?= isBrTuple(T) =>
     collectFaceTypes(Els,All,SoFar).
@@ -526,6 +528,8 @@ star.compiler.dependencies{
   collectConstraintRef(T,All,Rf) where _ ?= isSquareTerm(T) =>
     collectContractRefs(T,All,Rf).
   collectConstraintRef(T,All,Rf) where (_,_,Tp) ?= isImplicit(T) =>
+    collectTypeRefs(Tp,All,Rf).
+  collectConstraintRef(T,All,Rf) where (_,Tp) ?= isRaises(T) =>
     collectTypeRefs(Tp,All,Rf).
   collectConstraintRef(T,All,Rf) => collectTypeRefs(T,All,Rf).
 

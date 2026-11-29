@@ -48,40 +48,6 @@ star.compiler.gencode{
   identifier ~> string.
 
   genFun:(option[locn],identifier,ltipe,cons[cV],cExp,map[identifier,(ltipe,srcLoc)],map[identifier,indexMap]) => codeSegment.
-  genFun(Lc,FnNm,Tp,Args,Val,Glbs,Tps) where isThrowingTipe(Tp) => valof{
-    Ctx = emptyCtx(Glbs,Tps);
-
-    if traceCodegen! then
-      showMsg("Compile $(.fnDef(Lc,FnNm,Tp,Args,Val))\n");
-
-    AbrtCde = compAbort(Lc,"function: $(FnNm) aborted",Ctx);
-    AbrtLbl = defineLbl(Ctx,"Abrt");
-    ExLbl = defineLbl(Ctx,"TrExit");
-    Brks = ["$abort" -> AbrtLbl,"$try" -> ExLbl];
-
-    Ct1 = declareArgs(Args,Ctx);
-    (EC,EV) = bindExpToVar(Val,Lc,Brks,.noMore,Ct1);
-    Er = defineTmpVar(tipeThrows(Tp),Ct1);
-
-    C0 = genDbg(Lc,[.iEntry(Args//((.cV(ArgNm,_))=>ArgNm),varNms(Ctx))])++
-    [.iLbl(AbrtLbl,.iBlock([],
-	  [.iLbl(ExLbl,.iBlock([Er],EC++genDbg(Lc,[.iRet(EV)])))]++genDbg(Lc,[.iXRet(Er)]))),..AbrtCde];
-
-    Code = .func(.tLbl(FnNm,[|Tp|]),.hardDefinition,Tp,varInfo(Ct1),C0);
-
-    if traceCodegen! then{
-      showMsg("non-peep code is $(Code)");
-    };
-
-    Peeped = peepOptimize(Code);
-
-    if traceCodegen! then
-      showMsg("peeped code is $(Peeped)");
-
---    validateCode(Peeped);
-
-    valis Peeped;
-  }
   genFun(Lc,FnNm,Tp,Args,Val,Glbs,Tps) => valof{
     Ctx = emptyCtx(Glbs,Tps);
 
@@ -90,11 +56,10 @@ star.compiler.gencode{
 
     AbrtCde = compAbort(Lc,"function: $(FnNm) aborted",Ctx);
     AbrtLbl = defineLbl(Ctx,"Abrt");
-    Brks = ["$abort" -> AbrtLbl];
+    Brks = noBrks(AbrtLbl);
 
     Ct1 = declareArgs(Args,Ctx);
     (EC,EV) = bindExpToVar(Val,Lc,Brks,.noMore,Ct1);
-    Er = defineTmpVar(tipeThrows(Tp),Ct1);
 
     C0 = genDbg(Lc,[.iEntry(Args//((.cV(ArgNm,_))=>ArgNm),varNms(Ctx))])++
     [.iLbl(AbrtLbl,.iBlock([],
@@ -126,17 +91,14 @@ star.compiler.gencode{
 
     AbrtCde = compAbort(Lc,"procedure: $(PrNm) aborted",Ctx);
     AbrtLbl = defineLbl(Ctx,"Abrt");
-    ExLbl = defineLbl(Ctx,"TrExit");
 
-    Brks = ["$abort" -> AbrtLbl, "$try" -> ExLbl];
+    Brks = noBrks(AbrtLbl);
 
     Ct1 = declareArgs(Args,Ctx);
     EC = compAction(Act,Lc,Brks,.noMore,Ct1);
-    Er = defineTmpVar(tipeThrows(Tp),Ct1);
 
     C0 = genDbg(Lc,[.iEntry(Args//((.cV(Nm,_))=>Nm),varNms(Ctx))])++
-    [.iLbl(AbrtLbl,.iBlock([],
-	  [.iLbl(ExLbl,.iBlock([Er],EC++genDbg(Lc,[.iRtn])))]++genDbg(Lc,[.iXRet(Er)]))),..AbrtCde];
+    [.iLbl(AbrtLbl,.iBlock([],EC++genDbg(Lc,[.iRtn]))),..AbrtCde];
 
     Code = .func(.tLbl(PrNm,[|Tp|]),.hardDefinition,Tp,varInfo(Ct1),C0);
 
@@ -155,7 +117,7 @@ star.compiler.gencode{
 
     AbrtCde = compAbort(Lc,"global eval: $(GNm) aborted",Ctx);
     AbrtLbl = defineLbl(Ctx,"Abrt");
-    Brks = ["$abort" -> AbrtLbl];
+    Brks = noBrks(AbrtLbl);
 
     (GC,GV) = bindExpToVar(Val,Lc,Brks,.notLast,Ctx);
 
@@ -239,9 +201,7 @@ star.compiler.gencode{
     valis AC++[.iAlloc(.tLbl(Nm,[|Args|]),Vr,AV)]
   }
   compExp(.cCall(Lc,Nm,Args,Tp),OLc,Vr,Brks,Last,Ctx) => valof{
-    if isEscape(Nm) then
-      valis compEscape(OLc,Lc,Nm,Args,Tp,Vr,Brks,Last,Ctx)
-    else {
+    {
       (ArgCode,AV) = bindExpsToVars(Args,Lc,Brks,Ctx);
       if .noMore.=Last then
 	valis chLine(OLc,Lc)++ArgCode++
@@ -251,21 +211,11 @@ star.compiler.gencode{
 	genDbg(Lc,[.iCall(.tLbl(Nm,[|Args|]),AV),.iRSP(Vr)])
     }
   }
-  compExp(.cXCall(Lc,Nm,Args,Tp,_),OLc,Vr,Brks,Last,Ctx) => valof{
-    if isEscape(Nm) then{
-      valis compEscape(OLc,Lc,Nm,Args,Tp,Vr,Brks,Last,Ctx)
-    }
-    else {
-      (ArgCode,AV) = bindExpsToVars(Args,Lc,Brks,Ctx);
-
-      if XLbl ?= Brks["$try"] then{
-	valis chLine(OLc,Lc)++ArgCode++
-	genDbg(Lc,[.iCall(.tLbl(Nm,[|Args|]),AV),.iRSX(XLbl,Vr)])
-      } else{
-	reportError("invoke throwing function: #(Nm) outside a try scope",Lc);
-	valis []
-      }
-    }
+  compExp(.cECall(Lc,Nm,Args,Tp),OLc,Vr,Brks,Last,Ctx) =>
+    compEscape(OLc,Lc,Nm,Args,Tp,.none,Vr,Brks,Last,Ctx).
+  compExp(.cXECall(Lc,Nm,Args,Tp,Tk),OLc,Vr,Brks,Last,Ctx) => valof{
+    (TkCode,TkV) = bindExpToVar(Tk,Lc,Brks,.notLast,Ctx);
+    valis TkCode++compEscape(OLc,Lc,Nm,Args,Tp,.some(TkV),Vr,Brks,Last,Ctx)
   }
   compExp(.cOCall(Lc,Lm,Args,_Tp),OLc,Vr,Brks,Last,Ctx) => valof{
     (ArgCode,AV) = bindExpsToVars(Args,Lc,Brks,Ctx);
@@ -274,18 +224,6 @@ star.compiler.gencode{
       valis chLine(OLc,Lc)++ArgCode++LmCode++genDbg(Lc,[.iTOCall(LV,AV)])
     else
     valis chLine(OLc,Lc)++ArgCode++LmCode++genDbg(Lc,[.iOCall(LV,AV),.iRSP(Vr)])
-  }
-  compExp(.cXOCall(Lc,Lm,Args,_Tp,_ErTp),OLc,Vr,Brks,Last,Ctx) => valof{
-    (ArgCode,AV) = bindExpsToVars(Args,Lc,Brks,Ctx);
-    (LmCode,LV) = bindExpToVar(Lm,OLc,Brks,.notLast,Ctx);
-
-    if XLbl ?= Brks["$try"] then{
-      valis chLine(OLc,Lc)++ArgCode++LmCode++
-      genDbg(Lc,[.iOCall(LV,AV),.iRSX(XLbl,Vr)])
-    } else{
-      reportError("invoke throwing function: $(Lm) outside a try scope",Lc);
-      valis []
-    }
   }
   compExp(.cClos(Lc,Nm,Ar,F,Tp),OLc,Vr,Brks,_Last,Ctx) => valof{
     (FreeCode,FV) = bindExpToVar(F,Lc,Brks,.notLast,Ctx);
@@ -353,33 +291,30 @@ star.compiler.gencode{
     BC = compExp(Bnd,Lc,Vr,Brks,Last,Ctx);
     valis chLine(OLc,Lc)++VC++BC
   }
-  compExp(.cTry(Lc,B,.cVar(_,.cV(Er,ETp)),H,Tp),OLc,Vr,Brks,Last,Ctx) => valof{
+  -- One Try block: the body's normal exit pops its own frame, and an unwind
+  -- lands immediately after the block, where the handler sits. RSP delivers the
+  -- caught value into Er, like any other call result.
+  compExp(.cTry(Lc,B,.cVar(_,.cV(Tk,TkTp)),.cVar(_,.cV(Er,ETp)),H,Tp),
+	  OLc,Vr,Brks,Last,Ctx) => valof{
     if traceCodegen! then{
       showMsg("compiling try catch @$(Lc), $(B), catch $(H)");
     }
 
     Ok = defineLbl(Ctx,"Ok");
-    TrX = defineLbl(Ctx,"TrX");
+    Ctx0 = defineLclVar(Tk,TkTp,Ctx);
+    Ctx1 = defineLclVar(Er,ETp,Ctx0);
 
-    TBrks = Brks["$try" -> TrX];
-
-    (BC,BV) = bindExpToVar(B,Lc,TBrks,.notLast,Ctx);
-    defineLclVar(Er,ETp,Ctx);
-    (HC,HV) = bindExpToVar(H,Lc,Brks,Last,Ctx);
+    (BC,BV) = bindExpToVar(B,Lc,pushTk(Brks,Tk),.notLast,Ctx1);
+    (HC,HV) = bindExpToVar(H,Lc,Brks,Last,Ctx1);
 
     valis chLine(OLc,Lc)++[.iLbl(Ok,.iBlock([Vr],
-	  [.iLbl(TrX,.iBlock([Er],
-		BC++[.iResult(Ok,[BV])]))]++
-	  HC++[.iResult(Ok,[HV])]))]
+	  [.iTry(Er,Tk,BC++[.iPopTry(Tk),.iResult(Ok,[BV])])]++
+	  [.iRSP(Er)]++HC++[.iResult(Ok,[HV])]))]
   }
-  compExp(.cThrw(Lc,E,_),OLc,_Vr,Brks,Last,Ctx) => valof{
-    if Lbl ?= Brks["$try"] then{
-      (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
-      valis chLine(OLc,Lc)++EC++[.iResult(Lbl,[EV])]
-    } else{
-      reportError("throw outside of try scope",Lc);
-      valis []
-    }
+  compExp(.cThrw(Lc,Tk,E,_),OLc,_Vr,Brks,Last,Ctx) => valof{
+    (TC,TV) = bindExpToVar(Tk,Lc,Brks,.notLast,Ctx);
+    (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
+    valis chLine(OLc,Lc)++TC++EC++[.iThrow(TV,EV)]
   }
   compExp(.cResum(Lc,T,E,Tp),OLc,Vr,Brks,_Last,Ctx) => valof{
     (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
@@ -404,7 +339,7 @@ star.compiler.gencode{
   }
   compExp(.cValof(Lc,A,Tp),OLc,Vr,Brks,Last,Ctx) => valof{
     VLbl = defineLbl(Ctx,"Vl");
-    AC = compAction(A,Lc,Brks["$valof"->VLbl],Last,Ctx);
+    AC = compAction(A,Lc,addBrk(Brks,"$valof",VLbl),Last,Ctx);
     valis chLine(OLc,Lc)++[.iLbl(VLbl,.iBlock([Vr],AC))]
   }
   compExp(C where isCond(C),Lc,Vr,Brks,Last,Ctx) => valof{
@@ -422,30 +357,33 @@ star.compiler.gencode{
     valis []
   }
 
+  -- A throwing escape still returns its {status,value} pair; the RSX that reads
+  -- it unwinds via the token, which the caller has already bound to TkV. An
+  -- escape's own argument list never carries the token.
   compEscape:(option[locn],option[locn],identifier,cons[cExp],ltipe,
-    identifier,breakLvls,tailMode,codeCtx) => multi[insOp].
-  compEscape(OLc,Lc,Nm,Args,Tp,Vr,Brks,Last,Ctx) => valof{
+    option[identifier],identifier,breakLvls,tailMode,codeCtx) => multi[insOp].
+  compEscape(OLc,Lc,Nm,Args,Tp,Tk,Vr,Brks,Last,Ctx) => valof{
     (ArgCode,AV) = bindExpsToVars(Args,Lc,Brks,Ctx);
 
     if (ITp,Ins)?=intrinsic(Nm) then{
       if traceCodegen! then
 	showMsg("Compile intrinsic #(Nm)$(Args)\:$(ITp)");
 
-      if isThrowingType(ITp) then{
-	if XLbl ?= Brks["$try"] then{
-	  valis chLine(OLc,Lc)++ArgCode++[Ins([Vr,..AV],XLbl)]
+      if _ ?= raisesType(ITp) then{
+	if TkV ?= Tk then{
+	  valis chLine(OLc,Lc)++ArgCode++[Ins([Vr,..AV],TkV)]
 	} else{
-	  reportError("invoke throwing escape: #(Nm) outside a try scope",Lc);
+	  reportError("invoke throwing escape: #(Nm) with no raise token",Lc);
 	  valis []
 	}
       } else {
 	valis chLine(OLc,Lc)++ArgCode++[Ins([Vr,..AV],"")]
       }
-    } else if ETp?=escapeType(Nm) && isThrowingType(ETp) then{
-      if XLbl ?= Brks["$try"] then{
-	valis ArgCode++[.iEscape(Nm,AV),.iRSX(XLbl,Vr)]
+    } else if ETp?=escapeType(Nm) && _ ?= raisesType(ETp) then{
+      if TkV ?= Tk then{
+	valis ArgCode++[.iEscape(Nm,AV),.iRSX(TkV,Vr)]
       } else {
-	reportError("invoke throwing escape: #(Nm) outside a try scope",Lc);
+	reportError("invoke throwing escape: #(Nm) with no raise token",Lc);
 	valis []
       }
     } else {
@@ -522,13 +460,13 @@ star.compiler.gencode{
       compAction(L,Lc,Brks,.notLast,Ctx)++compAction(R,Lc,Brks,Last,Ctx)
     | .aLbld(Lc,Lb,LbldA) => valof{
       Ex = defineLbl(Ctx,Lb);
-      LBrks = Brks[Lb->Ex];
+      LBrks = addBrk(Brks,Lb,Ex);
       LC = compAction(LbldA,Lc,LBrks,.notLast,Ctx);
       valis chLine(OLc,Lc)++[.iLbl(Ex,.iBlock([],LC++[.iBreak(Ex)]))]
     }
     | .aBreak(Lc,Lb) => valof{
-      if XLbl?=Brks[Lb] then{
-	valis [.iBreak(XLbl)]
+      if (XLbl,Pops) ?= findBrk(Brks,Lb) then{
+	valis Pops++[.iBreak(XLbl)]
       }
       else{
 	reportError("unknown break label $(Lb)",Lc);
@@ -537,22 +475,18 @@ star.compiler.gencode{
     }
     | .aValis(Lc,E) => valof{
       (VC,VV) = bindExpToVar(E,Lc,Brks,Last,Ctx);
-      if VLbl ?= Brks["$valof"] then{
-	valis chLine(OLc,Lc)++VC++[.iResult(VLbl,[VV])]
+      if (VLbl,Pops) ?= findBrk(Brks,"$valof") then{
+	valis chLine(OLc,Lc)++VC++Pops++[.iResult(VLbl,[VV])]
       }
       else{
 	reportError("not in scope of valof",Lc);
 	valis []
       }
     }
-    | .aThrw(Lc,E) => valof{
-      if Lbl ?= Brks["$try"] then{
-	(EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
-	valis chLine(OLc,Lc)++EC++[.iResult(Lbl,[EV])]
-      } else{
-	reportError("throw outside of try scope",Lc);
-	valis []
-      }
+    | .aThrw(Lc,Tk,E) => valof{
+      (TC,TV) = bindExpToVar(Tk,Lc,Brks,.notLast,Ctx);
+      (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
+      valis chLine(OLc,Lc)++TC++EC++[.iThrow(TV,EV)]
     }
     | .aDo(Lc,E) => bindExpToVar(E,Lc,Brks,Last,Ctx).0
     | .aDefn(Lc,P,E) => valof{
@@ -638,22 +572,21 @@ star.compiler.gencode{
       BB = compAction(Bnd,Lc,Brks,Last,Ctx1);
       valis chLine(OLc,Lc)++VV++BB
     }
-    | .aTry(Lc,B,.cVar(_,.cV(Er,ETp)),H) => valof{
+    | .aTry(Lc,B,.cVar(_,.cV(Tk,TkTp)),.cVar(_,.cV(Er,ETp)),H) => valof{
       if traceCodegen! then
 	showMsg("compiling try catch @$(Lc), Er=$(Er)");
 
       Ok = defineLbl(Ctx,"ATrOk");
-      TrX = defineLbl(Ctx,"TrX");
-      Ctx1 = defineLclVar(Er,ETp,Ctx);
+      Ctx0 = defineLclVar(Tk,TkTp,Ctx);
+      Ctx1 = defineLclVar(Er,ETp,Ctx0);
 
-      TBrks = Brks["$try" -> TrX];
-
-      BC = compAction(B,Lc,TBrks,.notLast,Ctx1);
-      HC = compAction(H,Lc,Brks,Last,Ctx);
+      BC = compAction(B,Lc,pushTk(Brks,Tk),.notLast,Ctx1);
+      HC = compAction(H,Lc,Brks,Last,Ctx1);
 
       valis chLine(OLc,Lc)++
       [.iLbl(Ok,.iBlock([],
-	    [.iLbl(TrX,.iBlock([Er],BC++[.iBreak(Ok)]))]++HC++[.iBreak(Ok)]))]
+	    [.iTry(Er,Tk,BC++[.iPopTry(Tk),.iResult(Ok,[])])]++
+	    [.iRSP(Er)]++HC++[.iBreak(Ok)]))]
     }
     | .aAbort(Lc,Msg) => compAbort(Lc,Msg,Ctx)
     | .aVarNme(Lc,OgNm,Vr,Act) => valof{
@@ -759,7 +692,7 @@ star.compiler.gencode{
 
   caseHashes:all e ~~ (cons[cCase[e]],integer)=>cons[(option[locn],cExp,integer,e)].
   caseHashes(Cases,Mx) => (Cases//((Lc,Pt,Ex))=>(Lc,Pt,
-      (try caseHash(Pt)%Mx catch {_ => 0}),Ex)).
+      (try caseHash(Pt)%Mx catch {(_:exception) => 0}),Ex)).
 
   caseHash:(cExp)=>integer.
   caseHash(E) => case E in {
@@ -875,7 +808,54 @@ star.compiler.gencode{
     .glbVar(identifier,ltipe) |
     .glbFun(termLbl,ltipe).
 
-  breakLvls ~> map[identifier,assemLbl].
+  -- A break map, plus the try tokens active here, innermost first. A token is
+  -- pushed only while compiling a try's *body*: by the time the handler runs the
+  -- VM has already popped that frame. Each entry records the tokens active where
+  -- it was registered, so a break or valis whose target lies outside one or more
+  -- enclosing trys can pop the frames it skips -- findAndUnwindTry runs only for
+  -- a real throw, never for an ordinary lexical jump.
+  breakLvls ~> (map[identifier,(assemLbl,cons[identifier])],cons[identifier]).
+
+  noBrks:(assemLbl) => breakLvls.
+  noBrks(AbrtLbl) => (["$abort" -> (AbrtLbl,[])],[]).
+
+  addBrk:(breakLvls,identifier,assemLbl) => breakLvls.
+  addBrk((Lbls,Tks),Nm,Lbl) => (Lbls[Nm->(Lbl,Tks)],Tks).
+
+  pushTk:(breakLvls,identifier) => breakLvls.
+  pushTk((Lbls,Tks),Tk) => (Lbls,[Tk,..Tks]).
+
+  -- the label, and the pops to emit before jumping to it
+  findBrk:(breakLvls,identifier) => option[(assemLbl,multi[insOp])].
+  findBrk((Lbls,Tks),Nm) where (Lbl,TksAtDef) ?= Lbls[Nm] =>
+    .some((Lbl,popTrysTo(Tks,TksAtDef))).
+  findBrk(_,_) default => .none.
+
+  -- One iPopTry does for every scope the jump leaves: it searches the try-frame
+  -- region for its token and pops down to and including that frame, so naming
+  -- the outermost token skipped closes all of them. TksAtDef is always a suffix
+  -- of Tks under correct nesting; skipping nothing emits nothing.
+  popTrysTo:(cons[identifier],cons[identifier]) => multi[insOp].
+  popTrysTo(Tks,TksAtDef) => valof{
+    if Tk ?= outermostSkipped(Tks,TksAtDef) then
+      valis [.iPopTry(Tk)]
+    else
+      valis []
+  }
+
+  outermostSkipped:(cons[identifier],cons[identifier]) => option[identifier].
+  outermostSkipped(Tks,TksAtDef) => valof{
+    if Tks==TksAtDef then
+      valis .none
+    else if [Tk,..Rest] .= Tks then{
+      if Rest==TksAtDef then
+        valis .some(Tk)
+      else
+        valis outermostSkipped(Rest,TksAtDef)
+    }
+    else
+      valis .none
+  }
 
   codeCtx ::= codeCtx{
     vars : ref map[identifier,(ltipe,srcLoc)].

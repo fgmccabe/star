@@ -9,7 +9,7 @@ star.compiler.encode{
   import star.pkg.
   import star.compiler.types.
 
-  public implementation coercion[data,string->>_] => {
+  public implementation coercion[data,string] => {
     _coerce(T) => (encData(T)::cons[char])::string.
   }
 
@@ -56,9 +56,8 @@ star.compiler.encode{
     | .tpFun(Nm,Ar) => [`z`]++encodeNat(Ar)++encodeText(Nm)
     | .tpExp(.tpFun("cons",1),El) => [`L`]++encodeType(El)
     | .tpExp(.tpFun("ref",1),El) => [`r`]++encodeType(El)
-    | .funType(A,R,E) where .voidType.=deRef(E) => [`F`]++encodeTypeList(A)++encodeType(R)
-    | .funType(A,R,E) => [`T`]++encodeTypeList(A)++encodeType(R)++encodeType(E)
-    | .prcType(A,E) => [`P`]++encodeTypeList(A)++encodeType(E)
+    | .funType(A,R) => [`F`]++encodeTypeList(A)++encodeType(R)
+    | .prcType(A) => [`P`]++encodeTypeList(A)
     | .cnsType(A,R) => [`C`]++encodeTypeList(A)++encodeType(R)
     | .structType(F,R) => [`S`]++encodeType(F)++encodeType(R)
     | .tpExp(Op,A) => [`U`]++encodeType(Op)++encodeType(A)
@@ -93,6 +92,8 @@ star.compiler.encode{
     [`a`]++encodeType(V)++encodeType(.faceType([(F,deRef(T))],[])).
   encodeConstraint(.implicit(Nm,T)) =>
     [`d`]++encodeText(Nm)++encodeType(T).
+  encodeConstraint(.raIses(T)) =>
+    [`r`]++encodeType(T).
 
   encodeTypeRule:(typeRule)=>multi[char].
   encodeTypeRule(.allRule(V,R)) =>
@@ -142,34 +143,34 @@ star.compiler.encode{
   public encodeNat:(integer) => multi[char].
   encodeNat(D) => (try
     let{.
-      encNat:(integer) => multi[char] throws exception.
+      encNat:raises exception |= (integer) => multi[char].
       encNat(Dx) where Dx>=0 && Dx=<9 =>
 	[digitChar(Dx)].
       encNat(Dx) => encNat(Dx/10)++[digitChar(Dx%10)]
     .} in encNat(D)
-    catch { _ => []}
+    catch { (_:exception) => []}
   ).
 
   public encodeSig:(tipe)=>data.
   encodeSig(Tp) => .strg(encodeSignature(Tp)).
 
-  public implementation coercion[tipe,data->>_] => {
+  public implementation coercion[tipe,data] => {
     _coerce(T) => encodeSig(T)
   }
 
-  implementation coercion[typeRule,data->>void] => {
+  implementation coercion[typeRule,data] => {
     _coerce(Rl) => .strg(encodeTpRlSignature(Rl))
   }
 
-  public implementation coercion[importSpec,data->>void] => {
+  public implementation coercion[importSpec,data] => {
     _coerce(.pkgImp(_,Vz,Pk)) => .term("import",[Vz::data,Pk::data])
   }
 
-  public implementation all e,x ~~ coercion[e,data->>x] |= coercion[cons[e],data->>x] => {
+  public implementation all e ~~ coercion[e,data] |= coercion[cons[e],data] => {
     _coerce(L)=>mkTpl(L//(e)=>e::data)
   }
 
-  public implementation coercion[decl,data->>_] => {
+  public implementation coercion[decl,data] => {
     _coerce(D) => case D in {
       | .implDec(_,ConNm,ImplNm,Tp) =>
 	mkCons("imp",[.strg(ConNm),.strg(ImplNm),encodeSig(Tp)])
@@ -195,7 +196,7 @@ star.compiler.encode{
   encodeIndex(.none) => .symb(.tLbl("none",0)).
   encodeIndex(.some(Ix)) => .term("some",[.intgr(Ix)]).
 
-  public implementation coercion[pkgSpec,data->>void] => let{
+  public implementation coercion[pkgSpec,data] => let{
     mkTerm(pkgSpec{pkg=Pkg. imports=Imports. exports=Decls}) =>
       .term("pkgSpec",[Pkg::data,Imports::data,mkTpl(Decls//(D)=>(D::data))]).
   } in {
@@ -209,12 +210,12 @@ star.compiler.encode{
   public pkgTerm:(pkg)=>data.
   pkgTerm(.pkg(Pk,Ver))=>mkCons("pkg",[.strg(Pk),versTerm(Ver)]).
 
-  implementation coercion[pkg,data->>void] => {
+  implementation coercion[pkg,data] => {
     _coerce(.pkg(P,.defltVersion)) => .term("pkg",[.strg(P),.symb(.tLbl("*",0))]).
     _coerce(.pkg(P,.vers(V))) => .term("pkg",[.strg(P),.strg(V)]).
   }
 
-  implementation coercion[visibility,data->>void] => {
+  implementation coercion[visibility,data] => {
     _coerce(.priVate) => .strg("private").
     _coerce(.pUblic) => .strg("public").
     _coerce(.transItive) => .strg("transitive").

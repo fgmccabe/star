@@ -54,9 +54,9 @@ star.compiler.rewrite{
     | .cGet(Lc,E,Tp) => .cGet(Lc,rwTerm(E,Mp,ExtFn),Tp)
     | .cCall(Lc,Op,Args,Tp) => .cCall(Lc,Op,Args//(A)=>rwTerm(A,Mp,ExtFn),Tp)
     | .cOCall(Lc,Op,Args,Tp) => .cOCall(Lc,rwTerm(Op,Mp,ExtFn),Args//(A)=>rwTerm(A,Mp,ExtFn),Tp)
-    | .cXCall(Lc,Op,Args,Tp,ErTp) => .cXCall(Lc,Op,Args//(A)=>rwTerm(A,Mp,ExtFn),Tp,ErTp)
-    | .cXOCall(Lc,Op,Args,Tp,ErTp) => .cXOCall(Lc,rwTerm(Op,Mp,ExtFn),Args//(A)=>rwTerm(A,Mp,ExtFn),Tp,ErTp)
-    | .cThrw(Lc,E,Tp) =>.cThrw(Lc,rwTerm(E,Mp,ExtFn),Tp)
+    | .cECall(Lc,Op,Args,Tp) => .cECall(Lc,Op,Args//(A)=>rwTerm(A,Mp,ExtFn),Tp)
+    | .cXECall(Lc,Op,Args,Tp,Tk) => .cXECall(Lc,Op,Args//(A)=>rwTerm(A,Mp,ExtFn),Tp,rwTerm(Tk,Mp,ExtFn))
+    | .cThrw(Lc,Tk,E,Tp) =>.cThrw(Lc,rwTerm(Tk,Mp,ExtFn),rwTerm(E,Mp,ExtFn),Tp)
     | .cSeq(Lc,L,R) =>.cSeq(Lc,rwTerm(L,Mp,ExtFn),rwTerm(R,Mp,ExtFn))
     | .cMatch(_,_,_) => rwGoal(Trm,Mp,ExtFn)
     | .cCnj(_,_,_) => rwGoal(Trm,Mp,ExtFn)
@@ -84,9 +84,12 @@ star.compiler.rewrite{
       Cases//(C)=>rwCase(C,Mp,ExtFn,rwTerm),rwTerm(Dflt,Mp,ExtFn),Tp)
     | .cIxCase(Lc,Sel,Cases,Dflt,Tp) => .cIxCase(Lc,rwTerm(Sel,Mp,ExtFn),
       Cases//(C)=>rwCase(C,Mp,ExtFn,rwTerm),rwTerm(Dflt,Mp,ExtFn),Tp)
-    | .cTry(Lc,B,E,H,Tp) =>  valof{
-      NMp = ExtFn(.inPttrn(E),Mp);
-      valis .cTry(Lc,rwTerm(B,NMp,ExtFn),rwTerm(E,NMp,ExtFn),rwTerm(H,NMp,ExtFn),Tp)
+    | .cTry(Lc,B,Tk,E,H,Tp) =>  valof{
+      -- the token is bound by the Try too, and needs its own unique name
+      TMp = ExtFn(.inPttrn(Tk),Mp);
+      NMp = ExtFn(.inPttrn(E),TMp);
+      valis .cTry(Lc,rwTerm(B,TMp,ExtFn),rwTerm(Tk,TMp,ExtFn),
+	  rwTerm(E,NMp,ExtFn),rwTerm(H,NMp,ExtFn),Tp)
     }
     | .cResum(Lc,T,M,Tp) => .cResum(Lc,rwTerm(T,Mp,ExtFn),rwTerm(M,Mp,ExtFn),Tp)
     | .cSusp(Lc,T,M,Tp) => .cSusp(Lc,rwTerm(T,Mp,ExtFn),rwTerm(M,Mp,ExtFn),Tp)
@@ -196,8 +199,13 @@ star.compiler.rewrite{
       NMp = ExtFn(.inGoal(C),Mp);
       valis .aWhile(Lc,rwGl(C,NMp,ExtFn),rwAct(B,NMp,ExtFn))
     }
-    | .aTry(Lc,B,E,Hs) => .aTry(Lc,rwAct(B,Mp,ExtFn),rwTerm(E,Mp,ExtFn),rwAct(Hs,Mp,ExtFn))
-    | .aThrw(Lc,E) => .aThrw(Lc,rwTerm(E,Mp,ExtFn))
+    | .aTry(Lc,B,Tk,E,Hs) => valof{
+      TMp = ExtFn(.inPttrn(Tk),Mp);
+      NMp = ExtFn(.inPttrn(E),TMp);
+      valis .aTry(Lc,rwAct(B,TMp,ExtFn),rwTerm(Tk,TMp,ExtFn),
+	  rwTerm(E,NMp,ExtFn),rwAct(Hs,NMp,ExtFn))
+    }
+    | .aThrw(Lc,Tk,E) => .aThrw(Lc,rwTerm(Tk,Mp,ExtFn),rwTerm(E,Mp,ExtFn))
     | .aLtt(Lc,V,D,A) => valof{
       NMp = ExtFn(.inLet(V),Mp);
       if .cVar(_,NV) .= rwTerm(.cVar(Lc,V),NMp,ExtFn) then

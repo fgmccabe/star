@@ -6,14 +6,14 @@ star.compiler.decode{
   import star.compiler.data.
   import star.compiler.meta.
 
-  public implementation coercion[string,data->>exception] => {
+  public implementation raises exception |= coercion[string,data] => {
     _coerce(S) => valof{
       (T,_) = decodeTerm(S::cons[char]);
       valis T
     }
   }
 
-  public decodeTerm:(cons[char])=>(data,cons[char]) throws exception.
+  public decodeTerm:raises exception |= (cons[char])=>(data,cons[char]).
   decodeTerm([Ch,..Ls]) => case Ch in {
     | `x` => valof{
       (Ix,L0) = decodeInt(Ls);
@@ -58,7 +58,8 @@ star.compiler.decode{
     }
   }
 
-  decodeTerms:(cons[char],integer,cons[data]) => (cons[data],cons[char]) throws exception.
+  decodeTerms:raises exception |= (cons[char],integer,cons[data]) =>
+    (cons[data],cons[char]).
   decodeTerms(L,0,Args) => (reverse(Args),L).
   decodeTerms(L,Ix,Args) => valof{
     (Arg,L0) = decodeTerm(L);
@@ -164,18 +165,11 @@ star.compiler.decode{
     | `F` => valof{
       (A,T0) = decodeTypeList(Ts);
       (R,T1) = decodeType(T0);
-      valis (.funType(A,R,.voidType),T1)
+      valis (.funType(A,R),T1)
     }
     | `P` => valof{
       (A,T0) = decodeTypeList(Ts);
-      (R,T1) = decodeType(T0);
-      valis (.prcType(A,R),T1)
-    }
-    | `T` => valof{
-      (A,T0) = decodeTypeList(Ts);
-      (R,T1) = decodeType(T0);
-      (E,T2) = decodeType(T1);
-      valis (.funType(A,R,E),T2)
+      valis (.prcType(A),T0)
     }
     | `C` => valof{
       (A,T0) = decodeTypeList(Ts);
@@ -270,6 +264,10 @@ star.compiler.decode{
     (Nm,T0) = decodeText(T);
     (FT,T1) = decodeType(T0);
     valis (.implicit(Nm,FT),T1)
+  }
+  decodeConstraint([`r`,..T]) => valof{
+    (FT,T0) = decodeType(T);
+    valis (.raIses(FT),T0)
   }
 
   decodeText:(cons[char]) => (string,cons[char]).

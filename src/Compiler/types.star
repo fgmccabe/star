@@ -16,8 +16,8 @@ star.compiler.types{
   | .tpFun(string,integer)
   | .tpExp(tipe,tipe)
   | .tupleType(cons[tipe])
-  | .funType(cons[tipe],tipe,tipe)
-  | .prcType(cons[tipe],tipe)
+  | .funType(cons[tipe],tipe)
+  | .prcType(cons[tipe])
   | .cnsType(cons[tipe],tipe)
   | .structType(tipe,tipe)
   | .allType(tipe,tipe)
@@ -33,7 +33,8 @@ star.compiler.types{
   public constraint ::=
   | .conTract(string,cons[tipe],cons[tipe])
   | .hasField(tipe,string,tipe)
-  | .implicit(string,tipe).
+  | .implicit(string,tipe)
+  | .raIses(tipe).
 
   tv ::= tv{
     binding : ref option[tipe].
@@ -51,8 +52,8 @@ star.compiler.types{
     | .tpFun(_,Ar) => Ar
     | .tpExp(Op,_) => hasKind(Op)-1
     | .tupleType(_) => 0
-    | .funType(_,_,_) => 0
-    | .prcType(_,_) => 0
+    | .funType(_,_) => 0
+    | .prcType(_) => 0
     | .cnsType(_,_) => 0
     | .structType(_,_) => 0
     | .allType(_,T) => hasKind(T)
@@ -162,10 +163,10 @@ star.compiler.types{
   identType(.tpExp(O1,A1),.tpExp(O2,A2),Q) =>
     eqType(O1,O2,Q) && eqType(A1,A2,Q).
   identType(.tupleType(E1),.tupleType(E2),Q) where size(E1)==size(E2) => identTypes(E1,E2,Q).
-  identType(.funType(A1,R1,E1),.funType(A2,R2,E2),Q) where size(A1)==size(A2) =>
-    identTypes(A1,A2,Q) && identType(R1,R2,Q) && identType(E1,E2,Q).
-  identType(.prcType(A1,E1),.prcType(A2,E2),Q) where size(A1)==size(A2) =>
-    identTypes(A1,A2,Q) && identType(E1,E2,Q).
+  identType(.funType(A1,R1),.funType(A2,R2),Q) where size(A1)==size(A2) =>
+    identTypes(A1,A2,Q) && identType(R1,R2,Q).
+  identType(.prcType(A1),.prcType(A2),Q) where size(A1)==size(A2) =>
+    identTypes(A1,A2,Q).
   identType(.cnsType(A1,R1),.cnsType(A2,R2),Q) where size(A1)==size(A2) =>
     identTypes(A1,A2,Q) && identType(R1,R2,Q).
   identType(.structType(F1,R1),.structType(F2,R2),Q) => identType(F1,F2,Q) && identType(R1,R2,Q).
@@ -176,7 +177,7 @@ star.compiler.types{
   identType(.faceType(V1,T1),.faceType(V2,T2),Q) =>
     identNmTypes(V1,V2,Q) && identRules(T1,T2,Q).
   identType(.constrainedType(T1,C1),.constrainedType(T2,C2),Q) =>
-    eqType(T1,T2,Q).
+    eqType(T1,T2,Q) && eqConstraint(C1,C2,Q).
   identType(_,_,_) default => .false.
 
   identTypes([],[],_) => .true.
@@ -198,6 +199,7 @@ star.compiler.types{
     eqType(T1,T2,Q) && eqType(R1,R2,Q).
   eqConstraint(.implicit(N1,T1),.implicit(N2,T2),Q) =>
     N1==N2 && eqType(T1,T2,Q).
+  eqConstraint(.raIses(T1),.raIses(T2),Q) => eqType(T1,T2,Q).
   eqConstraint(_,_,_) default => .false.
 
   identNmTypes(L1,L2,Q) => let{.
@@ -218,6 +220,7 @@ star.compiler.types{
     .conTract(N1,T1,D1) == .conTract(N2,T2,D2) => N1==N2 && T1==T2 && D1==D2.
     .hasField(V1,N1,T1) == .hasField(V2,N2,T2) => N1==N2 && V1==V2 && T1==T2.
     .implicit(N1,T1) == .implicit(N2,T2) => N1==N2 && T1==T2.
+    .raIses(T1) == .raIses(T2) => T1==T2.
     _ == _ default => .false.
   }
 
@@ -226,7 +229,7 @@ star.compiler.types{
   }
 
   public implementation display[constraint] => {
-    disp(C) => showConstraint(C,4)
+    disp(C) => showConstraint(C,10000)
   }
 
   public implementation display[typeRule] => {
@@ -248,8 +251,8 @@ star.compiler.types{
     | .tpFun(Nm,Ar) => "#(Nm)/$(Ar)"
     | .tpExp(O,A) => showTpExp(deRef(O),[A],Dp)
     | .tupleType(A) => "(#(showTypes(A,Dp)*))"
-    | .funType(A,R,E) => "(#(showTypes(A,Dp)*))=>#(showType(R,Dp))#(showEType(E,Dp))"
-    | .prcType(A,E) => "(#(showTypes(A,Dp)*)){}#(showEType(E,Dp))"
+    | .funType(A,R) => "(#(showTypes(A,Dp)*))=>#(showType(R,Dp))"
+    | .prcType(A) => "(#(showTypes(A,Dp)*)){}"
     | .cnsType(A,R) => "(#(showTypes(A,Dp)*)) <=> #(showType(R,Dp))"
     | .structType(F,R) => "#(showType(F,Dp)) <=> #(showType(R,Dp))"
     | .allType(A,T) => "all #(showBound(A,Dp))#(showMoreQuantified(T,Dp))"
@@ -257,9 +260,6 @@ star.compiler.types{
     | .faceType(Els,Tps) => "{#(showTypeEls(Els,Tps,Dp))}"
     | .constrainedType(T,C) => "(#(showConstraint(C,Dp))) |= #(showType(T,Dp))"
   }
-
-  showEType(E,Dp) where .voidType .= deRef(E) => "".
-  showEType(E,Dp) => " throws #(showType(E,Dp))".
 
   shContract(Nm,Tps,[],Dp) => "#(Nm)[#(showTypes(Tps,Dp)*)]".
   shContract(Nm,Tps,Dps,Dp) => "#(Nm)[#(showTypes(Tps,Dp)*)->>#(showTypes(Dps,Dp)*)]".
@@ -322,6 +322,7 @@ star.compiler.types{
   showConstraint(.conTract(Nm,T,D),Dp) => shContract(Nm,T,D,Dp).
   showConstraint(.hasField(Tp,Fld,Fc),Dp) => "#(showType(Tp,Dp)) <~ {#(Fld):#(showType(Fc,Dp))}".
   showConstraint(.implicit(Fld,Tp),Dp) => "#(Fld) |: #(showType(Tp,Dp))".
+  showConstraint(.raIses(Tp),Dp) => "raises #(showType(Tp,Dp))".
 
   showDeps([],_) => "".
   showDeps(Els,Dp) => "->>#(showTypes(Els,Dp)*)".
@@ -342,11 +343,9 @@ star.compiler.types{
     | .tpFun(Nm,Ar) => .none
     | .tpExp(O,A) => (Msg ?= validTp(deRef(O),Q,Allow) ?? .some(Msg) || validTp(deRef(A),Q,Allow))
     | .tupleType(A) => validTps(A,Q,Allow)
-    | .funType(A,R,E) => (Msg ?= validTps(A,Q,Allow) ?? .some(Msg) ||
-      Msg ?= validTp(deRef(R),Q,Allow) ?? .some(Msg) ||
-      validTp(deRef(E),Q,Allow))
-    | .prcType(A,E) => (Msg ?= validTps(A,Q,Allow) ?? .some(Msg) ||
-      validTp(deRef(E),Q,Allow))
+    | .funType(A,R) => (Msg ?= validTps(A,Q,Allow) ?? .some(Msg) ||
+      validTp(deRef(R),Q,Allow))
+    | .prcType(A) => validTps(A,Q,Allow)
     | .cnsType(A,R) =>(Msg ?= validTps(A,Q,Allow) ?? .some(Msg) ||
       validTp(deRef(R),Q,Allow))
     | .structType(F,R) => (Msg ?= validTp(deRef(F),Q,Allow) ?? .some(Msg) ||
@@ -370,6 +369,7 @@ star.compiler.types{
   validCon(.hasField(T,_,FT),Q,Allow) =>
     (Msg ?= validTp(T,Q,Allow) ?? .some(Msg) || validTp(FT,Q,Allow)).
   validCon(.implicit(_,T),Q,Allow) => validTp(T,Q,Allow).
+  validCon(.raIses(T),Q,Allow) => validTp(T,Q,Allow).
 
   -- in general, hashing types is not reliable because of unification
   public implementation hashable[tipe] => let{.
@@ -384,8 +384,8 @@ star.compiler.types{
       | .tpFun(Nm,Ar) => Ar*37+hash(Nm)
       | .tpExp(O,A) => hsh(deRef(O))*37+hsh(deRef(A))
       | .tupleType(Els) => hshEls((hash("()")*37+size(Els))*37,Els)
-      | .funType(A,R,E) => (((hshEls(size(A),A)*37)+hsh(R))*37+hsh(E))*37+hash("=>")
-      | .prcType(A,E) => ((hshEls(size(A),A)*37)+hsh(E))*37+hash("{}")
+      | .funType(A,R) => ((hshEls(size(A),A)*37)+hsh(R))*37+hash("=>")
+      | .prcType(A) => (hshEls(size(A),A)*37)*37+hash("{}")
       | .cnsType(A,R) => ((hshEls(size(A),A)*37)+hsh(R))*37+hash("<=>")
       | .structType(F,R) => ((hsh(F)*37)+hsh(R))*37+hash("<=>")
       | .faceType(Els,Tps) =>
@@ -399,6 +399,7 @@ star.compiler.types{
     hshCon(.implicit(N,T)) => hash(N)*37+hash(T).
     hshCon(.hasField(V,F,T)) =>
       ((hash("<~")*37+hash(F))*37+hsh(deRef(V)))*37+hsh(deRef(T)).
+    hshCon(.raIses(T)) => hash("raises")*37+hsh(deRef(T)).
 
     hshEls(H,Els) => foldLeft((El,Hx)=>Hx*37+hsh(deRef(El)),H,Els).
 
@@ -442,8 +443,8 @@ star.compiler.types{
     tName(.existType(_,T)) => tName(deRef(T)).
     tName(.constrainedType(T,_)) => tName(deRef(T)).
     tName(.tupleType(A)) => "!()$(size(A))".
-    tName(.funType(_,_,_)) => "=>".
-    tName(.prcType(_,_)) => "{}".
+    tName(.funType(_,_)) => "=>".
+    tName(.prcType(_)) => "{}".
     tName(.cnsType(_,_)) => "<=>".
     tName(.structType(_,_)) => "<=>".
     tName(.faceType(Flds,_)) => "{}$(hash(interleave(sort(Flds,cmpFlds)//fst,"|")*))".
@@ -455,6 +456,8 @@ star.compiler.types{
   public implementationName:(constraint) => string.
   implementationName(.conTract(Nm,Tps,_)) =>
     interleave([Nm,..(Tps//(T)=>typeSurfaceNm(deRef(T)))],"!")*.
+  implementationName(.raIses(Tp)) =>
+    interleave(["raises",typeSurfaceNm(deRef(Tp))],"!")*.
 
   public typeSurfaceNm:(tipe)=>string.
   typeSurfaceNm(Tp) => let{.
@@ -471,15 +474,12 @@ star.compiler.types{
     tpSfNm(.existType(_,T)) => tpSfNm(deRef(T)).
     tpSfNm(.constrainedType(T,_)) => tpSfNm(deRef(T)).
     tpSfNm(.tupleType(A)) => "()$(size(A))".
-    tpSfNm(.prcType(A,E)) => "()$(size(A)){}#(tpErNm(E))".
-    tpSfNm(.funType(A,R,E)) => "()$(size(A))=>#(tpSfNm(R))#(tpErNm(E))".
+    tpSfNm(.prcType(A)) => "()$(size(A)){}".
+    tpSfNm(.funType(A,R)) => "()$(size(A))=>#(tpSfNm(R))".
     tpSfNm(.cnsType(A,R)) => "()$(size(A))<=>#(tpSfNm(R))".
     tpSfNm(.structType(F,R)) => "#(tpSfNm(F))<=>#(tpSfNm(R))".
     tpSfNm(.faceType(Flds,_)) =>
       "{}$(hash(interleave(sort(Flds,cmpFlds)//fst,"|")*))".
-
-    tpErNm(E) where .voidType==E => "".
-    tpErNm(E) => "T#(tpSfNm(E))".
   .} in tpSfNm(deRef(Tp)).
 
   public tpRuleName:(typeRule) => string.
@@ -497,8 +497,9 @@ star.compiler.types{
 
   public implementation hasType[constraint->>tipe] => {
     typeOf(.conTract(Nm,T,D)) => mkConType(Nm,T,D).
-    typeOf(.hasField(Tp,_,FTp)) => .funType([Tp],FTp,.voidType).
+    typeOf(.hasField(Tp,_,FTp)) => .funType([Tp],FTp).
     typeOf(.implicit(_,Tp)) => Tp.
+    typeOf(.raIses(_)) => .nomnal("integer").
   }
 
   public implementation all e ~~ hasType[e->>tipe] |= hasType[cons[e]->>tipe] => {
@@ -518,8 +519,8 @@ star.compiler.types{
   public arity:(tipe)=>integer.
   arity(Tp) => ar(deRef(Tp)).
   ar(Tp) where .constrainedType(T,_).=Tp => arity(T)+1.
-  ar(Tp) where .funType(A,_,_).=Tp => size(A).
-  ar(Tp) where .prcType(A,_).=Tp => size(A).
+  ar(Tp) where .funType(A,_).=Tp => size(A).
+  ar(Tp) where .prcType(A).=Tp => size(A).
   ar(Tp) where .cnsType(A,_).=Tp => size(A).
   ar(Tp) where .structType(Face,_).=Tp => arity(Face).
   ar(Tp) where .tupleType(A).=Tp => size(A).
@@ -530,8 +531,8 @@ star.compiler.types{
 
   public emptyFace = .faceType([],[]).
 
-  public funcType(A,B) => .funType(A,B,.voidType).
-  public procType(A,E) => .prcType(A,E).
+  public funcType(A,B) => .funType(A,B).
+  public procType(A) => .prcType(A).
   public consType(A,B) => .cnsType(A,B).
   public enumType(A) => .cnsType([],A).
   public lstType(Tp) => .tpExp(.tpFun("cons",1),Tp).
@@ -546,14 +547,14 @@ star.compiler.types{
   funTypeArg(.allType(_,T)) => funTypeArg(deRef(T)).
   funTypeArg(.constrainedType(T,C)) where FTp ?= funTypeArg(deRef(T)) =>
     .some(extendArgType(FTp,.some(C))).
-  funTypeArg(Tp) where .funType(A,_,_) .= deRef(Tp) => .some(A).
-  funTypeArg(Tp) where .prcType(A,_) .= deRef(Tp) => .some(A).
+  funTypeArg(Tp) where .funType(A,_) .= deRef(Tp) => .some(A).
+  funTypeArg(Tp) where .prcType(A) .= deRef(Tp) => .some(A).
   funTypeArg(Tp) where .cnsType(A,_) .= deRef(Tp) => .some(A).
   funTypeArg(_) default => .none.
 
   public funTypeRes(Tp) => funRes(deRef(Tp)).
 
-  funRes(.funType(_,R,_)) => R.
+  funRes(.funType(_,R)) => R.
   funRes(.cnsType(O,R)) => R.
   funRes(.structType(_,R)) => R.
   funRes(.allType(_,Tp)) => funTypeRes(Tp).
@@ -564,18 +565,15 @@ star.compiler.types{
   extendArgType(Args,.none) => Args.
   extendArgType(Args,.some(C)) => [typeOf(C),..Args].
 
-  public isThrowingType:(tipe) => boolean.
-  isThrowingType(Tp) => _ ?= isThrowingFunType(Tp).
-
-  public isThrowingFunType:(tipe) => option[(cons[tipe],tipe,tipe)].
-  isThrowingFunType(Tp) => let{.
-    thrFnTp(.allType(_,T)) => thrFnTp(deRef(T)).
-    thrFnTp(.existType(_,T)) => thrFnTp(deRef(T)).
-    thrFnTp(.constrainedType(T,E)) => thrFnTp(deRef(T)).
-    thrFnTp(.funType(A,R,E)) where ~ .voidType==E => .some((A,deRef(R),deRef(E))).
-    thrFnTp(.prcType(A,E)) where ~ .voidType==E => .some((A,.voidType,deRef(E))).
-    thrFnTp(_) default => .none.
-  .} in thrFnTp(deRef(Tp)).
+  -- Does this type carry a raises constraint, and if so of what error type?
+  public raisesType:(tipe) => option[tipe].
+  raisesType(Tp) => let{.
+    rTp(.allType(_,T)) => rTp(deRef(T)).
+    rTp(.existType(_,T)) => rTp(deRef(T)).
+    rTp(.constrainedType(_,.raIses(E))) => .some(deRef(E)).
+    rTp(.constrainedType(T,_)) => rTp(deRef(T)).
+    rTp(_) default => .none.
+  .} in rTp(deRef(Tp)).
 
   public extendFunTp:(tipe,option[tipe])=>tipe.
   extendFunTp(Tp,.none) => Tp.
@@ -583,8 +581,8 @@ star.compiler.types{
     | .allType(V,B) => .allType(V,extendFunTp(B,Vs))
     | .existType(V,B) => .existType(V,extendFunTp(B,Vs))
     | .constrainedType(T,C) => .constrainedType(extendFunTp(T,Vs),C)
-    | .funType(A,R,E) => .funType(extendTplType(A,Vs),R,E)
-    | .prcType(A,E) => .prcType(extendTplType(A,Vs),E)
+    | .funType(A,R) => .funType(extendTplType(A,Vs),R)
+    | .prcType(A) => .prcType(extendTplType(A,Vs))
     | .cnsType(A,R) => .cnsType(extendTplType(A,Vs),R)
     | .structType(_,_) => Tp
   }
@@ -593,21 +591,16 @@ star.compiler.types{
   extendTplType(Es,.none) => Es.
   extendTplType(Es,.some(T)) => [T,..Es].
 
-  public isFunType:(tipe) => option[(cons[tipe],tipe,tipe)].
+  public isFunType:(tipe) => option[(cons[tipe],tipe)].
   isFunType(.allType(_,Tp)) => isFunType(deRef(Tp)).
   isFunType(.existType(_,Tp)) => isFunType(deRef(Tp)).
   isFunType(.constrainedType(T,_))=>isFunType(T).
-  isFunType(.funType(A,R,E)) => .some((A,R,E)).
+  isFunType(.funType(A,R)) => .some((A,R)).
   isFunType(_) default => .none.
 
-  public isPrType:(tipe) => option[(cons[tipe],tipe)].
-  isPrType(Tp) where .prcType(A,E) .= deRef(Tp) => .some((A,E)).
+  public isPrType:(tipe) => option[cons[tipe]].
+  isPrType(Tp) where .prcType(A) .= deRef(Tp) => .some(A).
   isPrType(_) default => .none.
-
-  public typeThrows:(tipe) => tipe.
-  typeThrows(Tp) where (_,_,Th) ?= isFunType(Tp) => Th.
-  typeThrows(Tp) where (_,Th) ?= isPrType(Tp) => Th.
-  typeThrows(_) default => .voidType.
 
   public isConsType:(tipe) => option[(cons[tipe],tipe)].
   isConsType(Tp) => isCnType(deRef(Tp)).
@@ -768,8 +761,8 @@ star.compiler.types{
   occIn(Id,.kVar(Nm)) => Id==Nm.
   occIn(Id,.kFun(Nm,_)) => Id==Nm.
   occIn(Id,.tpExp(O,A)) => occIn(Id,deRef(O)) || occIn(Id,deRef(A)).
-  occIn(Id,.funType(A,R,E)) => occInTps(Id,A) || occIn(Id,deRef(R)) || occIn(Id,deRef(E)).
-  occIn(Id,.prcType(A,E)) => occInTps(Id,A) || occIn(Id,deRef(E)).
+  occIn(Id,.funType(A,R)) => occInTps(Id,A) || occIn(Id,deRef(R)).
+  occIn(Id,.prcType(A)) => occInTps(Id,A).
   occIn(Id,.cnsType(A,R)) => occInTps(Id,A) || occIn(Id,deRef(R)).
   occIn(Id,.structType(F,R)) => occIn(Id,deRef(F)) || occIn(Id,deRef(R)).
   occIn(Id,.tupleType(Els)) => occInTps(Id,Els).
@@ -785,6 +778,7 @@ star.compiler.types{
   {? El in Dps && occIn(Id,deRef(El)) ?}.
   occInCon(Id,.hasField(T,_,F)) => occIn(Id,deRef(T)) || occIn(Id,deRef(F)).
   occInCon(Id,.implicit(_,T)) => occIn(Id,deRef(T)).
+  occInCon(Id,.raIses(T)) => occIn(Id,deRef(T)).
 
   occInTps(Id,Tps) => {? El in Tps && occIn(Id,deRef(El)) ?}.
 
@@ -811,9 +805,9 @@ star.compiler.types{
   unbVrs(V,Vrs) where isUnbound(V) =>
     Vrs\+V.
   unbVrs(.tpExp(O,A),Vrs) => unbVrs(deRef(O),unbVrs(deRef(A),Vrs)).
-  unbVrs(.funType(A,R,E),Vrs) =>
-    unbVrsTps(A,unbVrs(deRef(R),unbVrs(deRef(E),Vrs))).
-  unbVrs(.prcType(A,E),Vrs) => unbVrsTps(A,unbVrs(deRef(E),Vrs)).
+  unbVrs(.funType(A,R),Vrs) =>
+    unbVrsTps(A,unbVrs(deRef(R),Vrs)).
+  unbVrs(.prcType(A),Vrs) => unbVrsTps(A,Vrs).
   unbVrs(.cnsType(A,R),Vrs) => unbVrsTps(A,unbVrs(deRef(R),Vrs)).
   unbVrs(.structType(F,R),Vrs) => unbVrs(deRef(F),unbVrs(deRef(R),Vrs)).
   unbVrs(.tupleType(Els),Vrs) => unbVrsTps(Els,Vrs).
@@ -826,6 +820,7 @@ star.compiler.types{
   unbVrsCon(.conTract(_,Els,Dps),Vrs) => unbVrsTps(Els,unbVrsTps(Dps,Vrs)).
   unbVrsCon(.hasField(T,_,F),Vrs) => unbVrs(deRef(T),unbVrs(deRef(F),Vrs)).
   unbVrsCon(.implicit(_,T),Vrs) => unbVrs(deRef(T),Vrs).
+  unbVrsCon(.raIses(T),Vrs) => unbVrs(deRef(T),Vrs).
 
   unbVrsTps(Tps,Vrs) => foldLeft((T,Vs)=>unbVrs(T,Vs),Vrs,Tps).
 
@@ -856,9 +851,9 @@ star.compiler.types{
   catv(.kFun(Nm,Ar),Ign,Vrs) =>
     ({? Nm in Ign ?} ?? Vrs || Vrs\+.kFun(Nm,Ar)).
   catv(.tpExp(O,A),Ign,Vrs) => catv(deRef(O),Ign,catv(deRef(A),Ign,Vrs)).
-  catv(.funType(A,R,E),Ign,Vrs) =>
-    catvTps(A,Ign,catv(deRef(R),Ign,catv(deRef(E),Ign,Vrs))).
-  catv(.prcType(A,E),Ign,Vrs) => catvTps(A,Ign,catv(deRef(E),Ign,Vrs)).
+  catv(.funType(A,R),Ign,Vrs) =>
+    catvTps(A,Ign,catv(deRef(R),Ign,Vrs)).
+  catv(.prcType(A),Ign,Vrs) => catvTps(A,Ign,Vrs).
   catv(.cnsType(A,R),Ign,Vrs) => catvTps(A,Ign,catv(deRef(R),Ign,Vrs)).
   catv(.structType(F,R),Ign,Vrs) => catv(deRef(F),Ign,catv(deRef(R),Ign,Vrs)).
   catv(.tupleType(Els),Ign,Vrs) => catvTps(Els,Ign,Vrs).
@@ -871,6 +866,7 @@ star.compiler.types{
   catvCon(.conTract(_,Els,Dps),Ign,Vrs) => catvTps(Els,Ign,catvTps(Dps,Ign,Vrs)).
   catvCon(.hasField(T,_,F),Ign,Vrs) => catv(deRef(T),Ign,catv(deRef(F),Ign,Vrs)).
   catvCon(.implicit(_,T),Ign,Vrs) => catv(deRef(T),Ign,Vrs).
+  catvCon(.raIses(T),Ign,Vrs) => catv(deRef(T),Ign,Vrs).
 
   catvTps(Tps,Ign,Vrs) => foldLeft((T,Vs)=>catv(deRef(T),Ign,Vs),Vrs,Tps).
 
@@ -916,8 +912,8 @@ star.compiler.types{
   sst(.kFun(Nm,Ar),Subst) => (New?=lookupSubst(Nm,Subst) ?? New || .kFun(Nm,Ar)).
   sst(.tpExp(O,A),Subst) => .tpExp(skolSubstTp(O,Subst),skolSubstTp(A,Subst)).
   sst(.tupleType(Es),Subst) => .tupleType(skolSubstTs(Es,Subst)).
-  sst(.funType(A,R,E),Subst) => .funType(skolSubstTs(A,Subst),skolSubstTp(R,Subst),skolSubstTp(E,Subst)).
-  sst(.prcType(A,E),Subst) => .prcType(skolSubstTs(A,Subst),skolSubstTp(E,Subst)).
+  sst(.funType(A,R),Subst) => .funType(skolSubstTs(A,Subst),skolSubstTp(R,Subst)).
+  sst(.prcType(A),Subst) => .prcType(skolSubstTs(A,Subst)).
   sst(.cnsType(A,R),Subst) => .cnsType(skolSubstTs(A,Subst),skolSubstTp(R,Subst)).
   sst(.structType(F,R),Subst) => .structType(skolSubstTp(F,Subst),skolSubstTp(R,Subst)).
   sst(.faceType(Es,Rls),Subst) => .faceType(skolTpEls(Es,Subst),skolTpRls(Rls,Subst)).

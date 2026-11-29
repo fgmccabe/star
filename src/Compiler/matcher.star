@@ -20,7 +20,7 @@ star.compiler.matcher{
 
   public functionMatcher:(option[locn],string,ltipe,nameMap,cons[(option[locn],cons[cExp],option[cExp],cExp)]) => option[cDefn].
   functionMatcher(Lc,Nm,Ft,Map,Eqns) => valof{
-    if .fnTipe(As,Rt,Et).= Ft then{
+    if .fnTipe(As,Rt).= Ft then{
       NVrs = genVars(Lc,As);
       Trpls = makeTriples(Eqns);
 
@@ -39,7 +39,7 @@ star.compiler.matcher{
 
   public procMatcher:(option[locn],string,ltipe,nameMap,cons[(option[locn],cons[cExp],option[cExp],aAction)]) => option[cDefn].
   procMatcher(Lc,Nm,Pt,Map,Eqns) => valof{
-    if .prTipe(As,Et) .= Pt then {
+    if .prTipe(As) .= Pt then {
       NVrs = genVars(Lc,As);
       Trpls = makeTriples(Eqns);
 

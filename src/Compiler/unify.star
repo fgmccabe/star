@@ -52,9 +52,9 @@ star.compiler.unify{
     smT(.tpFun(Nm,Ar),.tpFun(Nm,Ar),_) => .true.
     smT(.tpExp(O1,A1),.tpExp(O2,A2),Env) =>
       same(O1,O2,Env) && same(A1,A2,Env).
-    smT(.funType(O1,A1,E1),.funType(O2,A2,E2),Env) =>
-      smTypes(O1,O2,Env) && same(A1,A2,Env) && same(E1,E2,Env).
-    smT(.prcType(O1,E1),.prcType(O2,E2),Env) => smTypes(O1,O2,Env) && same(E1,E2,Env).
+    smT(.funType(O1,A1),.funType(O2,A2),Env) =>
+      smTypes(O1,O2,Env) && same(A1,A2,Env).
+    smT(.prcType(O1),.prcType(O2),Env) => smTypes(O1,O2,Env).
     smT(.cnsType(O1,A1),.cnsType(O2,A2),Env) =>
       smTypes(O1,O2,Env) && same(A1,A2,Env).
     smT(.structType(F1,R1),.structType(F2,R2),Env) =>
@@ -130,6 +130,7 @@ star.compiler.unify{
       same(V1,V2,Env) && F1==F2 && same(T1,T2,Env).
     sameConstraint(.implicit(N1,T1),.implicit(N2,T2),Env) =>
       N1==N2 && same(T1,T2,Env).
+    sameConstraint(.raIses(T1),.raIses(T2),Env) => same(T1,T2,Env).
     sameConstraint(_,_,_) default => .false.
 
     varBinding(T1,T2,_) where isIdenticalVar(T1,T2) => .true.
@@ -178,8 +179,8 @@ star.compiler.unify{
   rewr(.tpFun(Nm,Ar),_) => .tpFun(Nm,Ar).
   rewr(.tpExp(Op,A),Env) => .tpExp(rewriteType(Op,Env),rewriteType(A,Env)).
   rewr(.tupleType(Els),Env) => .tupleType(rewriteTps(Els,Env)).
-  rewr(.funType(A,R,E),Env) => .funType(rewriteTps(A,Env),rewriteType(R,Env),rewriteType(E,Env)).
-  rewr(.prcType(A,E),Env) => .prcType(rewriteTps(A,Env),rewriteType(E,Env)).
+  rewr(.funType(A,R),Env) => .funType(rewriteTps(A,Env),rewriteType(R,Env)).
+  rewr(.prcType(A),Env) => .prcType(rewriteTps(A,Env)).
   rewr(.cnsType(A,R),Env) => .cnsType(rewriteTps(A,Env),rewriteType(R,Env)).
   rewr(.structType(F,R),Env) => .structType(rewriteType(F,Env),rewriteType(R,Env)).
   rewr(.allType(V,B),Env) => _ ?= Env[V] ?? .allType(V,B) || .allType(V,rewriteType(B,Env)).
@@ -200,6 +201,7 @@ star.compiler.unify{
   rewriteCon(.hasField(V,F,T),Env) =>
     .hasField(rewriteType(V,Env),F,rewriteType(T,Env)).
   rewriteCon(.implicit(N,T),Env) => .implicit(N,rewriteType(T,Env)).
+  rewriteCon(.raIses(T),Env) => .raIses(rewriteType(T,Env)).
 
   rewriteTypeRule(.typeExists(L,R),Env) =>
     .typeExists(rewriteType(L,Env),rewriteType(R,Env)).

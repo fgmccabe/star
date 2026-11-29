@@ -141,7 +141,7 @@ star.compiler.ast{
   isDisp(A) where _ ?= isStr(A) => .true.
   isDisp(_) default => .false.
 
-  public implementation coercion[ast,string->>_] => {
+  public implementation coercion[ast,string] => {
     _coerce(A) => disp(A).
   }
 
@@ -216,10 +216,6 @@ star.compiler.ast{
 
   public rndTuple:(option[locn],cons[ast]) => ast.
   rndTuple(Lc,Els) => .tpl(Lc,"()",Els).
-
-  public isTpl:(ast) => option[(option[locn],string,cons[ast])].
-  isTpl(.tpl(Lc,Bkt,As)) => .some((Lc,Bkt,As)).
-  isTpl(_) default => .none.
 
   public unit(Lc) => rndTuple(Lc,[]).
 

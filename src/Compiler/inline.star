@@ -108,13 +108,12 @@ star.compiler.inline{
     | .cFlt(Lc,Dx) => .cFlt(Lc,Dx)
     | .cString(Lc,Sx) => .cString(Lc,Sx)
     | .cTerm(Lc,Fn,Ix,Args) => .cTerm(Lc,Fn,Ix,Args//(A)=>simExp(A,Map,Depth))
-    | .cCall(Lc,Nm,Args,Tp) where isEscape(Nm) =>
+    | .cECall(Lc,Nm,Args,Tp) =>
       inlineECall(Lc,Nm,Args//(A)=>simplifyExp(A,Map,Depth),Tp,Depth)
+    | .cXECall(Lc,Nm,Args,Tp,Tk) =>
+      .cXECall(Lc,Nm,Args//(A)=>simExp(A,Map,Depth),Tp,simExp(Tk,Map,Depth))
     | .cCall(Lc,Fn,Args,Tp) => inlineCall(Lc,Fn,Args,Tp,Map,Depth)
-    | .cXCall(Lc,Fn,Args,Tp,ErTp) => inlineXCall(Lc,Fn,Args,Tp,ErTp,Map,Depth)
     | .cOCall(Lc,Op,Args,Tp) => inlineOCall(Lc,simExp(Op,Map,Depth),Args,Tp,Map,Depth)
-    | .cXOCall(Lc,Op,Args,Tp,ErTp) => inlineXOCall(Lc,simExp(Op,Map,Depth),Args,Tp,ErTp,Map,Depth)
-    | .cXOCall(Lc,Op,Args,Tp,ErTp) => .cXOCall(Lc,simExp(Op,Map,Depth),Args//(A)=>simExp(A,Map,Depth),Tp,ErTp)
     | .cNth(Lc,T,Ix,Tp) => inlineTplOff(Lc,simExp(T,Map,Depth),Ix,Tp)
     | .cSetNth(Lc,T,Ix,Vl) => applyTplUpdate(Lc,simExp(T,Map,Depth),Ix,simExp(Vl,Map,Depth))
     | .cClos(Lc,Lb,Ar,Fr,Tp) => .cClos(Lc,Lb,Ar,simExp(Fr,Map,Depth),Tp)
@@ -140,11 +139,13 @@ star.compiler.inline{
     | .cMatch(Lc,Ptn,Val) =>
       applyMatch(Lc,simplifyExp(Ptn,Map,Depth),simplifyExp(Val,Map,Depth),Map,Depth)
     | .cAbort(Lc,Txt) => .cAbort(Lc,Txt)
-    | .cThrw(Lc,E,Tp) => .cThrw(Lc,simplifyExp(E,Map,Depth),Tp)
-    | .cTry(Lc,Inn,E,H,Tp) where .cVar(VLc,EV) .= E => valof{
+    | .cThrw(Lc,Tk,E,Tp) => .cThrw(Lc,simplifyExp(Tk,Map,Depth),simplifyExp(E,Map,Depth),Tp)
+    | .cTry(Lc,Inn,Tk,E,H,Tp) where .cVar(VLc,EV) .= E && .cVar(TLc,TV) .= Tk => valof{
       NE = genVar(vName(EV),typeOf(EV));
+      NT = genVar(vName(TV),typeOf(TV));
+      NInn = simplifyExp(freshenE(Inn,{lName(TV)->.cVar(TLc,NT)}),Map,Depth);
       NH = simplifyExp(freshenE(H,{lName(EV)->.cVar(VLc,NE)}),Map,Depth);
-      valis .cTry(Lc,simplifyExp(Inn,Map,Depth),.cVar(VLc,NE),NH,Tp)
+      valis .cTry(Lc,NInn,.cVar(TLc,NT),.cVar(VLc,NE),NH,Tp)
     }
     | .cSusp(Lc,T,M,Tp) =>
       .cSusp(Lc,simplifyExp(T,Map,Depth),simplifyExp(M,Map,Depth),Tp)
@@ -237,12 +238,14 @@ star.compiler.inline{
   simAct(.aWhile(Lc,T,A),Map,Depth) =>
     .aWhile(Lc,simplifyExp(T,Map,Depth),
       simplifyAct(A,Map,Depth)).
-  simAct(.aTry(Lc,B,E,H),Map,Depth) where .cVar(VLc,EV) .= E => valof{
+  simAct(.aTry(Lc,B,Tk,E,H),Map,Depth) where .cVar(VLc,EV) .= E && .cVar(TLc,TV) .= Tk => valof{
     NE = genVar(vName(EV),typeOf(EV));
+    NT = genVar(vName(TV),typeOf(TV));
+    NB = simplifyAct(freshenA(B,{lName(TV)->.cVar(TLc,NT)}),Map,Depth);
     NH = simplifyAct(freshenA(H,{lName(EV)->.cVar(VLc,NE)}),Map,Depth);
-    valis .aTry(Lc,simplifyAct(B,Map,Depth),.cVar(VLc,NE),NH)
+    valis .aTry(Lc,NB,.cVar(TLc,NT),.cVar(VLc,NE),NH)
   }
-  simAct(.aThrw(Lc,E),Map,Depth) => .aThrw(Lc,simplifyExp(E,Map,Depth)).
+  simAct(.aThrw(Lc,Tk,E),Map,Depth) => .aThrw(Lc,simplifyExp(Tk,Map,Depth),simplifyExp(E,Map,Depth)).
   simAct(.aLtt(Lc,Vr,Bnd,A),Map,Depth) => valof{
     NE = genVar(vName(Vr),typeOf(Vr));
     valis inlineLtt(Lc,NE,simplifyExp(Bnd,Map,Depth),
@@ -370,8 +373,8 @@ star.compiler.inline{
 
   inlineCall:(option[locn],string,cons[cExp],ltipe,map[defnSp,cDefn],integer) => cExp.
   inlineCall(Lc,Nm,Args,Tp,Map,Depth) where Depth>0 &&
-      Def ?= Map[.varSp(Nm)] && .fnDef(_,_,FTp,Vrs,Rep).=Def && isSmall(Def) && ~ isThrowingTipe(FTp) && haveContent(Args) => valof{
-    CallTp = .fnTipe(Args//typeOf,Tp,.vdTipe);
+      Def ?= Map[.varSp(Nm)] && .fnDef(_,_,FTp,Vrs,Rep).=Def && isSmall(Def) && haveContent(Args) => valof{
+    CallTp = .fnTipe(Args//typeOf,Tp);
 
     if [|Args|] ~= [|Vrs|] then
       reportError("inlining call to #(Nm) has mismatched arguments: $([|Args|]) vs $([|Vrs|])",Lc);
@@ -392,36 +395,16 @@ star.compiler.inline{
       }.
   inlineCall(Lc,Nm,Args,Tp,Map,Depth) default => .cCall(Lc,Nm,Args//(A)=>simExp(A,Map,Depth),Tp).
 
-  inlineXCall:(option[locn],string,cons[cExp],ltipe,ltipe,map[defnSp,cDefn],integer) => cExp.
-  inlineXCall(Lc,Nm,Args,Tp,ErTp,Map,Depth) where Depth>0 &&
-      Def ?= Map[.varSp(Nm)] && .fnDef(_,_,FTp,Vrs,Rep).=Def && isSmall(Def) => valof{
-    CallTp = .fnTipe(Args//typeOf,Tp,ErTp);
-
-    if traceInline! then{
-      showMsg("inlining xcall #(Nm)$(Args) @ $(Lc), expecting $(CallTp)");
-    }
-
-    RwMap = { lName(V)->A | (V,A) in zip(Vrs,Args)};
-    valis simplifyExp(freshenE(Rep,RwMap),Map[~.varSp(Nm)],Depth-1)
-      }.
-  inlineXCall(Lc,Nm,Args,Tp,ErTp,Map,Depth) default => .cXCall(Lc,Nm,Args//(A)=>simExp(A,Map,Depth),Tp,ErTp).
-
   inlineECall:(option[locn],string,cons[cExp],ltipe,integer) => cExp.
   inlineECall(Lc,Nm,Args,Tp,Depth) where Depth>0 && {? A in Args *> isGround(A) ?} =>
     rewriteECall(Lc,Nm,Args,Tp).
-  inlineECall(Lc,Nm,Args,Tp,_) default => .cCall(Lc,Nm,Args,Tp).
+  inlineECall(Lc,Nm,Args,Tp,_) default => .cECall(Lc,Nm,Args,Tp).
 
   inlineOCall(Lc,.cTerm(OLc,Nm,Ix,OArgs),Args,Tp,Map,Depth) =>
     simplifyExp(.cCall(Lc,Nm,[.cTerm(OLc,Nm,Ix,OArgs),..Args],Tp),Map,Depth).
   inlineOCall(Lc,.cClos(OLc,Nm,_,Fr,_),Args,Tp,Map,Depth) =>
     simplifyExp(.cCall(Lc,Nm,[Fr,..Args],Tp),Map,Depth).
   inlineOCall(Lc,Op,Args,Tp,Map,Depth) => .cOCall(Lc,Op,Args//(A)=>simExp(A,Map,Depth),Tp).
-
-  inlineXOCall(Lc,.cTerm(OLc,Nm,OArgs,ATp),Args,Tp,ErTp,Map,Depth) =>
-    simplifyExp(.cXCall(Lc,Nm,[.cTerm(OLc,Nm,OArgs,ATp),..Args],Tp,ErTp),Map,Depth).
-  inlineXOCall(Lc,.cClos(OLc,Nm,_,Fr,_),Args,Tp,ErTp,Map,Depth) =>
-    simplifyExp(.cXCall(Lc,Nm,[Fr,..Args],Tp,ErTp),Map,Depth).
-  inlineXOCall(Lc,Op,Args,Tp,ErTp,Map,Depth) => .cXOCall(Lc,Op,Args//(A)=>simExp(A,Map,Depth),Tp,ErTp).
 
   rewriteECall(Lc,"_int_plus",[.cInt(_,A),.cInt(_,B)],_) => .cInt(Lc,A+B).
   rewriteECall(Lc,"_int_minus",[.cInt(_,A),.cInt(_,B)],_) => .cInt(Lc,A-B).
@@ -452,10 +435,7 @@ star.compiler.inline{
 
   isLeafDef:(cDefn) => boolean.
   isLeafDef(D) => ~present(D,(Cll) =>
-      (.cOCall(_,_,_,_).=Cll ||
-      (.cCall(_,Nm,_,_) .= Cll && ~ isEscape(Nm))||
-      .cXOCall(_,_,_,_,_).=Cll ||
-      (.cXCall(_,N,_,_,_) .= Cll && ~isEscape(N)))).
+      (.cOCall(_,_,_,_).=Cll || .cCall(_,_,_,_).=Cll)).
 
   isSmall:(cDefn) => boolean.
   isSmall(Df) => isLeafDef(Df) || [|Df|] < 32.

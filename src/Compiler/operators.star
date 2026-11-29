@@ -129,6 +129,7 @@ star.compiler.operators{
     | "let" => [.prefixOp(899,898)]
     | "private" => [.prefixOp(1700,1699)]
     | "public" => [.prefixOp(1700,1699)]
+    | "raises" => [.prefixOp(950,949)]
     | "ref" => [.prefixOp(899,898)]
     | "resume" => [.infixOp(898,899,898)]
     | "retire" => [.prefixOp(899,898), .infixOp(898,899,898)]
@@ -145,6 +146,7 @@ star.compiler.operators{
     | "where" => [.infixOp(910,911,910)]
     | "while" => [.prefixOp(1175,1174)]
     | "yield" => [.prefixOp(300,299)]
+    | "zeta" => [.prefixOp(1,0)]
     | "|" => [.prefixOp(1548,1547), .infixOp(1548,1548,1547)]
     | "|=" => [.infixOp(1234,1235,1234)]
     | "||" => [.infixOp(919,920,920)]
@@ -499,6 +501,7 @@ star.compiler.operators{
     | "let" => .true
     | "private" => .true
     | "public" => .true
+    | "raises" => .true
     | "ref" => .true
     | "resume" => .true
     | "retire" => .true
@@ -514,6 +517,7 @@ star.compiler.operators{
     | "where" => .true
     | "while" => .true
     | "yield" => .true
+    | "zeta" => .true
     | "{" => .true
     | "{!" => .true
     | "{." => .true

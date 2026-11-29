@@ -50,7 +50,7 @@ star.compiler.impawt{
 	  Decls = pickupDeclarations(Ds,Lc);
 	  valis .some(pkgSpec{pkg=Pkg. imports=Imports. exports=Decls})
 	} catch {
-	  _ do {
+	  (_:exception) do {
 	    reportError("could not decode package spec",Lc);
 	    valis .none
 	  }
@@ -153,7 +153,7 @@ star.compiler.impawt{
 	try{
 	  valis .some((Dta//(D)=>thawDefn(D)))
 	} catch {
-	  _ do { valis .none }
+	  (_:exception) do { valis .none }
 	}
       }
     };

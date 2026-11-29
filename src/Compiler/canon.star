@@ -23,15 +23,15 @@ star.compiler.canon{
   .tdot(option[locn],canon,integer,tipe) |
   .update(option[locn],canon,string,canon) |
   .csexp(option[locn],canon,cons[eqn],tipe) |
-  .trycatch(option[locn],canon,canon,canon,tipe) |
-  .thrw(option[locn],canon,tipe) |
+  .trycatch(option[locn],canon,canon,cons[eqn],tipe) |
+  .thrw(option[locn],canon,canon,tipe) |
   .match(option[locn],canon,canon) |
   .conj(option[locn],canon,canon) |
   .disj(option[locn],canon,canon) |
   .neg(option[locn],canon) |
   .cond(option[locn],canon,canon,canon) |
   .apply(option[locn],canon,cons[canon],tipe) |
-  .tapply(option[locn],canon,cons[canon],tipe,tipe) |
+  .escapeCall(option[locn],string,cons[canon],tipe,canon) |
   .tple(option[locn],cons[canon]) |
   .lambda(option[locn],string,eqn,tipe) |
   .prc(option[locn],string,prle,tipe) |
@@ -60,8 +60,8 @@ star.compiler.canon{
   .doDefn(option[locn],canon,canon) |
   .doMatch(option[locn],canon,canon) |
   .doAssign(option[locn],canon,canon) |
-  .doTry(option[locn],canonAction,canon,canonAction) |
-  .doThrow(option[locn],canon) |
+  .doTry(option[locn],canonAction,canon,cons[prle]) |
+  .doThrow(option[locn],canon,canon) |
   .doIfThen(option[locn],canon,canonAction,canonAction) |
   .doCase(option[locn],canon,cons[prle]) |
   .doWhile(option[locn],canon,canonAction) |
@@ -97,7 +97,7 @@ star.compiler.canon{
       | .enm(_,_,Tp) => Tp
       | .csexp(_,_,_,Tp) => Tp
       | .trycatch(_,_,_,_,Tp) => Tp
-      | .thrw(_,_,Tp) => Tp
+      | .thrw(_,_,_,Tp) => Tp
       | .lambda(_,_,_,Tp) => Tp
       | .prc(_,_,_,Tp) => Tp
       | .thunk(_,_,Tp) => Tp
@@ -110,7 +110,7 @@ star.compiler.canon{
       | .letExp(_,_,_,E) => typeOf(E)
       | .letRec(_,_,_,E) => typeOf(E)
       | .apply(_,_,_,Tp) => Tp
-      | .tapply(_,_,_,Tp,_) => Tp
+      | .escapeCall(_,_,_,Tp,_) => Tp
       | .tple(_,Els) => .tupleType(Els//typeOf)
       | .dot(_,_,_,Tp) => Tp
       | .tdot(_,_,_,Tp) => Tp
@@ -175,14 +175,14 @@ star.compiler.canon{
       | .get(Lc,_,_) => Lc
       | .csexp(Lc,_,_,_) => Lc
       | .trycatch(Lc,_,_,_,_) => Lc
-      | .thrw(Lc,_,_) => Lc
+      | .thrw(Lc,_,_,_) => Lc
       | .match(Lc,_,_) => Lc
       | .conj(Lc,_,_) => Lc
       | .disj(Lc,_,_) => Lc
       | .neg(Lc,_) => Lc
       | .cond(Lc,_,_,_) => Lc
       | .apply(Lc,_,_,_) => Lc
-      | .tapply(Lc,_,_,_,_) => Lc
+      | .escapeCall(Lc,_,_,_,_) => Lc
       | .tple(Lc,_) => Lc
       | .lambda(Lc,_,_,_) => Lc
       | .prc(Lc,_,_,_) => Lc
@@ -214,7 +214,7 @@ star.compiler.canon{
       | .doMatch(Lc,_,_) => Lc
       | .doAssign(Lc,_,_) => Lc
       | .doTry(Lc,_,_,_) => Lc
-      | .doThrow(Lc,_) => Lc
+      | .doThrow(Lc,_,_) => Lc
       | .doIfThen(Lc,_,_,_) => Lc
       | .doCase(Lc,_,_) => Lc
       | .doWhile(Lc,_,_) => Lc
@@ -296,10 +296,10 @@ star.compiler.canon{
       "#(leftParen(OPr,Pr))#(showCanon(L,Lp,Sp)).#(F) = #(showCanon(R,Rp,Sp))#(rgtParen(OPr,Pr))"
     | .csexp(_,Exp,Cs,_) where (OPr,Rp) ?= isPrefixOp("case") =>
       "#(leftParen(OPr,Pr))case #(showCanon(Exp,Rp,Sp)) in #(showEqs("",Cs,Sp))#(rgtParen(OPr,Pr))"
-    | .trycatch(_,Exp,ErV,H,_) where (OPr,Rp) ?= isPrefixOp("try") =>
-      "#(leftParen(OPr,Pr))try #(showCanon(Exp,Rp,Sp)) catch #(showCanon(H,Rp,Sp++"  "))#(rgtParen(OPr,Pr))"
-    | .thrw(_,Exp,_) where (OPr,Rp) ?= isPrefixOp("throw") =>
-      "#(leftParen(OPr,Pr)) throw #(showCanon(Exp,Rp,Sp))#(rgtParen(OPr,Pr))"
+    | .trycatch(_,Exp,Tk,H,_) where (OPr,Rp) ?= isPrefixOp("try") =>
+      "#(leftParen(OPr,Pr))try [#(showCanon(Tk,Rp,Sp))] #(showCanon(Exp,Rp,Sp)) catch {#(showEqs("",H,Sp++"  "))}#(rgtParen(OPr,Pr))"
+    | .thrw(_,Tk,Exp,_) where (OPr,Rp) ?= isPrefixOp("throw") =>
+      "#(leftParen(OPr,Pr)) throw [#(showCanon(Tk,Rp,Sp))] #(showCanon(Exp,Rp,Sp))#(rgtParen(OPr,Pr))"
     | .match(_,Ptn,Gen) where (Lp,OPr,Rp) ?= isInfixOp(".=") =>
       "#(leftParen(OPr,Pr))#(showCanon(Ptn,Lp,Sp)) .= #(showCanon(Gen,Rp,Sp))#(rgtParen(OPr,Pr))"
     | .conj(_,L,R) where (Lp,OPr,Rp) ?= isInfixOp("&&") =>
@@ -311,7 +311,7 @@ star.compiler.canon{
     | .cond(_,T,L,R) where (Lp,OPr,Rp) ?= isInfixOp("??") =>
       "(#(showCanon(T,Lp,Sp)) ?? #(showCanon(L,Rp,Sp)) || #(showCanon(R,Rp,Sp)))"
     | .apply(_,L,R,_) => showApply(L,R,Pr,Sp)
-    | .tapply(_,L,R,_,ETp) => "#(showApply(L,R,Pr,Sp)) throws $(ETp)"
+    | .escapeCall(_,Nm,As,_,Tk) => "ε#(Nm)#(showTuple(As,Sp)) via #(showCanon(Tk,Pr,Sp))"
     | .tple(_,Els) => "#(showTuple(Els,Sp))"
     | .lambda(_,Nm,Rl,_) => "(#(showEq(Nm,Rl,Sp++"  ")))"
     | .prc(_,Nm,Rl,_) => "(#(showPRl(Nm,Rl,Sp++"  ")))"
@@ -360,9 +360,9 @@ star.compiler.canon{
       "#(showCanon(L,Lp,Sp)) .= #(showCanon(R,Rp,Sp))"
     | .doAssign(_,L,R)  where (Lp,OPr,Rp) ?= isInfixOp(":=") =>
       "#(showCanon(L,Lp,Sp)) := #(showCanon(R,Rp,Sp))"
-    | .doTry(_,A,E,H) =>
-      "try #(showAct(A,Pr,Sp)) catch #(showAct(H,Pr,Sp))"
-    | .doThrow(_,A) => "throw #(showCanon(A,Pr,Sp))"
+    | .doTry(_,A,Tk,H) =>
+      "try [#(showCanon(Tk,Pr,Sp))] #(showAct(A,Pr,Sp)) catch {#(showPRls("",H,Sp))}"
+    | .doThrow(_,Tk,A) => "throw [#(showCanon(Tk,Pr,Sp))] #(showCanon(A,Pr,Sp))"
     | .doIfThen(_,T,Th,El) where (Lp,OPr,Rp) ?= isInfixOp("then") =>
       "if #(showCanon(T,Lp,Sp)) then #(showAct(Th,Pr,Sp)) else #(showAct(El,Pr,Sp))"
     | .doCase(Lc,G,C) where (Lp,OPr,Rp) ?= isInfixOp("in") =>

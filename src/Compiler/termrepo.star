@@ -47,7 +47,7 @@ star.compiler.term.repo{
       putResource(FU,Text);
       valis flushRepo(.repo(Root,addToManifest(Man,.pkg(Pk,Vr),Kind,Fn)))
     } catch {
-      _ do {
+      (_:exception) do {
 	showMsg("cannot resolve #(Fn)");
 	valis .repo(Root,Man)
       }
@@ -132,7 +132,7 @@ star.compiler.term.repo{
   termInfo:(data,map[string,string])=>map[string,string].
   termInfo(.term(Ky,[.strg(V)]),Is) => Is[Ky->V].
 
-  implementation coercion[data,manifest->>_] => {
+  implementation coercion[data,manifest] => {
     _coerce(T) => termManifest(T).
   }
 
@@ -148,7 +148,7 @@ star.compiler.term.repo{
   manTerm(.man(Ps))=>mkLst(ixRight((Pk,Vr,Ms)=>
 	[mkTpl([.strg(Pk),versionTerm(Vr)]),..Ms],[],Ps)).
 
-  implementation coercion[manifest,data->>_] => {
+  implementation coercion[manifest,data] => {
     _coerce(M)=>manTerm(M).
   }
 
