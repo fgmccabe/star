@@ -2,6 +2,7 @@ import json
 import os
 import re
 from pprint import pprint
+import signal
 import subprocess
 import sys, getopt
 
@@ -44,8 +45,9 @@ another phase, is a failure, since the entry is then stale. The phase may be
 "like" inherits another tester's lists. A bare list of names, as the file
 used to hold, is read as "skip"."""
 
-# How a tester reports which phase failed. timedOut is ours, not a tester's.
-timedOut = -1
+# How a tester reports which phase failed. timedOut is ours, and must stay out
+# of the exit-status space: a child killed by signal N reports -N.
+timedOut = -1000
 phases = {2: "compile", 3: "run", timedOut: "timeout"}
 
 def phaseOf(returnCode):
@@ -100,7 +102,7 @@ def main(argv):
     global tracing,tester,ignore_failures,skip_file,timeout
 
     pkgs = []
-    whole_catalog = False
+    catalog_pkgs = None
 
     try:
         opts,args = getopt.getopt(argv,"",["test=",
@@ -125,10 +127,10 @@ def main(argv):
             pkgs.append(arg)
         elif opt == '--all':
             print ("Open ",testDir+'catalog')
-            whole_catalog = True
             with open(testDir+'catalog') as cat:
                 catalog = json.load(cat)
 
+                catalog_pkgs = set(catalog["content"])
                 for pk in catalog["content"]:
                     pkgs.append(pk)
         elif opt == "--filter":
@@ -136,6 +138,7 @@ def main(argv):
             with open(testDir+'catalog') as cat:
                 catalog = json.load(cat)
 
+                catalog_pkgs = set(catalog["content"])
                 pkgs = [pk for pk in catalog["content"] if re.search(arg,pk)]
         elif opt == "--ignore-failures":
             ignore_failures = True
@@ -186,10 +189,10 @@ def main(argv):
                 sys.exit(1)
             else:
                 failures.append(withPhase(pkg,phase))
-    # Only the whole catalog can tell an expectation apart from a test that has
-    # been renamed or dropped.
-    if whole_catalog:
-        stale = sorted((skipped_tests | set(expected_failures)) - set(pkgs))
+    # Against the catalog, not the tests selected from it: a filtered run says
+    # nothing about the entries it left out.
+    if catalog_pkgs is not None:
+        stale = sorted((skipped_tests | set(expected_failures)) - catalog_pkgs)
         if stale != []:
             print (stale, "expectations name tests that are not in the catalog")
     if skipped != []:
@@ -202,26 +205,48 @@ def main(argv):
         print (failures, "tests failed to complete")
 
 
+def showOutput(out):
+    if out:
+        print('\033[31m'+out.decode('utf-8')+'\033[0m')
+
+def killTester(proc):
+    "Kill the tester and the compiler it started, which share its process group."
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        proc.kill()
+
 def runTest(Pkg):
     "Run a test on a package from using a script"
     global tester
 
     if tracing:
         print ("perform ",tester, Pkg)
+    # Its own process group: killing the tester alone would leave the compiler
+    # it spawned running, which is the whole point of the timeout.
+    proc = subprocess.Popen([tester,Pkg], stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, start_new_session=True)
     try:
-        out = subprocess.check_output([tester,Pkg],
-                                      stderr=subprocess.STDOUT,
-                                      timeout=timeout)
-        if tracing:
-            print(out.decode('utf-8'))
-        return 0
-    except subprocess.CalledProcessError as err:
-        print('\033[31m'+err.output.decode('utf-8')+'\033[0m')
-        return err.returncode
-    except subprocess.TimeoutExpired as err:
-        if err.output is not None:
-            print('\033[31m'+err.output.decode('utf-8')+'\033[0m')
+        out,_ = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        killTester(proc)
+        try:
+            out,_ = proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            out = None   # something escaped the group; do not wait on it
+        showOutput(out)
         return timedOut
+    except KeyboardInterrupt:
+        # The tester has a session of its own, so a ^C in the terminal reaches
+        # this process alone - pass it on by hand.
+        killTester(proc)
+        raise
+    if proc.returncode!=0:
+        showOutput(out)
+        return proc.returncode
+    if tracing:
+        print(out.decode('utf-8'))
+    return 0
 
 if __name__ == "__main__":
     main(sys.argv[1:])
