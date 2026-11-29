@@ -45,7 +45,6 @@ typedef enum {
   prcSig = 'P', /* Procedure signature */
   conSig = 'C', /* constructor */
   structSig = 'S', /* struct/brace-style constructor */
-  throwSig = 'T', /* A throwing function signature */
 
   tpruleSig = 'Y',  /* Type rule -- aka type alias or existential type assignment */
   tplambdaSig = 'Z', /* Type function */
@@ -54,7 +53,8 @@ typedef enum {
 typedef enum {
   contractCon = 'c',
   hasFieldCon = 'a',
-  implicitCon = 'd'
+  implicitCon = 'd',
+  raisesCon = 'r'
 } constraintSig;
 
 // Data value signatures
@@ -72,8 +72,8 @@ typedef enum {
   cloTrm = 'p',         // A closure object
 } starDecodeKey;
 
-retCode funSigArity(const char *sig, integer length, int32 *arity);
-retCode prcSigArity(const char *sig, integer length, int32 *arity);
+retCode funSigArity(const char *sig, integer length, logical countCon, int32 *arity);
+retCode prcSigArity(const char *sig, integer length, logical countCon, int32 *arity);
 retCode funSigReturns(const char *sig, integer length, int32 *count);
 retCode skipSig(const char *sig, integer *start, integer end);
 retCode showSignature(ioPo out, const char *sig, integer *start, integer end);

@@ -87,10 +87,42 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       continue;
     }
     case sRSX: {
+      // operand(1) is the try-token local - an ordinary use, no static
+      // scope to mark (the throw target is now resolved dynamically, at
+      // runtime, possibly in a different activation or stack entirely).
       int32 nextPc = pc + 3;
+      ret = recordVariableUse(analysis, scope, operand(1), nextPc);
       recordVariableStart(analysis, scope, operand(2), local, nextPc, nextPc);
-      scopePo valofScope = checkScope(scope, pc + operand(1));
-      markPhiVariable(analysis, valofScope, 0);
+      pc = nextPc;
+      continue;
+    }
+    case sTry: {
+      // operand(1)=errSlot: declared by the RSP the compiler emits as the
+      // handler's first instruction, not here. operand(2)=token.
+      int32 blockLen = operand(3);
+      int32 nextPc = pc + blockLen;
+      int32 bodyStart = pc + 4;
+
+      // The token is live for the whole protected body by construction - the
+      // PopTry that closes the frame can be anywhere in it, and a call in
+      // between has to preserve it. A zero-width range here leaves liveVar's
+      // `end > pc` false at exactly the call that must stash it.
+      recordVariableStart(analysis, scope, operand(2), local, bodyStart, nextPc);
+
+      // The handler lands here, branched to from the runtime with the registers
+      // of whatever activation threw. Anything it can read must therefore live
+      // in memory, which a safe point in its range is what forces.
+      setSafePoint(analysis, nextPc);
+      ret = analyseBlock(analysis, scope, code, bodyStart, nextPc);
+      pc = nextPc;
+      continue;
+    }
+    case sThrow: {
+      int32 nextPc = pc + 3;
+      ret = recordVariableUse(analysis, scope, operand(1), nextPc);
+      if (ret == Ok)
+        ret = recordVariableUse(analysis, scope, operand(2), nextPc);
+      setSafePoint(analysis, nextPc);
       pc = nextPc;
       continue;
     }
@@ -107,8 +139,7 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       pc += 3;
       continue;
     }
-    case sRet:
-    case sXRet: {
+    case sRet: {
       int32 nextPc = pc + 2;
       ret = recordVariableUse(analysis, scope, operand(1), nextPc);
       pc = nextPc;
@@ -149,6 +180,15 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       assert(tgtScope->phiCnt==0);
 
       markLoopVariables(analysis, tgtScope);
+      pc = nextPc;
+      continue;
+    }
+    case sPopTry: {
+      // operand(1) is the try-token local, read (not consumed statically -
+      // the try-frame it names is popped dynamically) purely to verify at
+      // runtime that it's closing the frame it thinks it is.
+      int32 nextPc = pc + 2;
+      ret = recordVariableUse(analysis, scope, operand(1), nextPc);
       pc = nextPc;
       continue;
     }
@@ -301,11 +341,12 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
     }
     case sIDiv:
     case sIMod: {
+      // operand(1) is now the try-token local (see sRSX)
       int32 nextPc = pc + 5;
       recordVariableStart(analysis, scope, operand(2), local, nextPc, nextPc);
+      tryRet(recordVariableUse(analysis, scope, operand(1), nextPc));
       tryRet(recordVariableUse(analysis, scope, operand(3), nextPc));
       ret = recordVariableUse(analysis, scope, operand(4), nextPc);
-      markPhiVariable(analysis, checkScope(scope, pc + operand(1)), 0);
       pc += 5;
       continue;
     }
@@ -362,11 +403,12 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
     }
     case sFDiv:
     case sFMod: {
+      // operand(1) is now the try-token local (see sRSX)
       int32 nextPc = pc + 5;
       recordVariableStart(analysis, scope, operand(2), local, nextPc, nextPc);
+      tryRet(recordVariableUse(analysis, scope, operand(1), nextPc));
       tryRet(recordVariableUse(analysis, scope, operand(3), nextPc));
       ret = recordVariableUse(analysis, scope, operand(4), nextPc);
-      markPhiVariable(analysis, checkScope(scope, pc + operand(1)), 0);
       setSafePoint(analysis, nextPc);
       pc = nextPc;
       continue;
@@ -422,6 +464,15 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       int32 nextPc = pc + 3;
       tryRet(recordVariableUse(analysis, scope, operand(1), nextPc));
       ret = recordVariableUse(analysis, scope, operand(2), nextPc);
+      setSafePoint(analysis, nextPc);
+      pc = nextPc;
+      continue;
+    }
+    case sResumeThrow: {
+      int32 nextPc = pc + 4;
+      tryRet(recordVariableUse(analysis, scope, operand(1), nextPc));
+      tryRet(recordVariableUse(analysis, scope, operand(2), nextPc));
+      ret = recordVariableUse(analysis, scope, operand(3), nextPc);
       setSafePoint(analysis, nextPc);
       pc = nextPc;
       continue;

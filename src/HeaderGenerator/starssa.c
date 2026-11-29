@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
     char* typeCode = getTextFromBuffer(typeBuff, &tpLen);
     hashPut(vars, "OpCodes", typeCode);
 
-    // generateDisplay(vars);
+    generateDisplay(vars);
     generateVerify(vars);
 
     genAsm(vars);
@@ -387,11 +387,16 @@ static void genDisp(asmInfoPo info, char* fmt, int32 arity) {
     }
     case SbLk: {
       int32 vNo = ix++;
-      outMsg(O_IO(info->line), "%s#(InsTxt)", sep, vNo);
+      outMsg(O_IO(info->line), "%s#(InsTxt)", sep);
       sep = ", ";
-      outMsg(O_IO(info->aux), "    (InsTxt,Pc%d) = showBlock(V%d,Pc%d%B+1,Sps+2);\n", info->pcNo+1, vNo,info->pcNo, info->pcbuff);
+      outMsg(O_IO(info->pcbuff), "+1"); // the block's own size word
+      integer pcLen;
+      char* pcTxt = getTextFromBuffer(info->pcbuff, &pcLen);
+      outMsg(O_IO(info->aux), "    (InsTxt,Pc%d) = showBlock(V%d,%S,Sps+2);\n",
+             info->pcNo + 1, vNo, pcTxt, pcLen);
       clearStrBuffer(info->pcbuff);
       info->pcNo++;
+      outMsg(O_IO(info->pcbuff), "Pc%d", info->pcNo);
       continue;
     }
 
@@ -410,7 +415,7 @@ void showIns(asmInfoPo info, char* mnem, ssaOp op, char* fmt) {
   info->pcNo = 0;
   int32 arity = 0;
 
-  outMsg(O_IO(info->pcbuff), "    Pc%d = Pc%d", info->pcNo+1,info->pcNo);
+  outMsg(O_IO(info->pcbuff), "Pc%d+1", info->pcNo); // +1 for the opcode itself
 
   outMsg(info->outFl, "  showIns(.i%s", capitalize(mnem));
   if (*fmt != '\0') {
@@ -424,11 +429,11 @@ void showIns(asmInfoPo info, char* mnem, ssaOp op, char* fmt) {
   info->insSize = arity + 1;
   genDisp(info, fmt, arity);
 
-  outMsg(info->outFl, "%B", info->pcbuff);
-
   integer auxLen;
   char* aux = getTextFromBuffer(info->aux, &auxLen);
   outMsg(info->outFl, "%S", aux, auxLen);
+
+  outMsg(info->outFl, "    Pc%d = %B;\n", info->pcNo + 1, info->pcbuff);
 
   integer lineLen;
   char* line = getTextFromBuffer(info->line, &lineLen);

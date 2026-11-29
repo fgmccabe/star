@@ -65,6 +65,8 @@ ValueReturn run(enginePo P) {
         bail();
       }
 
+      int32 firstFree = -(lclCount(PROG) + 1); // first free slot below the caller's own locals
+
       FP++;
       FP->prog = PROG;
       FP->link = nextPc;
@@ -76,9 +78,10 @@ ValueReturn run(enginePo P) {
         mtd->callCount++;
 
       for (int32 ax = arity - 1; ax >= 0; ax--) {
-        *--SP = varble(operand(ax+3));
+        varble(firstFree--) = varble(operand(ax+3));
       }
-      ARGS = SP;
+      ARGS = &ARGS[firstFree + 1];
+      SP = ARGS;
 
 #ifndef NOJIT
       if (hasJit(mtd)) {
@@ -125,22 +128,25 @@ ValueReturn run(enginePo P) {
         bail();
       }
 
+      int32 firstFree = -(lclCount(PROG) + 1); // first free slot below the caller's own locals
+
       FP++; // Guaranteed to have room for the frame
       FP->prog = PROG;
       FP->link = PC + insSize;
       FP->args = ARGS;
 
       for (int32 ax = numArgs - 1; ax >= 0; ax--) {
-        *--SP = varble(operand(ax+3));
+        varble(firstFree--) = varble(operand(ax+3));
       }
-      *--SP = closureFree(lam); // Put the free term as the first argument
+      varble(firstFree--) = closureFree(lam); // Put the free term as the first argument
 
       PROG = mtd;
 
       if (profileCalls)
         mtd->callCount++;
 
-      ARGS = SP;
+      ARGS = &ARGS[firstFree + 1];
+      SP = ARGS;
       PC = entryPoint(mtd);
       continue;
     }
@@ -208,13 +214,18 @@ ValueReturn run(enginePo P) {
       continue;
     }
     case sRSX: {
-      // Respond to a call or escape
+      // Respond to an escape that may throw
       if (RSLT.status == Normal) {
         varble(operand(2)) = RSLT.value;
         PC += 3;
       }
       else {
-        returnBlock(1, RSLT.value);
+        integer token = integerVal(varble(operand(1)));
+        saveRegisters();
+        termPo caught = findAndUnwindTry(P, token, RSLT.value);
+        restoreRegisters();
+        RSLT.value = caught;
+        RSLT.status = Normal;
       }
       continue;
     }
@@ -354,23 +365,6 @@ ValueReturn run(enginePo P) {
       continue; /* and carry on regardless */
     }
 
-    case sXRet: {
-      /* exceptional return from function */
-      RSLT.value = varble(operand(1)); /* return value */
-      RSLT.status = Abnormal;
-
-      assert(FP > stackFrameBase(STK));
-
-      SP = &varble(mtdArity(PROG)); // Just above arguments to current call
-      PROG = FP->prog;
-      ARGS = FP->args;
-      PC = FP->link;
-      FP--;
-
-      assert(SP<=ARGS);
-
-      continue; /* and carry on regardless */
-    }
     case sBlock: {
       int32 arity = operand(1);
       PC += arity + 3; // Skip over the arity & size markers
@@ -391,6 +385,37 @@ ValueReturn run(enginePo P) {
       }
       PC = tgtPc;
       PC += operand(resCnt+2);
+      continue;
+    }
+    case sPopTry: {
+      /* Pop down to and including this token's frame: usually the top one, but a
+         jump that leaves several try scopes at once closes them all here. */
+      /* No saveRegisters: this reads P->stk and writes only tp, never the
+         cached prog/pc/sp/args/fp. */
+      integer token = integerVal(varble(operand(1)));
+      popTryFrame(P, token);
+      PC += 2;
+      continue;
+    }
+    case sTry: {
+      /* Push a try-frame, then fall into the protected block like sBlock.
+         operand(1) (errSlot) is compiler-only now - see findAndUnwindTry. */
+      ssaInsPo catchPc = PC + operand(3);
+      saveRegisters();
+      integer token = pushTryFrame(P, catchPc);
+      restoreRegisters();
+      varble(operand(2)) = makeInteger(token);
+      PC += 4; // Skip over the lcl/oUt/bLk-offset markers, entering the block
+      continue;
+    }
+    case sThrow: {
+      integer token = integerVal(varble(operand(1)));
+      termPo value = varble(operand(2));
+      saveRegisters();
+      RSLT.value = findAndUnwindTry(P, token, value);
+      RSLT.status = Normal;
+      restoreRegisters();
+      assert(SP<=ARGS);
       continue;
     }
     case sCont: {
@@ -655,7 +680,11 @@ ValueReturn run(enginePo P) {
       integer Rhs = integerVal(varble(operand(4)));
 
       if (Rhs == 0) {
-        returnBlock(1, divZero);
+        integer token = integerVal(varble(operand(1)));
+        saveRegisters();
+        RSLT.value = findAndUnwindTry(P, token, divZero);
+        RSLT.status = Normal;
+        restoreRegisters();
         continue;
       }
       else {
@@ -670,7 +699,11 @@ ValueReturn run(enginePo P) {
       integer Rhs = integerVal(varble(operand(4)));
 
       if (Rhs == 0) {
-        returnBlock(1, divZero);
+        integer token = integerVal(varble(operand(1)));
+        saveRegisters();
+        RSLT.value = findAndUnwindTry(P, token, divZero);
+        RSLT.status = Normal;
+        restoreRegisters();
         continue;
       }
       else {
@@ -843,7 +876,11 @@ ValueReturn run(enginePo P) {
       double Rhs = floatVal(varble(operand(4)));
 
       if (Rhs == 0) {
-        returnBlock(1, divZero);
+        integer token = integerVal(varble(operand(1)));
+        saveRegisters();
+        RSLT.value = findAndUnwindTry(P, token, divZero);
+        RSLT.status = Normal;
+        restoreRegisters();
         continue;
       }
       else {
@@ -860,7 +897,11 @@ ValueReturn run(enginePo P) {
       double Rhs = floatVal(varble(operand(4)));
 
       if (Rhs == 0) {
-        returnBlock(1, divZero);
+        integer token = integerVal(varble(operand(1)));
+        saveRegisters();
+        RSLT.value = findAndUnwindTry(P, token, divZero);
+        RSLT.status = Normal;
+        restoreRegisters();
         continue;
       }
       else {
@@ -979,6 +1020,28 @@ ValueReturn run(enginePo P) {
         attachStack(P, stack);
         restoreRegisters();
         RSLT.value = event;
+        RSLT.status = Normal;
+        continue;
+      }
+    }
+    case sResumeThrow: {
+      // Resume the fiber, then throw into it. The saved PC is where we pick
+      // up if the fiber catches it and later suspends back to us.
+      int32 insSize = 4;
+      stackPo stack = C_STACK(varble(operand(1)));
+      integer token = integerVal(varble(operand(2)));
+      termPo value = varble(operand(3));
+
+      if (stackState(stack) != suspended) {
+        logMsg(logFile, "tried to resume %s stack %T", stackStateName(stackState(stack)), stack);
+        bail();
+      }
+      else {
+        PC += insSize;
+        saveRegisters();
+        termPo caught = resumeThrow(P, stack, token, value);
+        restoreRegisters();
+        RSLT.value = caught;
         RSLT.status = Normal;
         continue;
       }

@@ -106,24 +106,14 @@ char *dumpPrologSig(char *sig, ioPo out) {
       sig = dSequence(++sig, out);
       outStr(O_IO(out), ",");
       sig = dumpPrologSig(sig, out);
-      outStr(O_IO(out), ",voidType)");
-      return sig;
-    case throwSig:
-      outStr(O_IO(out), "funType(");
-      assert(*sig == tplSig);
-      sig = dSequence(++sig, out);
-      outStr(O_IO(out), ",");
-      sig = dumpPrologSig(sig, out);
-      outStr(O_IO(out), ",");
-      sig = dumpPrologSig(sig, out);
       outStr(O_IO(out), ")");
       return sig;
     case prcSig:
+      // Argument tuple only - prcType has no result slot and neither does the
+      // wire format.
       outStr(O_IO(out), "prcType(");
       assert(*sig == tplSig);
       sig = dSequence(++sig, out);
-      outStr(O_IO(out), ",");
-      sig = dumpPrologSig(sig, out);
       outStr(O_IO(out), ")");
       return sig;
     case conSig:
@@ -204,11 +194,13 @@ char *dumpPrologConstraint(char *sig, ioPo out) {
     case contractCon: {
       outStr(O_IO(out), "conTract(");
       sig = dName(sig, out);
-      outStr(O_IO(out), ",[");
-      sig = dSequence(sig, out);
-      outStr(O_IO(out), "],[");
-      sig = dSequence(sig, out);
-      outStr(O_IO(out), "])");
+      outStr(O_IO(out), ",");
+      assert(*sig == tplSig);
+      sig = dSequence(++sig, out);
+      outStr(O_IO(out), ",");
+      assert(*sig == tplSig);
+      sig = dSequence(++sig, out);
+      outStr(O_IO(out), ")");
       return sig;
     }
     case hasFieldCon: {
@@ -223,6 +215,12 @@ char *dumpPrologConstraint(char *sig, ioPo out) {
       outStr(O_IO(out), "implicit(");
       sig = dName(sig, out);
       outStr(O_IO(out), ",");
+      sig = dumpPrologSig(sig, out);
+      outStr(O_IO(out), ")");
+      return sig;
+    }
+    case raisesCon: {
+      outStr(O_IO(out), "raises(");
       sig = dumpPrologSig(sig, out);
       outStr(O_IO(out), ")");
       return sig;

@@ -20,7 +20,6 @@ static void showEntry(ioPo out, stackPo stk, termPo lc, termPo lbl, termPo ignor
 static void showBind(ioPo out, stackPo stk, termPo name, termPo val, termPo loc);
 static void showAbort(ioPo out, stackPo stk, termPo lc, termPo reason, termPo ignore);
 static void showRet(ioPo out, stackPo stk, termPo lc, termPo val, termPo ignore);
-static void showXRet(ioPo out, stackPo stk, termPo lc, termPo val, termPo ignore);
 static void showRtn(ioPo out, stackPo stk, termPo lc, termPo pr, termPo ignore);
 static void showAssign(ioPo out, stackPo stk, termPo lc, termPo dst, termPo vl);
 static void showResume(ioPo out, stackPo stk, termPo lc, termPo cont, termPo evt);
@@ -752,13 +751,6 @@ void showRet(ioPo out, stackPo stk, termPo lc, termPo pr, termPo val) {
     outMsg(out, "return: %#L %T->%#,*T\n%_", lc, pr, displayDepth, val);
 }
 
-void showXRet(ioPo out, stackPo stk, termPo lc, termPo pr, termPo val) {
-  if (showColors)
-    outMsg(out, RED_ESC_ON"throw:"RED_ESC_OFF" %#L %#T->%#,*T\n%_", lc, pr, displayDepth, val);
-  else
-    outMsg(out, "throw: %#L %T->%#,*T\n%_", lc, pr, displayDepth, val);
-}
-
 void showRtn(ioPo out, stackPo stk, termPo lc, termPo pr, termPo ignore) {
   if (showColors)
     outMsg(out, RED_ESC_ON"return:"RED_ESC_OFF" %#L %#T\n%_", lc, pr, displayDepth);
@@ -860,9 +852,6 @@ DebugWaitFor enterDebugger(enginePo p, termPo lc) {
   case sRet:
     reslt = retDebug(p, lc, (termPo)locateMethod((uinteger)pc), stackVariable(stk, operand(pc, 1)));
     break;
-  case sXRet:
-    reslt = xretDebug(p, lc, (termPo)locateMethod((uinteger)pc), stackVariable(stk, operand(pc, 1)));
-    break;
   case sAssign:
     reslt = assignDebug(p, lc, stackVariable(stk, operand(pc, 1)), stackVariable(stk, operand(pc, 2)));
     break;
@@ -874,6 +863,7 @@ DebugWaitFor enterDebugger(enginePo p, termPo lc) {
     break;
   case sResume:
     reslt = resumeDebug(p, lc, stackVariable(stk, operand(pc, 1)), stackVariable(stk, operand(pc, 2)));
+    break;
   case sRetire:
     reslt = retireDebug(p, lc, stackVariable(stk, operand(pc, 1)), stackVariable(stk, operand(pc, 2)));
     break;
@@ -913,7 +903,6 @@ logical isDebuggableOp(ssaOp op) {
   case sTOCall:
   case sEntry:
   case sRet:
-  case sXRet:
   case sRtn:
   case sAssign:
   case sLG:
@@ -970,10 +959,6 @@ DebugWaitFor entryDebug(enginePo p, termPo lc, labelPo lbl) {
 
 DebugWaitFor retDebug(enginePo p, termPo lc, termPo pr, termPo vl) {
   return lnDebug(p, sRet, showRet, lc, pr, vl);
-}
-
-DebugWaitFor xretDebug(enginePo p, termPo lc, termPo pr, termPo vl) {
-  return lnDebug(p, sXRet, showXRet, lc, pr, vl);
 }
 
 DebugWaitFor rtnDebug(enginePo p, termPo lc, termPo pr) {

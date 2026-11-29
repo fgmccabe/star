@@ -106,15 +106,15 @@ char *dumpStarSig(char *sig, ioPo out) {
       sig = dSequence(++sig, out);
       outStr(out, ",");
       sig = dumpStarSig(sig, out);
-      outStr(out, ",.voidType)");
+      outStr(out, ")");
       return sig;
     }
     case prcSig: {
+      // Argument tuple only - prcType has no result slot and neither does the
+      // wire format.
       outStr(out, ".prcType(");
       assert(*sig == tplSig);
       sig = dSequence(++sig, out);
-      outStr(out, ",");
-      sig = dumpStarSig(sig, out);
       outStr(out, ")");
       return sig;
     }
@@ -129,17 +129,6 @@ char *dumpStarSig(char *sig, ioPo out) {
     }
     case structSig: {
       outStr(out, ".structType(");
-      sig = dumpStarSig(sig, out);
-      outStr(out, ",");
-      sig = dumpStarSig(sig, out);
-      outStr(out, ")");
-      return sig;
-    }
-    case throwSig: {
-      outStr(out, ".funType(");
-      assert(*sig == tplSig);
-      sig = dSequence(++sig, out);
-      outStr(out, ",");
       sig = dumpStarSig(sig, out);
       outStr(out, ",");
       sig = dumpStarSig(sig, out);
@@ -212,11 +201,13 @@ char *dumpStarConstraint(char *sig, ioPo out) {
     case contractCon: {
       outStr(out, ".conTract(");
       sig = dName(sig, out);
-      outStr(out, ",[");
-      sig = dSequence(sig, out);
-      outStr(out, "],[");
-      sig = dSequence(sig, out);
-      outStr(out, "])");
+      outStr(out, ",");
+      assert(*sig == tplSig);
+      sig = dSequence(++sig, out);
+      outStr(out, ",");
+      assert(*sig == tplSig);
+      sig = dSequence(++sig, out);
+      outStr(out, ")");
       return sig;
     }
     case hasFieldCon: {
@@ -238,6 +229,12 @@ char *dumpStarConstraint(char *sig, ioPo out) {
       outStr(out, ".implicit(");
       sig = dName(sig, out);
       outStr(out, ",");
+      sig = dumpStarSig(sig, out);
+      outStr(out, ")");
+      return sig;
+    }
+    case raisesCon: {
+      outStr(out, ".raIses(");
       sig = dumpStarSig(sig, out);
       outStr(out, ")");
       return sig;

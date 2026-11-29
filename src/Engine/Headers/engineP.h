@@ -15,13 +15,14 @@
 typedef struct engineRecord_ {
   stackPo stk; // Current stack
   pthread_t threadID; /* What is the posix thread ID? */
-  char wd[MAXFILELEN]; // Each thread may have its own working directory.
   ProcessState state; /* What is the status of this process? */
   integer processNo; // What number process is this
   DebugWaitFor waitFor;
   logical tracing;
   integer traceCount; // How many are we waiting for?
   framePo waterMark; // Used to decide when to start debugging again
+  integer tryCount; // Engine-global counter for exception-handling try tokens;
+  char wd[MAXFILELEN]; // Each thread may have its own working directory.
 } EngineRecord;
 
 extern void initEngine();

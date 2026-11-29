@@ -2,6 +2,7 @@
 // Created by Francis McCabe on 3/20/26.
 //
 
+#include <string.h>
 #include "arithP.h"
 #include "arm64.h"
 #include "constants.h"
@@ -374,6 +375,25 @@ retCode jitError(jitCompPo jit, char* msg, ...) {
 
   strMsg(jit->errMsg, NumberOf(jit->errMsg), RED_ESC_ON "%s"RED_ESC_OFF, buff);
   return Error;
+}
+
+// A branch that never falls through must leave the generator's view of the frame
+// exactly as it found it. invokeIntrinsic stashes register-resident locals into
+// slots, takes ownership of them and marks slots voided; emitted under a
+// conditional, those stores run only on that branch, so the belief has to be
+// rolled back with them or the fall-through reads a slot nothing wrote.
+// minOffset/maxOffset are deliberately not saved - the frame must be big enough
+// for every path.
+void saveFrameState(codeGenPo state, LocalVar* locals, logical* voided, registerMap* regs) {
+  memcpy(locals, state->locals, state->numLocals * sizeof(LocalVar));
+  memcpy(voided, state->voided, state->numLocals * sizeof(logical));
+  *regs = state->jit->freeRegs;
+}
+
+void restoreFrameState(codeGenPo state, LocalVar* locals, logical* voided, registerMap regs) {
+  memcpy(state->locals, locals, state->numLocals * sizeof(LocalVar));
+  memcpy(state->voided, voided, state->numLocals * sizeof(logical));
+  state->jit->freeRegs = regs;
 }
 
 void bailOut(codeGenPo state, int32 pc, ExitCode code) {

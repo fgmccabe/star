@@ -109,6 +109,19 @@ void voidOutFrameLocals(codeGenPo state, int32 pc, int32 minOffset);
 
 localVarPo findSpareLocal(codeGenPo state, int32 pc);
 int32 nextStkOff(codeGenPo state, int32 pc);
+
+// Bracket a branch that never falls through: see lowerInfra.c.
+void saveFrameState(codeGenPo state, LocalVar* locals, logical* voided, registerMap* regs);
+void restoreFrameState(codeGenPo state, LocalVar* locals, logical* voided, registerMap regs);
+
+#define SaveFrameState(st) \
+  LocalVar savedLcls_[(st)->numLocals]; \
+  logical savedVoided_[(st)->numLocals]; \
+  registerMap savedRegs_; \
+  saveFrameState((st), savedLcls_, savedVoided_, &savedRegs_)
+
+#define RestoreFrameState(st) restoreFrameState((st), savedLcls_, savedVoided_, savedRegs_)
+
 FlexOp getLclSrc(codeGenPo state, int32 pc, int32 lclNo);
 
 void stash(jitCompPo jit, int32 depth);

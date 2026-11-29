@@ -29,7 +29,6 @@ DebugWaitFor ocallDebug(enginePo p, ssaOp op, termPo lc, termPo pr);
 DebugWaitFor tocallDebug(enginePo p, termPo lc, termPo pr);
 DebugWaitFor entryDebug(enginePo p, termPo lc, labelPo lbl);
 DebugWaitFor retDebug(enginePo p, termPo lc, termPo pr, termPo vl);
-DebugWaitFor xretDebug(enginePo p, termPo lc, termPo pr, termPo vl);
 DebugWaitFor rtnDebug(enginePo p, termPo lc, termPo pr);
 DebugWaitFor assignDebug(enginePo p, termPo lc, termPo dst, termPo src);
 DebugWaitFor fiberDebug(enginePo p, termPo lc, termPo vl);

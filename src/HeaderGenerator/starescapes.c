@@ -106,10 +106,7 @@ void genStarEsc(ioPo out, char *name, char *sig, char *cmt) {
 }
 
 void genStarIsEsc(ioPo out, char *name, char *sig) {
-  int32 arity;
-
-  funSigArity(sig,uniStrLen(sig),&arity);
   outStr(O_IO(out), "    | ");
   dumpStr(name, out);
-  outMsg(O_IO(out), " => .some(%d)\n",arity);
+  outMsg(O_IO(out), " => .true\n");
 }

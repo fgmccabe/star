@@ -88,10 +88,17 @@ int main(int argc, char **argv) {
 
 static char *capitalize(char *str);
 
+// A throwing escape/intrinsic signature is constrained(FunOrProcType,raises(E))
+// (see the `throws`/`throwsProc` macros in escapes.h/intrinsics.h) - i.e.
+// constrainedSig as the very first character of the whole signature.
+static logical sigThrows(const char *tipe) {
+  return (logical) (tipe[0] == constrainedSig);
+}
+
 void genIntrinsic(ioPo out, char *name, char *tipe, char *op, char *cmt) {
   outMsg(out, "isIntrinsic(\"%P\",", name);
   dumpPrologSig(tipe, out);
-  if (tipe[0] == throwSig)
+  if (sigThrows(tipe))
     outMsg(out, ",i%s,throwing).  %% %s\n", capitalize(op), cmt);
   else
     outMsg(out, ",i%s,noThrow).  %% %s\n", capitalize(op), cmt);

@@ -92,12 +92,19 @@ int main(int argc, char** argv) {
 static char* capitalize(char* str);
 static void genSicArgs(ioPo out, char* tipe);
 
+// A throwing escape/intrinsic signature is constrained(FunOrProcType,raises(E))
+// (see the `throws`/`throwsProc` macros in escapes.h/intrinsics.h) - i.e.
+// constrainedSig as the very first character of the whole signature.
+static logical sigThrows(char* tipe) {
+  return (logical) (tipe[0] == constrainedSig);
+}
+
 static void genStarIntrinsic(ioPo out, char* name, char* tipe, char* op, char* cmt) {
   outMsg(out, "    | \"%s\" => .some((", name);
   dumpStarSig(tipe, out);
   outMsg(out, ",([Rs, ");
   genSicArgs(out, tipe);
-  if (tipe[0] == throwSig)
+  if (sigThrows(tipe))
     outMsg(out, "],Lb) => .i%s(Lb, Rs, ", capitalize(op));
   else
     outMsg(out, "],Lb) => .i%s(Rs, ", capitalize(op));
@@ -111,9 +118,11 @@ static integer skipPreamble(char* sig, integer* pos, integer len) {
     (*pos)++;
     skipSig(sig, pos, len);
     return skipPreamble(sig, pos, len);
+  case constrainedSig:
+    (*pos)++;
+    return skipPreamble(sig, pos, len);
   case funSig:
-  case prcSig:
-  case throwSig: {
+  case prcSig: {
     (*pos)++;
     if (sig[*pos] == tplSig) {
       (*pos)++;

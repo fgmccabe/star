@@ -98,6 +98,7 @@ stackPo allocateStack(enginePo P, integer sze, labelPo underFlow, logical execJi
   stk->bottom = (state == active ? Null : stk);
   stk->state = state;
   stk->hash = stackCount++;
+  stk->tp = 0;
 
 #ifdef TRACESTACK
   if (traceStack > noTracing)
@@ -566,6 +567,87 @@ logical isAttachedStack(stackPo base, stackPo tgt) {
   while (base != Null && base != tgt)
     base = base->attachment;
   return base == tgt;
+}
+
+void tryDepthExceeded(enginePo P) {
+  stackPo stk = P->stk;
+  logMsg(logFile, "try nesting too deep: %ld frames live on stack %ld, MaxTryDepth is %ld",
+         (long) stk->tp, (long) stk->hash, (long) MaxTryDepth);
+  logMsg(logFile, "either the trys really are nested this deep, or a PopTry was lost -"
+         " a compiler emitting one pop per *scope* needs an engine whose PopTry searches by token");
+  syserr("try nesting too deep");
+}
+
+integer pushTryFrame(enginePo P, ssaInsPo catchPc) {
+  stackPo stk = P->stk;
+  if (stk->tp >= MaxTryDepth)
+    tryDepthExceeded(P);
+
+  integer token = P->tryCount++;
+  tryPo tf = &stk->tryMem[stk->tp++];
+  tf->catchPc = catchPc;
+  tf->savedFp = stk->fp;
+  tf->savedArgs = stk->args;
+  tf->savedProg = stk->prog;
+  tf->savedSp = stk->sp;
+  tf->index = token;
+  return token;
+}
+
+// Index of the frame carrying this token, innermost first, or -1.
+static integer findTryFrame(stackPo stk, integer token) {
+  for (integer jx = stk->tp; jx > 0; jx--) {
+    if (stk->tryMem[jx - 1].index == token)
+      return jx - 1;
+  }
+  return -1;
+}
+
+void popTryFrame(enginePo P, integer token) {
+  stackPo stk = P->stk;
+  integer tp = findTryFrame(stk, token);
+
+  if (tp < 0) {
+    logMsg(logFile, "popTry %ld: not among the %ld live frames of stack %ld",
+           (long)token, (long)stk->tp, (long)stk->hash);
+    for (integer jx = stk->tp; jx > 0; jx--)
+      logMsg(logFile, "  [%ld] token %ld", (long)(jx - 1), (long)stk->tryMem[jx - 1].index);
+    syserr("no live try frame for token");
+  }
+
+  stk->tp = tp;
+}
+
+termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
+  stackPo stk = P->stk;
+  integer tp = findTryFrame(stk, token);
+
+  while (tp < 0) {
+    if (stk->attachment == Null) {
+      logMsg(logFile, "uncaught exception: no live try token %ld", (long)token);
+      syserr("uncaught exception");
+    }
+    // Abandoned for good - tear it down like Retire does, so a stale fiber handle reads moribund, not active.
+    stk = dropStack(stk);
+    P->stk = stk;
+    tp = findTryFrame(stk, token);
+  }
+
+  tryPo tf = &stk->tryMem[tp];
+  stk->fp = tf->savedFp;
+  stk->args = tf->savedArgs;
+  stk->prog = tf->savedProg;
+  stk->sp = tf->savedSp;
+  stk->pc = tf->catchPc;
+  stk->tp = tp;
+  // Delivery into the handler's local is the caller's job (RSLT/RTV+RTS,
+  // same as any call result) - we have no way to know where that is from here.
+  return value;
+}
+
+termPo resumeThrow(enginePo P, stackPo fiber, integer token, termPo value) {
+  attachStack(P, fiber);
+  return findAndUnwindTry(P, token, value);
 }
 
 void dumpStackStats(ioPo out) {

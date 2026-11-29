@@ -11,9 +11,13 @@
 #define either(E, O) "UUz2'star.either*either'" E O
 #define future(F, E) "UUz2'future'" F E
 #define fiber(R, S) "UUz2'fiber'" R S
-#define throws(A, R, E) "T" tpl(A) R E
+#define throws(A, R, E) "|" "F" tpl(A) R "r" E
+// P carries the argument tuple and nothing else: no result slot, matching
+// signature.c and both compilers' encode/decode. It used to be followed by a
+// voidSig that nothing else in the toolchain expected.
+#define throwsProc(A, E) "|" "P" tpl(A) "r" E
 #define func(A, R) "F" tpl(A) R
-#define proc(A) "P" tpl(A) vd
+#define proc(A) "P" tpl(A)
 #define tpl(E) "(" E ")"
 #define vec(E) "V" E
 #define ref(E) "r" E
@@ -341,6 +345,7 @@ escape(_jit_compile,throws(strng int, unit, ERR),"Jit compile function")
 #undef func
 #undef proc
 #undef throws
+#undef throwsProc
 #undef tpl
 #undef bool
 #undef chr

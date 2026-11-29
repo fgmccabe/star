@@ -486,31 +486,18 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
-    case sRSX: {
-      int32 insSize = 3;
-      codeLblPo rsltOk = newLabel(ctx);
-      cbz_w(RTS, rsltOk);
-      blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-      assert(tgtBlock!=Null && tgtBlock->phiCnt==1);
-
-      storeVar(state, pc,RG(RTV), tgtBlock->phiVars[0]);
-      b(breakLabel(tgtBlock));
-      bind(rsltOk);
-
-      localVarPo tgt = localTarget(state, pc, opand(2));
-      storeVar(state, pc,RG(RTV), tgt);
-      if (!registerInUse(state, RG(RTV))) {
-        if (!isRegInMap(jit->freeRegs, RTV))
-          releaseReg(jit,RTV);
-      }
-      if (!registerInUse(state, RG(RTS))) {
-        if (!isRegInMap(jit->freeRegs, RTS))
-          releaseReg(jit,RTS);
-      }
-
-      pc += insSize;
-      continue;
-    }
+    // NOT IMPLEMENTED on x86_64: sTry, sPopTry, sThrow, sResumeThrow, sRSX,
+    // sIDiv, sIMod, sFDiv, sFMod. ARM64's lower.c has all nine; this file has
+    // none of them, so they reach the default case and fail lowering.
+    //
+    // analyse.c does NOT reject them - it grew cases for all of them, so the
+    // check that used to stop such a method before lowering is gone. A
+    // failed lowering is not fatal (decodeSSA.c logs a warning and runs the
+    // method interpreted), but on this platform that means every throwing or
+    // dividing method is interpreted, with a warning each. Porting the ARM64
+    // versions is the fix; they need this file's equivalent of
+    // saveFrameState/restoreFrameState first, since every unwind path is a
+    // branch that never falls through.
     case sRet: {
       int32 insSize = 2;
       FlexOp vl = sourceOperandFlex(state, pc, 1); // Pick up the result variable
@@ -525,22 +512,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       mov(RG(RTS), IM(Normal));
       br(X16);
 
-      pc += insSize;
-      continue;
-    }
-    case sXRet: {
-      int32 insSize = 2;
-      FlexOp vl = sourceOperandFlex(state, pc, 1); // Pick up the result variable
-      loadRegister(state, RTV, vl);
-
-      // Adjust args register
-      ldr(AG, OF(FP, OffsetOf(StackFrame, args)));
-      // Pick up return address
-      ldr(X16, OF(FP, OffsetOf(StackFrame, link)));
-      // Drop frame
-      sub(RG(FP), IM(sizeof(StackFrame)));
-      mov(RG(RTS), IM(Abnormal));
-      br(X16);
       pc += insSize;
       continue;
     }
@@ -1010,113 +981,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
-    case sIDiv: {
-      // L R --> L/R
-      int32 insSize = 5;
-      FlexOp left = localFlex(state, pc, opand(3));
-      FlexOp right = localFlex(state, pc, opand(4));
-
-      registerMap savedFree = state->jit->freeRegs;
-      state->jit->freeRegs = dropReg(state->jit->freeRegs, RAX);
-      state->jit->freeRegs = dropReg(state->jit->freeRegs, RDX);
-
-      mcRegister divisor = findMcRegister(state, pc);
-      loadRegister(state, divisor, right);
-      getIntVal(jit, divisor);
-
-      codeLblPo skip = newLabel(ctx);
-      cbnz(divisor, skip);
-
-      blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-      assert(tgtBlock->phiCnt==1);
-      localVarPo phiVar = tgtBlock->phiVars[0];
-
-      storeVar(state, pc, constantFlex(divZeroIndex), phiVar);
-      b(breakLabel(tgtBlock));
-      bind(skip);
-
-      mcRegister dividend = findMcRegister(state, pc);
-      loadRegister(state, dividend, left);
-      getIntVal(jit, dividend);
-
-      logical rax_in_use = !isRegInMap(savedFree, RAX);
-      logical rdx_in_use = !isRegInMap(savedFree, RDX);
-
-      if (rax_in_use) push(RG(RAX));
-      if (rdx_in_use) push(RG(RDX));
-
-      mov(RG(RAX), RG(dividend));
-      cqo();
-      idiv(RG(divisor));
-      mov(RG(dividend), RG(RAX));
-
-      if (rdx_in_use) pop(RG(RDX));
-      if (rax_in_use) pop(RG(RAX));
-
-      mkIntVal(jit, dividend);
-      localVarPo dst = localTarget(state, pc, opand(2));
-      storeVar(state, pc, RG(dividend), dst);
-
-      releaseReg(jit, dividend);
-      releaseReg(jit, divisor);
-      if (isRegInMap(savedFree, RAX)) state->jit->freeRegs = addReg(state->jit->freeRegs, RAX);
-      if (isRegInMap(savedFree, RDX)) state->jit->freeRegs = addReg(state->jit->freeRegs, RDX);
-      pc += insSize;
-      continue;
-    }
-    case sIMod: {
-      // L R --> L%R
-      int32 insSize = 5;
-      FlexOp left = localFlex(state, pc, opand(3));
-      FlexOp right = localFlex(state, pc, opand(4));
-
-      registerMap savedFree = state->jit->freeRegs;
-      state->jit->freeRegs = dropReg(state->jit->freeRegs, RAX);
-      state->jit->freeRegs = dropReg(state->jit->freeRegs, RDX);
-
-      mcRegister divisor = findMcRegister(state, pc);
-      loadRegister(state, divisor, right);
-      getIntVal(jit, divisor);
-
-      codeLblPo skip = newLabel(ctx);
-      cbnz(divisor, skip);
-      blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-      assert(tgtBlock->phiCnt==1);
-      localVarPo phiVar = tgtBlock->phiVars[0];
-
-      storeVar(state, pc, constantFlex(divZeroIndex), phiVar);
-      b(breakLabel(tgtBlock));
-      bind(skip);
-
-      mcRegister dividend = findMcRegister(state, pc);
-      loadRegister(state, dividend, left);
-      getIntVal(jit, dividend);
-
-      logical rax_in_use = !isRegInMap(savedFree, RAX);
-      logical rdx_in_use = !isRegInMap(savedFree, RDX);
-
-      if (rax_in_use) push(RG(RAX));
-      if (rdx_in_use) push(RG(RDX));
-
-      mov(RG(RAX), RG(dividend));
-      cqo();
-      idiv(RG(divisor));
-      mov(RG(dividend), RG(RDX));
-
-      if (rdx_in_use) pop(RG(RDX));
-      if (rax_in_use) pop(RG(RAX));
-
-      mkIntVal(jit, dividend);
-      localVarPo dst = localTarget(state, pc, opand(2));
-      storeVar(state, pc, RG(dividend), dst);
-
-      releaseReg(jit, dividend);
-      releaseReg(jit, divisor);
-      if (isRegInMap(savedFree, RAX)) state->jit->freeRegs = addReg(state->jit->freeRegs, RAX);
-      if (isRegInMap(savedFree, RDX)) state->jit->freeRegs = addReg(state->jit->freeRegs, RDX);
-      pc += insSize;
-      continue;
-    }
+    // sIDiv/sIMod: not implemented here - see the NOT IMPLEMENTED note above.
     case sIAbs: {
       // L --> abs(L)
       int32 insSize = 3;
@@ -1294,85 +1159,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
-    case sFDiv: {
-      int32 insSize = 5;
-      int32 nextPc = pc + insSize;
-      FlexOp left = localFlex(state, pc, opand(3));
-      FlexOp right = localFlex(state, pc, opand(4));
-      localVarPo dst = localTarget(state, pc, opand(2));
-
-      logical dividendFresh, divisorFresh;
-      mcRegister dividend = readOperandRegister(state, pc, left, &dividendFresh);
-      mcRegister divisor = readOperandRegister(state, pc, right, &divisorFresh);
-
-      getFltVal(jit, dividend, F0);
-      getFltVal(jit, divisor, F1);
-
-      if (dividendFresh) releaseReg(jit, dividend);
-      if (divisorFresh) releaseReg(jit, divisor);
-
-      xorpd(FLT(F2), FLT(F2));
-      ucomisd(FLT(F1), FLT(F2));
-      codeLblPo skip = newLabel(ctx);
-      jpe(skip);
-      jne(skip);
-
-      blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-      assert(tgtBlock->phiCnt==1);
-      localVarPo phiVar = tgtBlock->phiVars[0];
-      storeVar(state, pc, constantFlex(divZeroIndex), phiVar);
-      b(breakLabel(tgtBlock));
-
-      bind(skip);
-      divsd(FLT(F0), FLT(F1));
-      mkFloat(state, pc, nextPc, F0);
-      storeVar(state, pc, RG(RTV), dst);
-      pc += insSize;
-      continue;
-    }
-    case sFMod: {
-      int32 insSize = 5;
-      int32 nextPc = pc + insSize;
-      FlexOp left = localFlex(state, pc, opand(3));
-      FlexOp right = localFlex(state, pc, opand(4));
-      localVarPo dst = localTarget(state, pc, opand(2));
-
-      logical a1Fresh, divisorFresh;
-      mcRegister a1 = readOperandRegister(state, pc, left, &a1Fresh);
-      mcRegister divisor = readOperandRegister(state, pc, right, &divisorFresh);
-
-      getFltVal(jit, a1, F0);
-      getFltVal(jit, divisor, F1);
-
-      if (a1Fresh) releaseReg(jit, a1);
-      if (divisorFresh) releaseReg(jit, divisor);
-
-      xorpd(FLT(F2), FLT(F2));
-      ucomisd(FLT(F1), FLT(F2));
-      codeLblPo skip = newLabel(ctx);
-      jpe(skip);
-      jne(skip);
-
-      blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-      assert(tgtBlock->phiCnt==1);
-      localVarPo phiVar = tgtBlock->phiVars[0];
-      storeVar(state, pc, constantFlex(divZeroIndex), phiVar);
-      b(breakLabel(tgtBlock));
-
-      bind(skip);
-      movsd(FLT(F2), FLT(F0));
-      divsd(FLT(F0), FLT(F1));
-      cvttsd2si(RG(RAX), FLT(F0));
-      cvtsi2sd(FLT(F0), RG(RAX));
-      mulsd(FLT(F0), FLT(F1));
-      subsd(FLT(F2), FLT(F0));
-      movsd(FLT(F0), FLT(F2));
-
-      mkFloat(state, pc, nextPc, F0);
-      storeVar(state, pc, RG(RTV), dst);
-      pc += insSize;
-      continue;
-    }
+    // sFDiv/sFMod: not implemented here - see the NOT IMPLEMENTED note above.
     case sFAbs: {
       int32 insSize = 3;
       int32 nextPc = pc + insSize;
@@ -1646,13 +1433,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
         case sRtn: {
           invokeIntrinsic(state, pc, nextPc, (runtimeFn)rtnDebug, 3, (FlexOp[]){
                             RG(PR), constantFlex(locKey), IM((uinteger)state->mtd)
-                          }, False, 0, Null);
-          break;
-        }
-        case sXRet: {
-          FlexOp vl = localFlex(state, pc, operand(state, nextPc, 1));
-          invokeIntrinsic(state, pc, nextPc, (runtimeFn)xretDebug, 4, (FlexOp[]){
-                            RG(PR), constantFlex(locKey), IM((uinteger)state->mtd), vl
                           }, False, 0, Null);
           break;
         }

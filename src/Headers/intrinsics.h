@@ -8,7 +8,7 @@
 #define either(E,O) "UUz2'star.either*either'" E O
 #define future(F,E) "UUz2'future'" F E
 #define fiber(R,S) "UUz2'fiber'" R S
-#define throws(A,R,E) "T" tpl(A) R E
+#define throws(A,R,E) "|" "F" tpl(A) R "r" E
 #define func(A,R) "F" tpl(A) R
 #define tpl(E) "(" E ")"
 #define vec(E) "V" E

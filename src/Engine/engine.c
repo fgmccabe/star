@@ -80,6 +80,7 @@ enginePo newEngine(logical execJit, methodPo mtd, char* rootWd, termPo rootArg) 
     P->tracing = False;
   }
   P->waterMark = Null;
+  P->tryCount = 0;
 
   setProcessWd(P, rootWd, uniStrLen(rootWd));
 

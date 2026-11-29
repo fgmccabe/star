@@ -222,8 +222,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
     case sRSX: {
       int32 insWidth = 3;
       int32 nextPc = pc + insWidth;
-      if (checkBreak(&ctx, pc, pc + operand(1), 1) != Ok)
-        return Error;
+      if (!initedLocal(&ctx, operand(1)))
+        return verifyError(&ctx, ".%d: try token var %d not inited", pc, operand(1));
 
       int32 callRsltVr = operand(2);
       if (!validTarget(&ctx, callRsltVr))
@@ -346,15 +346,25 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       pc += insWidth;
       continue;
     }
-    case sRet:
-    case sXRet: {
+    case sRet: {
       int32 rtnVr = operand(1);
       int32 insWidth = 2;
 
       if (!initedLocal(&ctx, rtnVr))
         return verifyError(&ctx, ".%d: return var %d not initialized", pc, rtnVr);
       if (!isLastPC(pc + insWidth, limit))
-        return verifyError(&ctx, ".%d: Ret/XRet should be last instruction in block", pc);
+        return verifyError(&ctx, ".%d: Ret should be last instruction in block", pc);
+      pc += insWidth;
+      continue;
+    }
+    case sThrow: {
+      int32 insWidth = 3;
+      if (!initedLocal(&ctx, operand(1)))
+        return verifyError(&ctx, ".%d: try token var %d not inited", pc, operand(1));
+      if (!initedLocal(&ctx, operand(2)))
+        return verifyError(&ctx, ".%d: thrown value var %d not inited", pc, operand(2));
+      if (!isLastPC(pc + insWidth, limit))
+        return verifyError(&ctx, ".%d: Throw should be last instruction in block", pc);
       pc += insWidth;
       continue;
     }
@@ -395,6 +405,33 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       }
       return Error;
     }
+    case sTry: {
+      int32 errSlot = operand(1);
+      int32 tokVr = operand(2);
+      int32 blockLen = operand(3);
+      int32 nextPc = pc + blockLen;
+
+      if (!validLocal(&ctx, errSlot))
+        return verifyError(&ctx, ".%d: error variable %d not valid", pc, errSlot);
+      if (initedLocal(&ctx, errSlot))
+        return verifyError(&ctx, ".%d: error variable %d already used, last written at %d", pc, errSlot,
+                           localInitedPC(&ctx, errSlot));
+      if (!validTarget(&ctx, tokVr))
+        return verifyError(&ctx, ".%d: token variable %d already inited", pc, tokVr);
+
+      if (blockLen <= 0)
+        return verifyError(&ctx, "%d: try block length: %d must be > 0", pc, blockLen);
+
+      initLocal(&ctx, pc, tokVr);
+
+      // errSlot is initialized by the RSP(errSlot) the compiler emits as
+      // the handler's first instruction at nextPc, not by Try itself.
+      if (verifyBlock(pc, pc + 4, nextPc, &ctx, 0) == Ok) {
+        pc = nextPc;
+        continue;
+      }
+      return Error;
+    }
     case sBreak: {
       if (checkBreak(&ctx, pc, pc + operand(1), 0) != Ok)
         return Error;
@@ -427,6 +464,16 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       if (!isLastPC(pc + insSize, limit))
         return verifyError(&ctx, ".%d: Result should be last instruction in block", pc);
 
+      pc += insSize;
+      continue;
+    }
+    case sPopTry: {
+      int32 insSize = 2;
+
+      if (!initedLocal(&ctx, operand(1)))
+        return verifyError(&ctx, ".%d: try token var %d not inited", pc, operand(1));
+
+      // Not a block terminator - the try's own Result/Break still follows.
       pc += insSize;
       continue;
     }
@@ -786,8 +833,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       int32 srcVr1 = operand(3);
       int32 srcVr2 = operand(4);
 
-      if (checkBreak(&ctx, pc, pc + operand(1), 1) != Ok)
-        return Error;
+      if (!initedLocal(&ctx, operand(1)))
+        return verifyError(&ctx, ".%d: try token var %d not inited", pc, operand(1));
 
       if (!initedLocal(&ctx, srcVr1))
         return verifyError(&ctx, ".%d: source var %d not inited", pc, srcVr1);
@@ -891,8 +938,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       int32 srcVr1 = operand(3);
       int32 srcVr2 = operand(4);
 
-      if (checkBreak(&ctx, pc, pc + operand(1), 1) != Ok)
-        return Error;
+      if (!initedLocal(&ctx, operand(1)))
+        return verifyError(&ctx, ".%d: try token var %d not inited", pc, operand(1));
 
       if (!initedLocal(&ctx, srcVr1))
         return verifyError(&ctx, ".%d: source var %d not inited", pc, srcVr1);
@@ -1007,6 +1054,15 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
         return verifyError(&ctx, ".%d: source var %d not inited", pc, srcVr1);
       if (!initedLocal(&ctx, srcVr2))
         return verifyError(&ctx, ".%d: source var %d not inited", pc, srcVr2);
+      pc += insSize;
+      continue;
+    }
+    case sResumeThrow: {
+      int32 insSize = 4;
+      for (int32 ix = 1; ix <= 3; ix++) {
+        if (!initedLocal(&ctx, operand(ix)))
+          return verifyError(&ctx, ".%d: source var %d not inited", pc, operand(ix));
+      }
       pc += insSize;
       continue;
     }

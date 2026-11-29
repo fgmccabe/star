@@ -61,33 +61,13 @@ typedef void (*fpBinOpFn)(Precision p, fpReg Rd, fpReg Rn, fpReg Rm, assemCtxPo 
 
 static void mulFlex_(uint1 w, armReg Rd, armReg Rn, FlexOp S2, assemCtxPo ctx);
 
-// Resolve an operand to a register for read-only use (the caller never writes through
-// the returned register): if already a register, use it directly -- no allocation, no
-// liveness check needed, since nothing here mutates it. Otherwise load into a fresh
-// scratch register. *allocated tells the caller whether it owns a register it must
-// release; do not use this for an operand the caller will also write to (see
-// operandRegister for that case).
 static armReg readOperandRegister(codeGenPo state, int32 pc, FlexOp src, logical* allocated);
 
-// Resolve an operand to a register for a destructive binary op: if the operand is
-// already in a register AND this use is its last (desc->end <= nextPc, i.e. no
-// recorded use at or after nextPc) AND that register isn't `avoid` (the register
-// already chosen for the other operand -- guards against e.g. `X op X` aliasing,
-// where reusing X's register for both operands would corrupt the first operation's
-// input before the second reads it), operate on that register directly. Otherwise
-// copy into a fresh register, exactly as before. Pass XZR for `avoid` when there is
-// no other operand register to avoid yet (i.e. when resolving the first operand).
 static armReg operandRegister(codeGenPo state, int32 pc, int32 nextPc, int32 varOx, FlexOp src, armReg avoid);
 
 static void binaryIntOp(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx,
                         aluBinOpFn op);
 
-// A tagged integer is (value << 2) | intTg. For AND/OR/ADD/SUB/XOR, operating on the
-// tagged bit patterns directly and applying one of these constant fixups afterward gives
-// the same result as untag/op/retag, since the low tag bits (both operands' tag is intTg,
-// identical) interact predictably with each operator -- see call sites for the derivation
-// specific to each op. Do not add a new caller without re-deriving the fixup: this shortcut
-// does not hold for every operator (e.g. multiply, shifts).
 typedef enum {
   tagNone,   // AND, OR: tag bits combine to intTg on their own
   tagSubOne, // ADD: tagged sum has tag value 2*intTg; subtract intTg to correct
@@ -125,6 +105,26 @@ static void retireExpiredVars(codeGenPo state, int32 pc);
 static logical registerInUse(codeGenPo state, FlexOp src);
 
 #define opand(ox) operand(state, pc, (ox))
+
+// The divide-by-zero path shared by IDiv/IMod/FDiv/FMod: unwind to the try frame
+// the token names. It never falls through, so the generator's view of the frame
+// is rolled back - see saveFrameState.
+static void unwindDivZero(codeGenPo state, int32 pc, int32 livePc, int32 tokVar) {
+  jitCompPo jit = state->jit;
+  assemCtxPo ctx = assemCtx(jit);
+
+  SaveFrameState(state);
+  armReg tokReg = findARegister(state, pc);
+  loadRegister(state, tokReg, localFlex(state, pc, tokVar));
+  getIntVal(jit, tokReg);
+  invokeIntrinsic(state, pc, livePc, (runtimeFn)findAndUnwindTry, 3,
+                  (FlexOp[]){RG(PR), RG(tokReg), constantFlex(divZeroIndex)}, True, 1, (FlexOp[]){RG(RTV)});
+  // The handler's own RSP, not this instruction, consumes RTV/RTS.
+  mov(RTS, IM(Normal));
+  ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
+  br(X16);
+  RestoreFrameState(state);
+}
 
 retCode jitInstructions(jitCompPo jit, methodPo mtd, registerMap argRegisters, char* errMsg, integer msgLen) {
 #ifdef TRACEJIT
@@ -356,13 +356,24 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 insSize = 3;
       codeLblPo rsltOk = newLabel(ctx);
       cbz_w(RTS, rsltOk);
-      blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-      assert(tgtBlock!=Null && tgtBlock->phiCnt==1);
 
-      storeVar(state, pc,RG(RTV), tgtBlock->phiVars[0]);
-      b(breakLabel(tgtBlock));
+      {
+        SaveFrameState(state); // the unwind never falls through
+        FlexOp tokSrc = localFlex(state, pc, opand(1));
+        armReg tokReg = findARegister(state, pc);
+        loadRegister(state, tokReg, tokSrc);
+        getIntVal(jit, tokReg);
+
+        invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)findAndUnwindTry, 3,
+                        (FlexOp[]){RG(PR), RG(tokReg), RG(RTV)}, True, 1, (FlexOp[]){RG(RTV)});
+        // The handler's own RSP, not this instruction, consumes RTV/RTS.
+        mov(RTS, IM(Normal));
+        ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
+        br(X16);
+        RestoreFrameState(state);
+      }
+
       bind(rsltOk);
-
       localVarPo tgt = localTarget(state, pc, opand(2));
       storeVar(state, pc,RG(RTV), tgt);
       if (!registerInUse(state, RG(RTV))) {
@@ -388,22 +399,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       mov(RTS, IM(Normal));
       br(X16);
 
-      pc += insSize;
-      continue;
-    }
-    case sXRet: {
-      int32 insSize = 2;
-      FlexOp vl = sourceOperandFlex(state, pc, 1); // Pick up the result variable
-      loadRegister(state, RTV, vl);
-
-      // Adjust args register
-      ldr(AG, OF(FP, OffsetOf(StackFrame, args)));
-      // Pick up return address
-      ldr(X16, OF(FP, OffsetOf(StackFrame, link)));
-      // Drop frame
-      sub(FP, FP, IM(sizeof(StackFrame)));
-      mov(RTS, IM(Abnormal));
-      br(X16);
       pc += insSize;
       continue;
     }
@@ -449,11 +444,156 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       bind(brkLbl);
       continue;
     }
+    case sTry: {
+      int32 blockLen = opand(3);
+      int32 nextPc = pc + blockLen;
+      int32 insSize = 4;
+
+      codeLblPo afterTry = newLabel(ctx);
+      armReg addrReg = findARegister(state, pc);
+      adr(addrReg, afterTry);
+
+      armReg tpReg = findARegister(state, pc);
+      ldr(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
+
+      codeLblPo tryOk = newLabel(ctx);
+      cmp(tpReg, IM(MaxTryDepth));
+      blt(tryOk);
+      { // tryDepthExceeded aborts, so this never falls through
+        SaveFrameState(state);
+        invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)tryDepthExceeded, 1,
+                        (FlexOp[]){RG(PR)}, True, 0, (FlexOp[]){});
+        RestoreFrameState(state);
+      }
+      bind(tryOk);
+
+      armReg entryReg = findARegister(state, pc);
+      armReg tmpReg = findARegister(state, pc);
+      mov(tmpReg, IM(sizeof(TryFrame)));
+      mul(entryReg, tpReg, tmpReg);
+      add(entryReg, entryReg, RG(STK));
+      if (is12bit(OffsetOf(StackRecord, tryMem)))
+        add(entryReg, entryReg, IM(OffsetOf(StackRecord, tryMem)));
+      else {
+        mov(tmpReg, IM(OffsetOf(StackRecord, tryMem)));
+        add(entryReg, entryReg, RG(tmpReg));
+      }
+
+      str(addrReg, OF(entryReg, OffsetOf(TryFrame, catchPc)));
+      releaseReg(jit, addrReg);
+      str(FP, OF(entryReg, OffsetOf(TryFrame, savedFp)));
+      str(AG, OF(entryReg, OffsetOf(TryFrame, savedArgs)));
+      mov(tmpReg, IM((uinteger)state->mtd));
+      str(tmpReg, OF(entryReg, OffsetOf(TryFrame, savedProg)));
+
+      int32 spBytes = -jit->minOffset * pointerSize; // minOffset <= 0
+      if (is12bit(spBytes))
+        sub(tmpReg, AG, IM(spBytes));
+      else {
+        mov(tmpReg, IM(spBytes));
+        sub(tmpReg, AG, RG(tmpReg));
+      }
+      str(tmpReg, OF(entryReg, OffsetOf(TryFrame, savedSp)));
+
+      armReg tokReg = findARegister(state, pc);
+      ldr(tokReg, OF(PR, OffsetOf(EngineRecord, tryCount)));
+      add(tmpReg, tokReg, IM(1));
+      str(tmpReg, OF(PR, OffsetOf(EngineRecord, tryCount)));
+      str(tokReg, OF(entryReg, OffsetOf(TryFrame, index)));
+      releaseReg(jit, tmpReg);
+
+      add(tpReg, tpReg, IM(1));
+      str(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
+      releaseReg(jit, tpReg);
+      releaseReg(jit, entryReg);
+
+      localVarPo tgt = localTarget(state, pc, opand(2));
+      mkIntVal(jit, tokReg);
+      storeVar(state, pc, RG(tokReg), tgt);
+      releaseReg(jit, tokReg);
+
+      {
+        SaveFrameState(state);
+        ret = jitBlock(block, state, code, pc + insSize, nextPc);
+        RestoreFrameState(state);
+      }
+
+      pc = nextPc; // Skip over the block
+      bind(afterTry);
+      continue;
+    }
+    case sThrow: {
+      int32 insSize = 3;
+      SaveFrameState(state);
+      FlexOp tokSrc = localFlex(state, pc, opand(1));
+      FlexOp valSrc = localFlex(state, pc, opand(2));
+
+      armReg tokReg = findARegister(state, pc);
+      loadRegister(state, tokReg, tokSrc);
+      getIntVal(jit, tokReg);
+
+      armReg valReg = findARegister(state, pc);
+      loadRegister(state, valReg, valSrc);
+
+      invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)findAndUnwindTry, 3,
+                      (FlexOp[]){RG(PR), RG(tokReg), RG(valReg)}, True, 1, (FlexOp[]){RG(RTV)});
+      releaseReg(jit, tokReg);
+      releaseReg(jit, valReg);
+      // The handler's own RSP, not this instruction, consumes RTV/RTS.
+      mov(RTS, IM(Normal));
+      ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
+      br(X16);
+      RestoreFrameState(state);
+      pc += insSize;
+      continue;
+    }
     case sBreak: {
       int32 insSize = 2;
       int32 tgt = pc + opand(1);
       blockPo tgtBlock = targetBlock(block, tgt, sBlock);
       breakOut(state, pc + insSize, tgtBlock);
+      pc += insSize;
+      continue;
+    }
+    case sPopTry: {
+      // Pop down to and including the frame this token names: usually the top
+      // one, but a jump that leaves several try scopes at once closes them all
+      int32 insSize = 2;
+      armReg tokReg = findARegister(state, pc);
+      loadRegister(state, tokReg, localFlex(state, pc, opand(1)));
+      getIntVal(jit, tokReg); // the local is a tagged integer; index is raw
+
+      armReg tpReg = findARegister(state, pc);
+      armReg tmpReg = findARegister(state, pc);
+      ldr(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
+
+      codeLblPo notFound = newLabel(ctx);
+      codeLblPo popped = newLabel(ctx);
+      codeLblPo loop = here();
+      cbz(tpReg, notFound);
+      sub(tpReg, tpReg, IM(1));
+      mov(tmpReg, IM(sizeof(TryFrame)));
+      mul(tmpReg, tpReg, tmpReg);
+      add(tmpReg, tmpReg, RG(STK)); // tryMem is inline in the stack record
+      assert(is12bit(OffsetOf(StackRecord, tryMem)));
+      add(tmpReg, tmpReg, IM(OffsetOf(StackRecord, tryMem)));
+      ldr(tmpReg, OF(tmpReg, OffsetOf(TryFrame, index)));
+      cmp(tmpReg, RG(tokReg));
+      bne(loop);
+      str(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
+      releaseReg(jit, tpReg);
+      releaseReg(jit, tmpReg);
+      b(popped);
+
+      bind(notFound);
+      {
+        SaveFrameState(state); // popTryFrame aborts; this never falls through
+        invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)popTryFrame, 2,
+                        (FlexOp[]){RG(PR), RG(tokReg)}, True, 0, (FlexOp[]){});
+        RestoreFrameState(state);
+      }
+      bind(popped);
+      releaseReg(jit, tokReg);
       pc += insSize;
       continue;
     }
@@ -553,7 +693,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       add(off, off, LS(ix, 2));
       br(off);
       releaseReg(jit, off);
-      releaseReg(jit,labels);
+      releaseReg(jit, labels);
       releaseReg(jit, ix);
       bind(jmpTbl);
       return handleBreakTable(state, code, block, pc + 3, pc + skip);
@@ -880,12 +1020,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       codeLblPo skip = newLabel(ctx);
       cbnz(divisor, skip);
 
-      blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-      assert(tgtBlock->phiCnt==1);
-      localVarPo phiVar = tgtBlock->phiVars[0];
-
-      storeVar(state, pc, constantFlex(divZeroIndex), phiVar);
-      b(breakLabel(tgtBlock));
+      unwindDivZero(state, pc, pc + insSize, opand(1));
       bind(skip);
 
       armReg dividend = findARegister(state, pc);
@@ -912,12 +1047,8 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
 
       codeLblPo skip = newLabel(ctx);
       cbnz(divisor, skip);
-      blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-      assert(tgtBlock->phiCnt==1);
-      localVarPo phiVar = tgtBlock->phiVars[0];
 
-      storeVar(state, pc, constantFlex(divZeroIndex), phiVar);
-      b(breakLabel(tgtBlock));
+      unwindDivZero(state, pc, pc + insSize, opand(1));
       bind(skip);
 
       armReg dividend = findARegister(state, pc);
@@ -948,12 +1079,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       armReg tmp = findARegister(state, pc);
       loadRegister(state, a1, left);
 
-      // Negating the tagged bits directly gives -(4v+1) = 4(-v)-1, which is off by 2
-      // from the correctly-tagged abs value 4(-v)+1. csneg(a1,a1,tmp,GE) with
-      // tmp=a1-2 supplies that correction only on the negate branch: -tmp = -(a1-2) =
-      // 2-a1 = 4(-v)+1, exactly right. GE on the tagged value matches GE on the
-      // untagged value exactly (tagged is never 0 and strictly monotonic in v), so no
-      // untag is needed for the sign test either -- no untag/retag at all here.
       sub(tmp, a1, IM(2));
       cmp(a1, IM(0));
       csneg(a1, a1, tmp, GE);
@@ -1097,12 +1222,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       codeLblPo skip = newLabel(ctx);
       bne(skip);
 
-      blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-      assert(tgtBlock->phiCnt==1);
-      localVarPo phiVar = tgtBlock->phiVars[0];
-
-      storeVar(state, pc, constantFlex(divZeroIndex), phiVar);
-      b(breakLabel(tgtBlock));
+      unwindDivZero(state, pc, pc + insSize, opand(1));
       bind(skip);
       fdiv(F0, F0, F1);
       mkFloat(state, pc, nextPc, F0);
@@ -1130,12 +1250,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       codeLblPo skip = newLabel(ctx);
       bne(skip);
 
-      blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-      assert(tgtBlock->phiCnt==1);
-      localVarPo phiVar = tgtBlock->phiVars[0];
-
-      storeVar(state, pc, constantFlex(divZeroIndex), phiVar);
-      b(breakLabel(tgtBlock));
+      unwindDivZero(state, pc, pc + insSize, opand(1));
       bind(skip);
 
       // fmod(a,b) = a - trunc(a/b)*b. F0 holds a and F1 holds b throughout: fdiv/frintz
@@ -1297,13 +1412,34 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
+    case sResumeThrow: {
+      // Resume the fiber, then throw into it.
+      int32 insSize = 4;
+      codeLblPo rtn = newLabel(ctx);
+      armReg tmp = findARegister(state, pc);
+      adr(tmp, rtn);
+      str(tmp, OF(STK, OffsetOf(StackRecord, pc)));
+      releaseReg(jit, tmp);
+
+      armReg tokReg = findARegister(state, pc);
+      loadRegister(state, tokReg, localFlex(state, pc, opand(2)));
+      getIntVal(jit, tokReg);
+
+      invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)resumeThrow, 4,
+                      (FlexOp[]){
+                        RG(PR), localFlex(state, pc, opand(1)), RG(tokReg),
+                        localFlex(state, pc, opand(3))
+                      }, True, 1, (FlexOp[]){RG(RTV)});
+      releaseReg(jit, tokReg);
+      // The handler's own RSP, not this instruction, consumes RTV/RTS.
+      mov(RTS, IM(Normal));
+      ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
+      br(X16);
+      bind(rtn);
+      pc += insSize;
+      continue;
+    }
     case sRetire: {
-      // Similar to suspend, except that we trash the suspending stack.
-      // The fiber, the event and the 0 status all have to be put in place with a
-      // parallel move (same shape as sResume): RTV and RTS are both allocatable, so the
-      // fiber local may itself live in one of them, and loading the event/status
-      // sequentially would clobber the fiber before it is read -- handing
-      // detachDropStack the event value in place of the stack.
       int32 insSize = 3;
       ArgSpec specs[3] = {
         argSpec(localFlex(state, pc, opand(1)), RG(X1)),
@@ -1480,13 +1616,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
                           }, False, 0, (FlexOp[]){});
           break;
         }
-        case sXRet: {
-          FlexOp vl = localFlex(state, pc, operand(state, nextPc, 1));
-          invokeIntrinsic(state, pc, nextPc, (runtimeFn)xretDebug, 4, (FlexOp[]){
-                            RG(PR), constantFlex(locKey), IM((uinteger)state->mtd), vl
-                          }, False, 0, (FlexOp[]){});
-          break;
-        }
         case sAssign: {
           FlexOp dst = localFlex(state, pc, operand(state, nextPc, 1));
           FlexOp src = localFlex(state, pc, operand(state, nextPc, 2));
@@ -1528,6 +1657,14 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
           FlexOp con = localFlex(state, pc, operand(state, nextPc, 1));
           FlexOp evt = localFlex(state, pc, operand(state, nextPc, 2));
           invokeIntrinsic(state, pc, nextPc, (runtimeFn)retireDebug, 4, (FlexOp[]){
+                            RG(PR), constantFlex(locKey), con, evt
+                          }, False, 0, (FlexOp[]){});
+          break;
+        }
+        case sResumeThrow: {
+          FlexOp con = localFlex(state, pc, operand(state, nextPc, 1));
+          FlexOp evt = localFlex(state, pc, operand(state, nextPc, 3));
+          invokeIntrinsic(state, pc, nextPc, (runtimeFn)resumeDebug, 4, (FlexOp[]){
                             RG(PR), constantFlex(locKey), con, evt
                           }, False, 0, (FlexOp[]){});
           break;

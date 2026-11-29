@@ -37,7 +37,7 @@ int installEscape(EscapeCode code, char *name, char *sig, escValue direct) {
   esc->direct = direct;
   int32 arity;
 
-  funSigArity(sig, uniStrLen(sig), &arity);
+  funSigArity(sig, uniStrLen(sig), False, &arity);
   esc->arity = arity;
   assert(arity <= MAX_ESCAPE_ARITY);
 
