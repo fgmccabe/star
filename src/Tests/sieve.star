@@ -15,7 +15,7 @@ test.sieve{
     retire .retired_
   }
 
-  divides(X,Y) => (try X%Y==0 catch {_ => .false}).
+  divides(X,Y) => (try X%Y==0 catch {(_:exception) => .false}).
 
   filter:(this:task[integer]) |= (integer,emitter[integer],receiver[integer]) => () throws mboxException.
   filter(Prm,Chnl,Next) => valof{

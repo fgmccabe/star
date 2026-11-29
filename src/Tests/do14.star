@@ -4,7 +4,7 @@ test.do14{
   import star.assert.
 
   isEven: (integer) => boolean throws string.
-  isEven(X) where (try X%2==0 catch {_ => .false}) => .true.
+  isEven(X) where (try X%2==0 catch {(_:exception) => .false}) => .true.
   isEven(X) default => throw "$(X) not even".
 
   main:(){}.

@@ -1,0 +1,5 @@
+test.bare{
+  main:(){}.
+  main(){
+  }
+}

@@ -61,7 +61,7 @@ test.primes{
     }
   }.
 
-  divides(X,Y) => (try Y%X==0 catch {_ => .false}).
+  divides(X,Y) => (try Y%X==0 catch {(_:exception) => .false}).
 
   _main:(cons[string]) => integer.
   _main([C,.._]) where Cnt.=(C:?integer) => main(Cnt).

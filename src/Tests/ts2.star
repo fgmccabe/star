@@ -40,7 +40,7 @@ test.ts2{
 	  throw ()
       }
     } catch {
-      _ do {
+      (_:()) do {
 	showMsg("caught")
       }
     };

@@ -19,13 +19,13 @@ test.fib{
       try{
 	_jit_compile("#(__pkg__)@fib",1);
       } catch {
-	X do showMsg("$(X)")
+	(X:errorCode) do showMsg("$(X)")
       };
 
       timer2 = ref timer_start((2.0**(V::float))::integer, "fib");
       fib(V);
       timer_finish(timer2!)
-    } catch { _ do {} }
+    } catch { (_:exception) do {} }
   }
 
   public _main:(cons[string]) => integer.
@@ -33,6 +33,6 @@ test.fib{
   _main([Count]) => valof{ try {
       main(Count::integer);
       valis 0}
-    catch { _ do { _show("Cannot coerce [#(Count)] to integer"); valis 1}}}
+    catch { (_:exception) do { _show("Cannot coerce [#(Count)] to integer"); valis 1}}}
 }
   

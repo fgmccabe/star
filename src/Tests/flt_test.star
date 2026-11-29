@@ -50,7 +50,7 @@ test.flt_test {
       test_div();
       test_coercion();
       test_arith();
-    } catch { X do showMsg("error: $(X)") }
+    } catch { (X:errorCode) do showMsg("error: $(X)") }
   }
 
   public _main:(cons[string]) => integer.

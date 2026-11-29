@@ -32,7 +32,7 @@ test.ct0{
 		showMsg("After 2 pauses $(Cnt)");
 		Tsk retire .blocked(()=>.false)
 	      } catch {
-		| _ do {
+		| (_:mboxException) do {
 		  showMsg("we were canceled");
 		  Tsk retire .retired_
 		}
@@ -51,7 +51,7 @@ test.ct0{
     valis ()
   }.
 
-  dividesBy(X,Y) => (try X%Y==0 catch { _ => .false}).
+  dividesBy(X,Y) => (try X%Y==0 catch { (_:exception) => .false}).
 
   main:(){}.
   main(){
@@ -59,7 +59,7 @@ test.ct0{
       Rs = taskManager([tt(10),tt(20)]);
       showMsg("final result $(Rs)");
     } catch {
-      E do showMsg(disp(E))
+      (E:mboxException) do showMsg(disp(E))
     };
   }
 }

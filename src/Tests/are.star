@@ -10,16 +10,16 @@ test.are{
   }
 
   -- adding contract
-  contract all a,e ~~ adding[a->>e] ::= {
-    add:(a,a)=> a throws e
+  contract all a ~~ adding[a] ::= {
+    add:(a,a)=> a
   }
 
   -- standard contract for arithmetic
-  contract all a,e ~~ four[a->>e] ::= {
-    plus:(a,a)=>a throws e.
-    minus:(a,a)=>a throws e.
-    times:(a,a)=>a throws e.
-    div:(a,a)=>a throws e.
+  contract all a ~~ four[a] ::= {
+    plus:(a,a)=>a.
+    minus:(a,a)=>a.
+    times:(a,a)=>a.
+    div:(a,a)=>a.
     zer:a.
     unum:a.
   }
@@ -28,20 +28,21 @@ test.are{
     eqq:(e,e)=>boolean.
   }
 
-  implementation four[integer->>exc] => {
+  implementation raises exc |= four[integer] => {
     plus(X,Y) => _int_plus(X,Y).
     minus(X,Y) => _int_minus(X,Y).
     times(X,Y) => _int_times(X,Y).
-    div(X,Y) => (try _int_div(X,Y) catch {_ => throw .exc("divide by zero")}).
+    div(X,Y) => (try _int_div(X,Y) catch
+      {(_:errorCode) => throw .exc("divide by zero")}).
     zer = 0.
     unum = 1.
   }.
 
-  implementation adding[integer->>exc] => {
+  implementation raises exc |= adding[integer] => {
     add(X,Y) => _int_plus(X,Y)
   }
 
-  implementation adding[string->>void] => {
+  implementation adding[string] => {
     add(X,Y) => _str_concat(X,Y)
   }
 
@@ -49,8 +50,8 @@ test.are{
     eqq(X,Y) => _int_eq(X,Y)
   }
 
-  ff:all x,e ~~ four[x->>e],eqq[x] |=(x)=>x throws e.
-  ff(X) where eqq(X,zer) =>unum.
+  ff:all x ~~ four[x],eqq[x] |=(x)=>x.
+  ff(X) where eqq(X,zer) => unum.
   ff(N) => times(N,ff(minus(N,unum))).
 
   fi:(integer)=>integer throws exc.
@@ -75,7 +76,7 @@ test.are{
 
       show (((X,Y)=>add(X,Y)):(string,string)=>string)("hello","again");
     } catch {
-      E do { show E}
+      (E:exc) do { show E}
     }
   }
 }

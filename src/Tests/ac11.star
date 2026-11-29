@@ -1,7 +1,7 @@
 test.ac11{
   import star.
   import star.assert.
-  
+
   -- Experiments in dynamic scope
 
   contract all e ~~ dynamic[e] ::= {
@@ -20,7 +20,7 @@ test.ac11{
   isEven(X) => (try
       X%2==0
     catch {
-      _ => .false
+      (_:exception) => .false
     }).
 
   -- A super complicated way of multiplying odd numbers
@@ -40,4 +40,4 @@ test.ac11{
     assert f(10)==945;
   }
 }
-    
+

@@ -87,7 +87,7 @@ test.ex4{
     div(x,y) => (try
       _int_div(x,y)
       catch {
-	_ => throw "divide by zero"
+	(_:errorCode) => throw "divide by zero"
       }).
     zero = 0.
     one = 1.
@@ -102,7 +102,7 @@ test.ex4{
     try{
       _logmsg(disp(ar(TV)));
     } catch {
-	Msg do { _logmsg("get got an exception: #(Msg)") }
+	(Msg:string) do { _logmsg("get got an exception: #(Msg)") }
     }
   }
 }

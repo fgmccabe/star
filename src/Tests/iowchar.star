@@ -39,7 +39,7 @@ test.iowchar{
 	.deadlock do showMsg("Writer got deadlocked")
       }
     } catch {
-      | Cde do showMsg("error code $(Cde)")
+      | (Cde:ioException) do showMsg("error code $(Cde)")
     };
 
     valis 0

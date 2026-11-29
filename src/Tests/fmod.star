@@ -66,7 +66,7 @@ test.fmod{
       _jit_compile("#(__pkg__)@divZeroMod", 1);
       _jit_compile("#(__pkg__)@divZeroDiv", 1)
     } catch {
-      X do showMsg("jit compile error: $(X)")
+      (X:errorCode) do showMsg("jit compile error: $(X)")
     };
 
     assert chk(7.0, 2.0, 1.0);

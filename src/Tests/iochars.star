@@ -38,7 +38,7 @@ test.iochars{
 	| .canceled do showMsg("Everything got canceled")
       }
     } catch {
-      | Cde do showMsg("error $(Cde)")
+      | (Cde:ioException) do showMsg("error $(Cde)")
     };
 
     valis 0

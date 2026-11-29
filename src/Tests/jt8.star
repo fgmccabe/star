@@ -5,10 +5,10 @@ test.jt8{
   -- Test jitting miscellaneous arith operators
 
   isEven:(integer)=>boolean.
-  isEven(X) => (try 0.=_int_mod(X,2)  catch {_ => .false}).
+  isEven(X) => (try 0.=_int_mod(X,2)  catch {(_:errorCode) => .false}).
 
   mod:(integer,integer)=>integer throws string.
-  mod(X,Y) => ( try _int_mod(X,Y) catch { _ => throw "divide by zero"}).
+  mod(X,Y) => ( try _int_mod(X,Y) catch { (_:errorCode) => throw "divide by zero"}).
 
   abs:(integer)=>integer.
   abs(X) => _int_abs(X).
@@ -56,7 +56,7 @@ test.jt8{
   mul(X,Y) => _flt_times(X,Y).
 
   div:(float,float)=>float throws string.
-  div(X,Y) => (try _flt_div(X,Y) catch { _ => throw "div zero"}).
+  div(X,Y) => (try _flt_div(X,Y) catch { (_:errorCode) => throw "div zero"}).
 
   feq:(float,float) => boolean.
   feq(X,Y) => _flt_lt(_flt_abs(_flt_minus(X,Y)),1.0e-28).

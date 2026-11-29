@@ -16,7 +16,7 @@ test.ct1{
 	postMsg(Count!>0,Chnnl);
 	Count := Count!-1
       }
-    } catch { _ do showMsg("something went wrong") };
+    } catch { (_:mboxException) do showMsg("something went wrong") };
     retire .retired_
   }
 
@@ -29,7 +29,7 @@ test.ct1{
 	showMsg("received ping");
 	Count := Count!+1
       }
-    } catch { _ do showMsg("something went wrong") };
+    } catch { (_:mboxException) do showMsg("something went wrong") };
 
     showMsg("received $(Count!) pings");
     valis ()
@@ -45,7 +45,7 @@ test.ct1{
       Rs = taskManager([T1,T2]);
       showMsg("final result $(Rs)");
     } catch {
-      Ex do showMsg(disp(Ex))
+      (Ex:mboxException) do showMsg(disp(Ex))
     };
   }
 }

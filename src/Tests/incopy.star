@@ -11,7 +11,7 @@ test.incopy{
 
       valis .some(readAll(Ch))
     } catch {
-      _ do valis .none
+      (_:errorCode) do valis .none
     }
   }
 

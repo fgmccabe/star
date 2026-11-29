@@ -35,7 +35,7 @@ test.io1{
 	.deadlock do showMsg("Reader got deadlocked")
       }
     } catch {
-      | Cde do showMsg("error $(Cde)")
+      | (Cde:ioException) do showMsg("error $(Cde)")
     };
     valis 0
   }

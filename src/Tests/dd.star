@@ -37,7 +37,7 @@ test.dd{
       B = ff(7);
       throw ()
     } catch {
-      _ do valis 10
+      (_:()) do valis 10
     }
   }
 
@@ -59,13 +59,13 @@ test.dd{
       try {
         throw "fred"
       } catch {
-	(F) do {
+	(F:string) do {
 	  showMsg("we got an exception $(F)");
 	  throw ()
 	}
       }
     } catch {
-      (E) do {
+      (E:()) do {
 	showMsg("we got exception $(E), returning $(R)");
 	valis R
       }
@@ -98,7 +98,7 @@ test.dd{
       assert TT(1)==1;
       show TT(-1)			-- never finish this
     } catch {
-      M do showMsg("Huh: #(M)")
+      (M:string) do showMsg("Huh: #(M)")
     };
   }
 }

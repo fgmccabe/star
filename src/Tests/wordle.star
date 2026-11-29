@@ -153,7 +153,7 @@ test.wordle{
 	play(Secret,Words);
       }
     } catch {
-      M do showMsg("We got an exception: $(M)")
+      (M:ioException) do showMsg("We got an exception: $(M)")
     };
     valis 0
   }
@@ -164,7 +164,7 @@ test.wordle{
       Words = parseWordFile("wordle.txt");
       autoplay(Secret,Words)
     } catch {
-      M do showMsg("We got an exception: $(M)")
+      (M:ioException) do showMsg("We got an exception: $(M)")
     };
     valis 0
   }
@@ -207,7 +207,7 @@ test.wordle{
 	  }
 	}
       } catch{
-	_ do showMsg("some kind of error")
+	(_:ioException) do showMsg("some kind of error")
       }
     };
     showMsg("Failed after $(Cnt!) goes");
@@ -220,7 +220,7 @@ test.wordle{
       Words = parseWordFile("wordle.txt");
       makeGuesses(Words)
     } catch {
-      M do showMsg("We got an exception: $(M)")
+      (M:ioException) do showMsg("We got an exception: $(M)")
     };
     valis 0
   }    

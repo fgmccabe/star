@@ -12,7 +12,7 @@ test.jt14{
 
   splits:(tree[(integer,string)]) => (tree[integer],cons[string]).
   splits(T) => let{.
-    spl(.empty) => valof{ try{_gc(64)} catch {_ do logM("gc raised error")}; valis (.empty,.nil)}.
+    spl(.empty) => valof{ try{_gc(64)} catch {(_:errorCode) do logM("gc raised error")}; valis (.empty,.nil)}.
     spl(.node(L,(X,S),R)) => valof{
       (LL,LX) = spl(L);
       (RR,RX) = spl(R);

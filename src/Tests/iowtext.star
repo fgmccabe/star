@@ -36,7 +36,7 @@ test.iowtext{
 	.deadlock do showMsg("Writer got deadlocked")
       }
     } catch {
-      | Cde do showMsg("error $(Cde)")
+      | (Cde:ioException) do showMsg("error $(Cde)")
     };
 
     valis 0

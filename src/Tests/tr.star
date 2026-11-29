@@ -11,7 +11,7 @@ test.tr{
   checkMe(X) => (try
     isOdd(X)
     catch {
-      _ => .false
+      (_:string) => .false
     }).
 
   main:(){}.

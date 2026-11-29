@@ -75,7 +75,7 @@ test.qprf{
     valof{
     main(
     (try Count::integer
-      catch { _ =>
+      catch { (_:exception) =>
 	  valof{
 	  _show("Cannot parse [#(Count)] as an integer");
 	  valis 1

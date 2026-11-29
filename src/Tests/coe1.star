@@ -5,7 +5,7 @@ test.coe1{
   import star.arith.
   import star.log.
 
-  public implementation coercion[float,integer->>exception] => {
+  public implementation raises exception |= coercion[float,integer] => {
     _coerce(Dx) => (try
       _flt2int(Dx)
       catch {

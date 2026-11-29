@@ -9,7 +9,7 @@ test.qv{
   | .lunch
   | .dinner.
 
-  implementation coercion[tipe,string->>_] => {
+  implementation coercion[tipe,string] => {
     _coerce(T) => (case T in {
 	| .breakfast => "petit dejeuner"
 	| .lunch => "昼食"

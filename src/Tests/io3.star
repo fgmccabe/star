@@ -35,7 +35,7 @@ test.io3{
       };
       valis 0
     } catch {
-      | Cde do showMsg("error $(Cde)")
+      | (Cde:ioException) do showMsg("error $(Cde)")
     };
 
     valis 0

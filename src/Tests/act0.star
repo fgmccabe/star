@@ -30,7 +30,7 @@ test.act0{
   main(){
     try{
       As = taskManager([pinger(10)])
-    } catch { _ do showMsg("huh?")
+    } catch { (_:mboxException) do showMsg("huh?")
     }
   }
 
@@ -43,7 +43,7 @@ test.act0{
       }. pomg() => unreachable };
     try{
       subTask(this,actorHead(Chnnl,png));
-    } catch { _ do { showMsg("Ping was canceled") } };
+    } catch { (_:mboxException) do { showMsg("Ping was canceled") } };
 
     valis .actor(this,Recv)
   }

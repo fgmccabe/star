@@ -21,7 +21,7 @@ test.y{
     (try
       F()
       catch {
-	_ => valof{
+	(_:e) => valof{
 	  showMsg("we got an exception");
 	  valis "we got an exception"
 	}
@@ -40,7 +40,7 @@ test.y{
     try{
       show fooG(()=>"test string")
     } catch {
-      M do showMsg("fooG throws $(M)")
+      (M:string) do showMsg("fooG throws $(M)")
     };
 
     show fooC(()=>"world":()=>string throws ());
@@ -48,7 +48,7 @@ test.y{
     try{
       show fooG(()=>42)
     } catch {
-      M do showMsg("fooG throws $(M)")
+      (M:integer) do showMsg("fooG throws $(M)")
     };
   }
 }

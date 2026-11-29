@@ -30,7 +30,7 @@ test.jt2{
 
     try {
       showMsg("Factor = $(_flt_div(t1,t2))")
-    } catch { M do showMsg("Exception ") }
+    } catch { (M:errorCode) do showMsg("Exception ") }
   }
 
   public _main:(cons[string])=>integer.

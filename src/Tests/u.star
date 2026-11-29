@@ -17,7 +17,7 @@ test.u{
 
       assert "http://foo.bar.com?query"::uri ==
 	.absUri("http",.netRsrc(.server(.none,.host("foo.bar.com")),.relPath([""])),.qry("query"));
-    } catch { Ex do {
+    } catch { (Ex:exception) do {
 	_show("We got an exception $(Ex)");
     }
     }

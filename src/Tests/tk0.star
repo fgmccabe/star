@@ -35,7 +35,7 @@ test.tk0{
 	  
 	  valis ()
 	} catch {
-	  Msg do {
+	  (Msg:string) do {
 	    showMsg(Msg);
 	    retire .retired_
 	  }
@@ -45,7 +45,7 @@ test.tk0{
       taskManager([Tsk]);
 
     } catch {
-      E do showMsg("$(E)")
+      (E:mboxException) do showMsg("$(E)")
     };
   }
 }

@@ -14,7 +14,7 @@ test.dfr{
       };
       valis Cx!
     } catch {
-      (E) do {
+      (E:string) do {
 	showMsg(E);
 	throw E
       }
@@ -28,7 +28,7 @@ test.dfr{
     try{
       show CX(IS,2);
     } catch {
-      _ do showMsg("something went bad")
+      (_:string) do showMsg("something went bad")
     };
   }
 }

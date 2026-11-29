@@ -5,7 +5,7 @@ test.either{
   main:(){}.
   main(){
     try{
-      assert ? .either("fred") == "fred";
+      assert ? (.either("fred"):either[string,integer]) == "fred";
 
       show ? (.other(34):either[(),integer])
     } catch {

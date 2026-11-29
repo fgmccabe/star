@@ -36,7 +36,7 @@ test.ffib{
   _main([Count]) => valof{ try {
       main(Count::integer);
       valis 0}
-    catch { _ do {
+    catch { (_:exception) do {
 	_show("Cannot coerce argument [#(Count)] to integer");
 	valis 1
       }}

@@ -58,7 +58,7 @@ test.jt15{
       assert firstMultiple(iota(10),3) == "found";
       assert firstMultiple(iota(3),10) == "not found";
     } catch {
-      _ do logM("we got an exception")
+      (_:string) do logM("we got an exception")
     }
   }
 
@@ -66,7 +66,7 @@ test.jt15{
   logM(M) => valof{
     try{
       _logmsg(M)
-    } catch {_ do {}};
+    } catch {(_:errorCode) do {}};
     valis ()
   }
 
@@ -83,7 +83,7 @@ test.jt15{
   iadd(X,Y) => _int_plus(X,Y).
 
   imod:(integer,integer)=>integer throws string.
-  imod(X,Y) => ( try _int_mod(X,Y) catch { _ => throw "divide by zero"}).
+  imod(X,Y) => ( try _int_mod(X,Y) catch { (_:errorCode) => throw "divide by zero"}).
 
   iShow:(integer)=>string.
   iShow(Ix) => _int2str(Ix).

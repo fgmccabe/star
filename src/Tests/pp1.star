@@ -8,7 +8,7 @@ test.pp1{
       (StdIn,StdOut,StdErr) = _popen(Cmd,Args,[]);
 
       valis readLines(StdOut)
-    } catch { C do {
+    } catch { (C:errorCode) do {
 	showMsg("Error in popen: $(C)");
 	valis []
     }

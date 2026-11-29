@@ -34,7 +34,7 @@ test.ex3{
     div(x,y) => (try
       _int_div(x,y)
       catch {
-	_ => throw "divide by zero"
+	(_:errorCode) => throw "divide by zero"
       }).
     one = 1.
   }
@@ -54,11 +54,11 @@ test.ex3{
 	Dv = div;
 	_logmsg(_stringOf(Dv(3,0),0));
       } catch {
-	Msg do { _logmsg("get got an exception: #(Msg)") }
+	(Msg:string) do { _logmsg("get got an exception: #(Msg)") }
       };
       _logmsg(_stringOf(div(2,0),0));
     } catch {
-      Msg do { _logmsg("out with a #(Msg)") }
+      (Msg:string) do { _logmsg("out with a #(Msg)") }
     }
   }
 }

@@ -36,7 +36,7 @@ test.iobytes{
 	| .canceled do showMsg("Everything got canceled")
       }
     } catch {
-      | Cde do showMsg("error code $(Cde)")
+      | (Cde:ioException) do showMsg("error code $(Cde)")
     };
 
     valis 0

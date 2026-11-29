@@ -25,7 +25,7 @@ test.as2{
 	  mark(D) && check(Es,Ds) ||
 	  clearFoo()
 	catch {
-	  _ => .false
+	.() => .false
 	}
       ).
     check(_,_) default => clearFoo().
@@ -44,7 +44,7 @@ test.as2{
       assert ~checkLists()([],[1]);
       show notMuch();
     } catch {
-      _ do showMsg("as expected")
+      .() do showMsg("as expected")
     }
   }
 }

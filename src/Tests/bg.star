@@ -37,7 +37,7 @@ test.bg{
 
       assert _big_div(0b815915283247897734345611269596115894272000000000,0b1307674368000)==(0b623943776229081622823099695104000000,0b0);
     } catch{
-      M do {
+      (M:errorCode) do {
 	logMsg(.severe, "We got error: $(M)")
       }
     }

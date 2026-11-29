@@ -13,7 +13,7 @@ test.ac3{
       else
       valis 3*X
     } catch {
-      (I) do {
+      (I:integer) do {
 	logM(disp(I))
       }
     };
@@ -30,8 +30,59 @@ test.ac3{
   logM(M) => valof{
     try{
       _logmsg(M)
-    } catch {_ do {}};
+    } catch {(_:errorCode) do {}};
     valis ()
   }
 }
-    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
