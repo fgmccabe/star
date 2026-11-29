@@ -525,12 +525,18 @@ star.compiler.dependencies{
   collectConstraintRefs([C,..Cs],All,Rf) =>
     collectConstraintRefs(Cs,All,collectConstraintRef(C,All,Rf)).
 
+  collectConstraintRef(T,All,Rf) where (_,Cx,Inner) ?= isConstrained(T) =>
+    collectConstraintRefs(Cx,All,collectConstraintRef(Inner,All,Rf)).
   collectConstraintRef(T,All,Rf) where _ ?= isSquareTerm(T) =>
     collectContractRefs(T,All,Rf).
   collectConstraintRef(T,All,Rf) where (_,_,Tp) ?= isImplicit(T) =>
     collectTypeRefs(Tp,All,Rf).
   collectConstraintRef(T,All,Rf) where (_,Tp) ?= isRaises(T) =>
     collectTypeRefs(Tp,All,Rf).
+  collectConstraintRef(T,All,Rf) where (_,I) ?= isParen(T) =>
+    collectConstraintRef(I,All,Rf).
+  collectConstraintRef(T,All,Rf) where (_,[I]) ?= isTpl(T) =>
+    collectConstraintRef(I,All,Rf).
   collectConstraintRef(T,All,Rf) => collectTypeRefs(T,All,Rf).
 
   collectContractRefs:(ast,map[defnSp,defnSp],cons[defnSp]) => cons[defnSp].

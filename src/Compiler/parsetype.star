@@ -266,6 +266,16 @@ star.compiler.typeparse{
     valis [Cn,..Cx]
   }
 
+  parseConstraint(A,Env) where (_,Pre,Inner) ?= isConstrained(A) => valof{
+    PreCons = parseConstraints(Pre,Env);
+    BaseCon = parseConstraint(Inner,Env);
+    if isContractBase(BaseCon) then
+      valis reConstrainCon(PreCons,BaseCon)
+    else{
+      reportError("constrained constraint must conclude a contract, not $(Inner)",locOf(Inner));
+      valis BaseCon
+    }
+  }
   parseConstraint(A,Env) where (Lc,Lh,Rh) ?= isBinary(A,"<~") => valof{
     Bnd = parseType(Lh,Env);
     Face = parseType(Rh,Env);
@@ -284,7 +294,15 @@ star.compiler.typeparse{
     Tp = parseType(T,Env);
     valis .raIses(Tp)
   }
+  parseConstraint(A,Env) where (_,I) ?= isParen(A) =>
+    parseConstraint(I,Env).
+  parseConstraint(A,Env) where (_,[I]) ?= isTpl(A) =>
+    parseConstraint(I,Env).
   parseConstraint(A,Env) => parseContractConstraint(A,Env).
+
+  isContractBase(.conTract(_,_,_)) => .true.
+  isContractBase(.constrainedCon(C,_)) => isContractBase(C).
+  isContractBase(_) default => .false.
 
   public rebind:(tipes,tipe,dict)=>tipe.
   rebind([],T,_) => T.

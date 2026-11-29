@@ -182,6 +182,9 @@ star.compiler.resolve{
   genContractType(.implicit(Nm,Tp)) => Tp.
   genContractType(.hasField(Tp,_,FTp)) => funcType([Tp],FTp).
   genContractType(.raIses(_)) => .nomnal("integer").
+  genContractType(.constrainedCon(C,P))
+      where (Pres,Base) .= deConstrainCon(.constrainedCon(C,P)) =>
+    funcType(Pres//genContractType,genContractType(Base)).
 
   defineCVars:(option[locn],cons[constraint],cons[canon],dict) => (cons[canon],dict).
   defineCVars(_,[],Vrs,D) => (reverse(Vrs),D).
@@ -203,10 +206,66 @@ star.compiler.resolve{
     valis defineCVars(Lc,Tps,[.vr(Lc,Nm,Tp),..Vrs],
       declareVar(Nm,Nm,Lc,Tp,.none,D))
   }
+  -- The token variable is *named* by the mangled constraint and *typed* by the
+  -- exception type, although it holds an integer at run time (genContractType
+  -- above, and conArg in ltipe.star, both say integer). Do not "fix" that to
+  -- integer: resolveConstraint below cross-checks the found variable's type
+  -- against the throw site's error type, and that sameType call is what binds
+  -- the error type variable. Aligning it means carrying ETp somewhere else
+  -- first.
   defineCVars(Lc,[(T where .raIses(ETp).=T),..Tps],Vrs,D) => valof{
     TkNm = implementationName(T);
     valis defineCVars(Lc,Tps,[.vr(Lc,TkNm,ETp),..Vrs],
       declareVar(TkNm,TkNm,Lc,ETp,.none,D))
+  }
+  defineCVars(Lc,[(T where .constrainedCon(_,_).=T),..Tps],Vrs,D) => valof{
+    (Pres,Base) = deConstrainCon(T);
+    TpNm = implementationName(Base);
+    VrNm = genId(TpNm);
+    ParamTp = typeOf(T);
+    DictTp = reConstrainType(Pres,typeOf(Base));
+    valis defineCVars(Lc,Tps,[.vr(Lc,VrNm,ParamTp),..Vrs],
+      declareVar(VrNm,VrNm,Lc,DictTp,.none,
+        declareImplementation(Lc,TpNm,VrNm,DictTp,D)))
+  }
+
+  defineFreshCVars:(option[locn],cons[constraint],cons[canon],dict) => (cons[canon],dict).
+  defineFreshCVars(_,[],Vrs,D) => (reverse(Vrs),D).
+  defineFreshCVars(Lc,[(T where .conTract(_,_,_).=T),..Tps],Vrs,D) => valof{
+    TpNm = implementationName(T);
+    VrNm = genId(TpNm);
+    Tp = typeOf(T);
+    valis defineFreshCVars(Lc,Tps,[.vr(Lc,VrNm,Tp),..Vrs],
+      declareVar(VrNm,VrNm,Lc,Tp,.none,
+        declareImplementation(Lc,TpNm,VrNm,Tp,D)))
+  }
+  defineFreshCVars(Lc,[.hasField(Tp,Nm,FTp),..Tps],Vrs,D) => valof{
+    Vnm = genId(Nm);
+    Vtp = funcType([Tp],FTp);
+    valis defineFreshCVars(Lc,Tps,[.vr(Lc,Vnm,Vtp),..Vrs],
+      declareVar(Vnm,Vnm,Lc,Vtp,.none,
+        declareAccessor(Lc,Tp,Nm,Vnm,.none,Vtp,D)))
+  }
+  defineFreshCVars(Lc,[.implicit(Nm,Tp),..Tps],Vrs,D) => valof{
+    VrNm = genId(Nm);
+    valis defineFreshCVars(Lc,Tps,[.vr(Lc,VrNm,Tp),..Vrs],
+      declareVar(Nm,VrNm,Lc,Tp,.none,D))
+  }
+  defineFreshCVars(Lc,[(T where .raIses(ETp).=T),..Tps],Vrs,D) => valof{
+    TkKey = implementationName(T);
+    TkVr = genId(TkKey);
+    valis defineFreshCVars(Lc,Tps,[.vr(Lc,TkVr,.nomnal("integer")),..Vrs],
+      declareVar(TkKey,TkVr,Lc,ETp,.none,D))
+  }
+  defineFreshCVars(Lc,[(T where .constrainedCon(_,_).=T),..Tps],Vrs,D) => valof{
+    (Pres,Base) = deConstrainCon(T);
+    TpNm = implementationName(Base);
+    VrNm = genId(TpNm);
+    ParamTp = typeOf(T);
+    DictTp = reConstrainType(Pres,typeOf(Base));
+    valis defineFreshCVars(Lc,Tps,[.vr(Lc,VrNm,ParamTp),..Vrs],
+      declareVar(VrNm,VrNm,Lc,DictTp,.none,
+        declareImplementation(Lc,TpNm,VrNm,DictTp,D)))
   }
 
   defineArgVars(Ptns,D) =>
@@ -398,6 +457,11 @@ star.compiler.resolve{
       RRle = resolveRule(Rl,Extra,CDict);
       (Qx,Qt) = deQuant(Tp);
       (_,ITp) = deConstrain(Qt);
+      -- isPrType/procType, as overloadProcedure above already uses: a procedure
+      -- has a prcType, not a funType. This clause was copied from the lambda
+      -- one and kept its funType test, so a constrained procedure lambda
+      -- (`raises E |= (..){}`) reported "not a function type" and lost its
+      -- token parameter.
       if AITp ?= isPrType(deRef(ITp)) then {
 	CTp = reQuant(Qx,procType((Cx//typeOf)++AITp));
 	if traceResolve! then
@@ -435,9 +499,6 @@ star.compiler.resolve{
     (RCases,St2) = overloadEqns([],Cases,Dict,St1);
     valis (.csexp(Lc,RGov,RCases,Tp),St2)
   }
-  -- Each try needs its own token variable - two of the same error type in one
-  -- scope would otherwise share a slot - but the dictionary key stays the
-  -- mangled constraint name, which is how a throw finds it.
   overloadTerm(.trycatch(Lc,B,.anon(TLc,ETp),H,Tp),Dict,St) => valof{
     TkKey = implementationName(.raIses(ETp));
     TkVr = genId(TkKey);
@@ -701,6 +762,21 @@ star.compiler.resolve{
       }
     } else{
       valis (.anon(Lc,ETp),.active(Lc,"raises #(TkNm)\:$(ETp) not defined"))
+    }
+  }
+  resolveConstraint(Lc,(Con where .constrainedCon(_,_).=Con),Dict,St) => valof{
+    if traceResolve! then
+      showMsg("resolve constrained constraint $(Con) @ $(Lc)");
+
+    (Pres,BaseCon) = deConstrainCon(Con);
+    (PreVars,SubDict) = defineFreshCVars(Lc,Pres,[],pushScope(Dict));
+    (Body,St1) = resolveConstraint(Lc,BaseCon,SubDict,.inactive);
+    LamTp = typeOf(Con);
+    valis case St1 in {
+      | .active(_,_) => (.anon(Lc,LamTp),St1)
+      | .fatal(_,_) => (.anon(Lc,LamTp),St1)
+      | _ default =>
+        (.lambda(Lc,lambdaLbl(Lc),.eqn(Lc,PreVars,.none,Body),LamTp),markResolved(St))
     }
   }
   resolveConstraint(Lc,Con,Dict,St) => valof{

@@ -131,6 +131,8 @@ star.compiler.unify{
     sameConstraint(.implicit(N1,T1),.implicit(N2,T2),Env) =>
       N1==N2 && same(T1,T2,Env).
     sameConstraint(.raIses(T1),.raIses(T2),Env) => same(T1,T2,Env).
+    sameConstraint(.constrainedCon(C1,P1),.constrainedCon(C2,P2),Env) =>
+      sameConstraint(C1,C2,Env) && sameConstraint(P1,P2,Env).
     sameConstraint(_,_,_) default => .false.
 
     varBinding(T1,T2,_) where isIdenticalVar(T1,T2) => .true.
@@ -202,6 +204,8 @@ star.compiler.unify{
     .hasField(rewriteType(V,Env),F,rewriteType(T,Env)).
   rewriteCon(.implicit(N,T),Env) => .implicit(N,rewriteType(T,Env)).
   rewriteCon(.raIses(T),Env) => .raIses(rewriteType(T,Env)).
+  rewriteCon(.constrainedCon(C,P),Env) =>
+    .constrainedCon(rewriteCon(C,Env),rewriteCon(P,Env)).
 
   rewriteTypeRule(.typeExists(L,R),Env) =>
     .typeExists(rewriteType(L,Env),rewriteType(R,Env)).

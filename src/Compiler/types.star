@@ -34,7 +34,8 @@ star.compiler.types{
   | .conTract(string,cons[tipe],cons[tipe])
   | .hasField(tipe,string,tipe)
   | .implicit(string,tipe)
-  | .raIses(tipe).
+  | .raIses(tipe)
+  | .constrainedCon(constraint,constraint).
 
   tv ::= tv{
     binding : ref option[tipe].
@@ -200,6 +201,8 @@ star.compiler.types{
   eqConstraint(.implicit(N1,T1),.implicit(N2,T2),Q) =>
     N1==N2 && eqType(T1,T2,Q).
   eqConstraint(.raIses(T1),.raIses(T2),Q) => eqType(T1,T2,Q).
+  eqConstraint(.constrainedCon(C1,P1),.constrainedCon(C2,P2),Q) =>
+    eqConstraint(C1,C2,Q) && eqConstraint(P1,P2,Q).
   eqConstraint(_,_,_) default => .false.
 
   identNmTypes(L1,L2,Q) => let{.
@@ -221,6 +224,7 @@ star.compiler.types{
     .hasField(V1,N1,T1) == .hasField(V2,N2,T2) => N1==N2 && V1==V2 && T1==T2.
     .implicit(N1,T1) == .implicit(N2,T2) => N1==N2 && T1==T2.
     .raIses(T1) == .raIses(T2) => T1==T2.
+    .constrainedCon(C1,P1) == .constrainedCon(C2,P2) => C1==C2 && P1==P2.
     _ == _ default => .false.
   }
 
@@ -323,6 +327,7 @@ star.compiler.types{
   showConstraint(.hasField(Tp,Fld,Fc),Dp) => "#(showType(Tp,Dp)) <~ {#(Fld):#(showType(Fc,Dp))}".
   showConstraint(.implicit(Fld,Tp),Dp) => "#(Fld) |: #(showType(Tp,Dp))".
   showConstraint(.raIses(Tp),Dp) => "raises #(showType(Tp,Dp))".
+  showConstraint(.constrainedCon(C,P),Dp) => "(#(showConstraint(P,Dp)) |= #(showConstraint(C,Dp)))".
 
   showDeps([],_) => "".
   showDeps(Els,Dp) => "->>#(showTypes(Els,Dp)*)".
@@ -370,6 +375,8 @@ star.compiler.types{
     (Msg ?= validTp(T,Q,Allow) ?? .some(Msg) || validTp(FT,Q,Allow)).
   validCon(.implicit(_,T),Q,Allow) => validTp(T,Q,Allow).
   validCon(.raIses(T),Q,Allow) => validTp(T,Q,Allow).
+  validCon(.constrainedCon(C,P),Q,Allow) =>
+    (Msg ?= validCon(C,Q,Allow) ?? .some(Msg) || validCon(P,Q,Allow)).
 
   -- in general, hashing types is not reliable because of unification
   public implementation hashable[tipe] => let{.
@@ -400,6 +407,7 @@ star.compiler.types{
     hshCon(.hasField(V,F,T)) =>
       ((hash("<~")*37+hash(F))*37+hsh(deRef(V)))*37+hsh(deRef(T)).
     hshCon(.raIses(T)) => hash("raises")*37+hsh(deRef(T)).
+    hshCon(.constrainedCon(C,P)) => (hash("|=")*37+hshCon(C))*37+hshCon(P).
 
     hshEls(H,Els) => foldLeft((El,Hx)=>Hx*37+hsh(deRef(El)),H,Els).
 
@@ -458,6 +466,7 @@ star.compiler.types{
     interleave([Nm,..(Tps//(T)=>typeSurfaceNm(deRef(T)))],"!")*.
   implementationName(.raIses(Tp)) =>
     interleave(["raises",typeSurfaceNm(deRef(Tp))],"!")*.
+  implementationName(.constrainedCon(C,_)) => implementationName(C).
 
   public typeSurfaceNm:(tipe)=>string.
   typeSurfaceNm(Tp) => let{.
@@ -500,6 +509,8 @@ star.compiler.types{
     typeOf(.hasField(Tp,_,FTp)) => .funType([Tp],FTp).
     typeOf(.implicit(_,Tp)) => Tp.
     typeOf(.raIses(_)) => .nomnal("integer").
+    typeOf(.constrainedCon(C,P)) where (Pres,Base) .= deConstrainCon(.constrainedCon(C,P)) =>
+      .funType(Pres//typeOf,typeOf(Base)).
   }
 
   public implementation all e ~~ hasType[e->>tipe] |= hasType[cons[e]->>tipe] => {
@@ -723,6 +734,16 @@ star.compiler.types{
   reConstrainType([],Tp) => Tp.
   reConstrainType([Q,..Qs],Tp) => .constrainedType(reConstrainType(Qs,Tp),Q).
 
+  public deConstrainCon:(constraint) => (cons[constraint],constraint).
+  deConstrainCon(C) => let{.
+    deC(.constrainedCon(I,P),Qs) => deC(I,[P,..Qs]).
+    deC(Cn,Qs) => (reverse(Qs),Cn).
+  .} in deC(C,[]).
+
+  public reConstrainCon:(cons[constraint],constraint) => constraint.
+  reConstrainCon([],Cn) => Cn.
+  reConstrainCon([Q,..Qs],Cn) => .constrainedCon(reConstrainCon(Qs,Cn),Q).
+
   public isMapType:(tipe)=>boolean.
   isMapType(Tp) => tpName(deRef(Tp))=="map".
 
@@ -779,6 +800,7 @@ star.compiler.types{
   occInCon(Id,.hasField(T,_,F)) => occIn(Id,deRef(T)) || occIn(Id,deRef(F)).
   occInCon(Id,.implicit(_,T)) => occIn(Id,deRef(T)).
   occInCon(Id,.raIses(T)) => occIn(Id,deRef(T)).
+  occInCon(Id,.constrainedCon(C,P)) => occInCon(Id,C) || occInCon(Id,P).
 
   occInTps(Id,Tps) => {? El in Tps && occIn(Id,deRef(El)) ?}.
 
@@ -821,6 +843,7 @@ star.compiler.types{
   unbVrsCon(.hasField(T,_,F),Vrs) => unbVrs(deRef(T),unbVrs(deRef(F),Vrs)).
   unbVrsCon(.implicit(_,T),Vrs) => unbVrs(deRef(T),Vrs).
   unbVrsCon(.raIses(T),Vrs) => unbVrs(deRef(T),Vrs).
+  unbVrsCon(.constrainedCon(C,P),Vrs) => unbVrsCon(C,unbVrsCon(P,Vrs)).
 
   unbVrsTps(Tps,Vrs) => foldLeft((T,Vs)=>unbVrs(T,Vs),Vrs,Tps).
 
@@ -867,6 +890,7 @@ star.compiler.types{
   catvCon(.hasField(T,_,F),Ign,Vrs) => catv(deRef(T),Ign,catv(deRef(F),Ign,Vrs)).
   catvCon(.implicit(_,T),Ign,Vrs) => catv(deRef(T),Ign,Vrs).
   catvCon(.raIses(T),Ign,Vrs) => catv(deRef(T),Ign,Vrs).
+  catvCon(.constrainedCon(C,P),Ign,Vrs) => catvCon(C,Ign,catvCon(P,Ign,Vrs)).
 
   catvTps(Tps,Ign,Vrs) => foldLeft((T,Vs)=>catv(deRef(T),Ign,Vs),Vrs,Tps).
 
@@ -919,8 +943,19 @@ star.compiler.types{
   sst(.faceType(Es,Rls),Subst) => .faceType(skolTpEls(Es,Subst),skolTpRls(Rls,Subst)).
   sst(.allType(V,T),Subst) => .allType(V,skolSubstTp(T,Subst)).
   sst(.existType(V,T),Subst) => .existType(V,skolSubstTp(T,Subst)).
-  sst(.constrainedType(T,C),Subst) => .constrainedType(skolSubstTp(T,Subst),C).
+  sst(.constrainedType(T,C),Subst) => .constrainedType(skolSubstTp(T,Subst),skolSubstCon(C,Subst)).
   sst(T,_) default => T.
+
+  skolSubstCon(.conTract(N,T,D),Subst) =>
+    .conTract(N,skolSubstTs(T,Subst),skolSubstTs(D,Subst)).
+  skolSubstCon(.hasField(V,F,T),Subst) =>
+    .hasField(skolSubstTp(V,Subst),F,skolSubstTp(T,Subst)).
+  skolSubstCon(.implicit(N,T),Subst) =>
+    .implicit(N,skolSubstTp(T,Subst)).
+  skolSubstCon(.raIses(T),Subst) =>
+    .raIses(skolSubstTp(T,Subst)).
+  skolSubstCon(.constrainedCon(C,P),Subst) =>
+    .constrainedCon(skolSubstCon(C,Subst),skolSubstCon(P,Subst)).
 
   skolSubstTs(Ts,Subst) => (Ts//(E)=>skolSubstTp(E,Subst)).
 

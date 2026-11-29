@@ -199,35 +199,50 @@ parseTypeFace(T,_,_,[],[]) :-
   locOfAst(T,Lc),
   reportError("%s is not a type interface",[ast(T)],Lc).
 
+parseConstraint(T,Env,B,C,Cx) :-
+  isConstrained(T,Inner,Pre),!,
+  parseConstraints(Pre,Env,B,PreCons,[]),
+  parseConstraint(Inner,Env,B,BaseCons,[]),
+  (BaseCons=[BaseCon] ->
+    (isContractBase(BaseCon) ->
+      wrapConstraints(PreCons,BaseCon,Con),
+      C=[Con|Cx] ;
+     locOfAst(Inner,Lc),
+     reportError("constrained constraint must conclude a contract, not %s",[ast(Inner)],Lc),
+     C=Cx) ;
+   C=Cx).
 parseConstraint(T,Env,B,[implicit(Nm,Tp)|Cx],Cx) :-
-  isDynamic(T,_,Nm,R),
+  isDynamic(T,_,Nm,R),!,
   parseType(R,Env,B,Tp).
 parseConstraint(T,Env,B,[implementsFace(TV,AT)|Cx],Cx) :-
-  isTypeExists(T,_,L,R),
+  isTypeExists(T,_,L,R),!,
   parseType(L,Env,B,TV),
   parseType(R,Env,B,AT).
 parseConstraint(T,Env,B,[raises(Tp)|Cx],Cx) :-
-  isRaises(T,_,R),
+  isRaises(T,_,R),!,
   parseType(R,Env,B,Tp).
 parseConstraint(Sq,Env,B,C,Cx) :-
-  isSquare(Sq,Lc,N,Args),
+  isSquare(Sq,Lc,N,Args),!,
   parseContractArgs(Args,Env,B,ArgTps,Deps),
   ( parseContractName(Lc,N,Env,B,contractExists(conTract(Op,_ATs,_Dps),_)) ->
     C=[conTract(Op,ArgTps,Deps)|Cx];
     reportError("contract %s not declared",[id(N)],Lc),
     C=Cx).
 parseConstraint(Cn,Env,B,C,Cx) :-
-  isIden(Cn,Lc,Nm),
+  isIden(Cn,Lc,Nm),!,
   (parseContractName(Lc,Nm,Env,B,contractExists(conTract(Op,_ATs,_Dps),_)) ->
    C=[conTract(Op,[],[])|Cx];
    reportError("contract %s not declared",[id(Nm)],Lc),
    C=Cx).
 parseConstraint(T,Env,B,C,Cx) :-
-  isTuple(T,_,[El]),
+  isTuple(T,_,[El]),!,
   parseConstraint(El,Env,B,C,Cx).
-parseConstraint(T,_,B,B,C,C) :-
+parseConstraint(T,_,_B,C,C) :-
   locOfAst(T,Lc),
   reportError("invalid type constraint %s",[ast(T)],Lc).
+
+isContractBase(conTract(_,_,_)).
+isContractBase(constrained(C,_)) :- isContractBase(C).
 
 parseConstraints([],_,_,C,C).
 parseConstraints([Ct|L],E,Q,C,Cx) :-

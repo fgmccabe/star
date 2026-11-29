@@ -269,6 +269,11 @@ star.compiler.decode{
     (FT,T0) = decodeType(T);
     valis (.raIses(FT),T0)
   }
+  decodeConstraint([`|`,..T]) => valof{
+    (C,T0) = decodeConstraint(T);
+    (P,T1) = decodeConstraint(T0);
+    valis (.constrainedCon(C,P),T1)
+  }
 
   decodeText:(cons[char]) => (string,cons[char]).
   decodeText([C,..L]) => valof{

@@ -70,6 +70,9 @@ sameConstraint(raises(T1),raises(T2),Lc,Env) :-!,
   sameType(T1,T2,Lc,Env).
 sameConstraint(implicit(Nm,T1),implicit(Nm,T2),Lc,Env) :-
   sameType(T1,T2,Lc,Env).
+sameConstraint(constrained(C1,P1),constrained(C2,P2),Lc,Env) :- !,
+  sameConstraint(C1,C2,Lc,Env),
+  sameConstraint(P1,P2,Lc,Env).
 
 sameContract(conTract(Nm,A1,D1),conTract(Nm,A2,D2),Lc,Env) :-
   smpTps(A1,Lc,Env,[],_,AA1),
@@ -232,6 +235,9 @@ smpCon(implicit(Nm,T),Lc,Env,C,Cx,implicit(Nm,Ts)) :-
   simplifyType(T,Lc,Env,C,Cx,Ts).
 smpCon(raises(T),Lc,Env,C,Cx,raises(Ts)) :-
   simplifyType(T,Lc,Env,C,Cx,Ts).
+smpCon(constrained(Con,Pre),Lc,Env,C,Cx,constrained(Cons,Pres)) :-
+  smpCon(Con,Lc,Env,C,C0,Cons),
+  smpCon(Pre,Lc,Env,C0,Cx,Pres).
 
 bind(tVar(Curr,Con,VLc,Nm,Id),Tp,Lc) :- !,
   \+varIsIn(tVar(Curr,Con,_,Nm,Id),Tp),

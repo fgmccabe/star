@@ -185,17 +185,25 @@ collConstraints([C|L],All,R,Refs) :-
   collConstraints(L,All,R0,Refs).
 
 collConstraint(C,All,SoFar,Refs) :-
-  isBinary(C,_,",",L,R),
+  isConstrained(C,Inner,Pre),!,
+  collConstraints(Pre,All,SoFar,R0),
+  collConstraint(Inner,All,R0,Refs).
+collConstraint(C,All,SoFar,Refs) :-
+  isRndTpl(C,_,[Inner]),!,
+  collConstraint(Inner,All,SoFar,Refs).
+collConstraint(C,All,SoFar,Refs) :-
+  isBinary(C,_,",",L,R),!,
   collConstraint(L,All,SoFar,R0),
   collConstraint(R,All,R0,Refs).
-collConstraint(C,All,Refs,[con(Nm)|Refs]) :-
-  isSquare(C,_,Nm,_),
-  is_member(con(Nm),All).
 collConstraint(C,All,Refs,Rfx) :-
-  isDynamic(C,_,_,Tp),
+  isSquare(C,_,Nm,Args),!,
+  collectNmRef(con(Nm),All,Refs,R0),
+  collectTypeList(Args,All,R0,Rfx).
+collConstraint(C,All,Refs,Rfx) :-
+  isDynamic(C,_,_,Tp),!,
   collectTypeRefs(Tp,All,Refs,Rfx).
 collConstraint(C,All,Refs,Rfx) :-
-  isRaises(C,_,Tp),
+  isRaises(C,_,Tp),!,
   collectTypeRefs(Tp,All,Refs,Rfx).
 collConstraint(_,_,Refs,Refs).
 

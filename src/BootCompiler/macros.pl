@@ -255,6 +255,11 @@ examineConstraint(T,Tx) :- isSquareTerm(T,Lc,Op,Args),!,
   macroType(Op,Opx),
   squareTerm(Lc,Opx,Argx,Tx).
 examineConstraint(T,Tx) :-
+  isConstrained(T,Inner,Cx),!,
+  map(Cx,macros:macroConstraint,Cxx),
+  macroConstraint(Inner,Innerx),
+  reConstrain(Cxx,Innerx,Tx).
+examineConstraint(T,Tx) :-
   isQuantified(T,V,I),!,
   map(V,macros:macroConstraint,Vx),
   macroType(I,Ix),

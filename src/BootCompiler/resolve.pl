@@ -97,10 +97,27 @@ defineCVars(Lc,[implementsFace(X,faceType(Flds,_))|Cx],Dict,CVars,FDict) :-
 defineCVars(Lc,[implicit(Nm,Tp)|Cx],Dict,[v(Lc,Nm,Tp)|CVars],FDict) :-
   declareVr(Lc,Nm,Tp,none,Dict,DDict),
   defineCVars(Lc,Cx,DDict,CVars,FDict).
+% The token variable is *named* by the mangled constraint and *typed* by the
+% exception type, although it holds an integer at run time (contractType says
+% integer, and conArgLtipe in types.pl gives it i64Tipe). Do not "fix" the type
+% to integer: resolveRaise cross-checks the variable's type against the throw
+% site's error type, and that sameType call is what binds the error type
+% variable. Aligning it means carrying Tp somewhere else first.
 defineCVars(Lc,[raises(Tp)|Cx],Dict,[v(Lc,Nm,Tp)|CVars],FDict) :-
   implementationName(raises(Tp),Nm),
   declareVr(Lc,Nm,Tp,none,Dict,DDict),
   defineCVars(Lc,Cx,DDict,CVars,FDict).
+defineCVars(Lc,[Con|Cx],Dict,[v(Lc,CVarNm,ParamTp)|CVars],FDict) :-
+  Con = constrained(_,_),!,
+  getConstraints(Con,Pres,Base),!,
+  implementationName(Base,ImplNm),
+  genstr(ImplNm,CVarNm),
+  contractType(Con,ParamTp),
+  contractType(Base,BaseTp),
+  putConstraints(Pres,BaseTp,DictTp),
+  declareImplementation(ImplNm,CVarNm,DictTp,Dict,D0),
+  declareVr(Lc,CVarNm,DictTp,none,D0,D1),
+  defineCVars(Lc,Cx,D1,CVars,FDict).
 defineCVars(Lc,[Con|Cx],Dict,[v(Lc,CVarNm,ConTp)|CVars],FDict) :-
   implementationName(Con,ImplNm),
   mangleName("_",value,ImplNm,CVarNm),
@@ -613,10 +630,63 @@ resolveConstraints(Lc,[Con|C],Dict,Opts,St,Stx,[Over|Exs]) :-
 
 resolveConstraint(Lc,implicit(Nm,Tp),Dict,Opts,St,Stx,Over) :-
   resolveImplicit(Lc,Nm,Tp,Dict,Opts,St,Stx,Over).
+resolveConstraint(Lc,implementsFace(RcTp,faceType([(Fld,FldTp)],_)),Dict,Opts,St,Stx,Over) :- !,
+  resolveAccess(Lc,RcTp,Fld,FldTp,Dict,Opts,St,Stx,Over).
 resolveConstraint(Lc,raises(Tp),Dict,Opts,St,Stx,Over) :-
   resolveRaise(Lc,Tp,Dict,Opts,St,Stx,Over).
+resolveConstraint(Lc,Con,Dict,Opts,St,Stx,Over) :-
+  Con = constrained(_,_),!,
+  resolveConstrained(Lc,Con,Dict,Opts,St,Stx,Over).
 resolveConstraint(Lc,C,Dict,Opts,St,Stx,Over) :-
   resolveContract(Lc,C,Dict,Opts,St,Stx,Over).
+
+resolveConstrained(Lc,Con,Dict,Opts,St,Stx,Lam) :-
+  checkOpt(Opts,traceCheck,showMsg(Lc,"resolve constrained constraint %s",[con(Con)])),
+  getConstraints(Con,Pres,BaseCon),!,
+  pushScope(Dict,D0),
+  defineFreshCVars(Lc,Pres,D0,PreVars,SubDict),!,
+  resolveConstraint(Lc,BaseCon,SubDict,Opts,inactive,St1,Body),
+  (St1 = active(_,_) -> fail ;
+   St1 = fatal(_,_) ->
+     contractType(Con,LamTp),
+     Stx = St1,
+     Lam = over(Lc,anon(Lc,LamTp),[Con]) ;
+   markResolved(St,Stx),
+   contractType(Con,LamTp),
+   lcPk(Lc,Path),
+   lambdaLbl(Path,"con",Lbl),
+   Lam = lambda(Lc,Lbl,[],rule(Lc,tple(Lc,PreVars),none,Body),LamTp)).
+
+defineFreshCVars(_,[],Dict,[],Dict) :- !.
+defineFreshCVars(Lc,[implementsFace(X,faceType(Flds,_))|Cx],Dict,CVars,FDict) :- !,
+  fieldVars(Lc,X,Flds,CVars,CVrs,Dict,CDict),
+  defineFreshCVars(Lc,Cx,CDict,CVrs,FDict).
+defineFreshCVars(Lc,[implicit(Nm,Tp)|Cx],Dict,[v(Lc,VrNm,Tp)|CVars],FDict) :- !,
+  genstr(Nm,VrNm),
+  declareVrAs(Lc,Nm,VrNm,Tp,Dict,DDict),
+  defineFreshCVars(Lc,Cx,DDict,CVars,FDict).
+defineFreshCVars(Lc,[raises(Tp)|Cx],Dict,[v(Lc,TkVr,type("integer"))|CVars],FDict) :- !,
+  tokenVar(raises(Tp),TkNm,TkVr),
+  declareVrAs(Lc,TkNm,TkVr,Tp,Dict,DDict),
+  defineFreshCVars(Lc,Cx,DDict,CVars,FDict).
+defineFreshCVars(Lc,[Con|Cx],Dict,[v(Lc,CVarNm,ParamTp)|CVars],FDict) :-
+  Con = constrained(_,_),!,
+  getConstraints(Con,Pres,Base),!,
+  implementationName(Base,ImplNm),
+  genstr(ImplNm,CVarNm),
+  contractType(Con,ParamTp),
+  contractType(Base,BaseTp),
+  putConstraints(Pres,BaseTp,DictTp),
+  declareImplementation(ImplNm,CVarNm,DictTp,Dict,D0),
+  declareVr(Lc,CVarNm,DictTp,none,D0,D1),
+  defineFreshCVars(Lc,Cx,D1,CVars,FDict).
+defineFreshCVars(Lc,[Con|Cx],Dict,[v(Lc,CVarNm,ConTp)|CVars],FDict) :- !,
+  implementationName(Con,ImplNm),
+  genstr(ImplNm,CVarNm),
+  contractType(Con,ConTp),
+  declareImplementation(ImplNm,CVarNm,ConTp,Dict,D0),
+  declareVr(Lc,CVarNm,ConTp,none,D0,D1),
+  defineFreshCVars(Lc,Cx,D1,CVars,FDict).
 
 resolveContract(Lc,C,Dict,Opts,St,Stx,Over) :-
   checkOpt(Opts,traceCheck,showMsg(Lc,"resolve contract %s",[con(C)])),
@@ -630,6 +700,9 @@ resolveContract(Lc,C,Dict,Opts,St,Stx,Over) :-
   (over(_,Vr,Cx) = Impl ->
      resolveConstraints(Lc,Cx,Dict,Opts,St1,Stx,Args),!,
      overApply(Lc,Vr,Args,ITp,makeApply,Over)
+  ; overaccess(_,Vr,RcTp,Fld,FldTp) = Impl ->
+     resolveAccess(Lc,RcTp,Fld,FldTp,Dict,Opts,St1,Stx,Acc),!,
+     overApply(Lc,Vr,[Acc],ITp,makeApply,Over)
   ; Stx=St1,Over=Impl).
 
 resolveImplicit(Lc,Nm,Tp,Dict,Opts,St,Stx,Over) :-

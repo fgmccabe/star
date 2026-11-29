@@ -241,6 +241,16 @@ star.compiler.dict.mgt{
 
   public declareConstraints:(option[locn],cons[constraint],dict) => dict.
   declareConstraints(_,[],E) => E.
+  declareConstraints(Lc,[(C where .constrainedCon(_,_).=C),..Cx],Env)
+      where (Pres,Base) .= deConstrainCon(C) =>
+    case Base in {
+      | .conTract(_,_,_) where ConNm .= implementationName(Base) &&
+          DictTp .= reConstrainType(Pres,typeOf(Base)) =>
+        declareConstraints(Lc,Cx,
+          declareVar(ConNm,ConNm,Lc,DictTp,.none,
+            declareImplementation(Lc,ConNm,ConNm,DictTp,Env)))
+      | _ default => declareConstraints(Lc,[Base,..Cx],Env)
+    }.
   declareConstraints(Lc,[.conTract(N,T,D),..Cx],Env)
       where ConTp .= mkConType(N,T,D) &&
       ConNm.=implementationName(.conTract(N,T,D)) =>

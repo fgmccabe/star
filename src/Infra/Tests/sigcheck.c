@@ -111,10 +111,27 @@ int main(int argc, char** argv) {
   checkSkip("hasField+raises", "||F(i)irt'stopped'at'rec'I{'f'i}{}");
   checkSkip("hasField star face", "||F(i)irt'stopped'at'rec'I{'f'i}[]");
 
+  // Constrained constraints
+  checkArity("constrained con", "|F(s)i|c'coercion'(sk'x')()rt'exception'", True, 2);
+  checkArity("constrained con, uncounted", "|F(s)i|c'coercion'(sk'x')()rt'exception'", False, 1);
+  checkArity("2-pre constrained con", "|F(s)i||c'coercion'(sk'x')()c'display'(k'x')()rt'exception'", True, 2);
+  checkArity("left-nested constrained", "|F(s)i|c'c2'(k'x')()|c'c1'(k'x')()rt'exception'", True, 2);
+  checkSkip("constrained con", "|F(s)i|c'coercion'(sk'x')()rt'exception'");
+  checkSkip("2-pre constrained con", "|F(s)i||c'coercion'(sk'x')()c'display'(k'x')()rt'exception'");
+  checkSkip("left-nested constrained", "|F(s)i|c'c2'(k'x')()|c'c1'(k'x')()rt'exception'");
+  checkShow("|F(s)i|c'coercion'(sk'x')()rt'exception'",
+            "((raises[exception] |= coercion[string, x%])) |= (string)=>integer");
+  checkShow("|F(s)i||c'coercion'(sk'x')()c'display'(k'x')()rt'exception'",
+            "((raises[exception] |= (display[x%] |= coercion[string, x%]))) |= (string)=>integer");
+  checkShow("|F(s)i|c'c2'(k'x')()|c'c1'(k'x')()rt'exception'",
+            "(((raises[exception] |= c1[x%]) |= c2[x%])) |= (string)=>integer");
+
   // Truncated / malformed inputs
   checkReject("empty", "");
   checkReject("bare bar", "|");
   checkReject("missing constraint", "|F(i)i");
+  checkReject("truncated constrained con", "|F(i)i|");
+  checkReject("missing pre", "|F(i)i|rt'e'");
   checkReject("unterminated id", "t'abc");
   checkReject("trailing backslash", "t'a\\");
   checkReject("unclosed tuple", "F(ii");

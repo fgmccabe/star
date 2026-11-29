@@ -94,6 +94,8 @@ star.compiler.encode{
     [`d`]++encodeText(Nm)++encodeType(T).
   encodeConstraint(.raIses(T)) =>
     [`r`]++encodeType(T).
+  encodeConstraint(.constrainedCon(C,P)) =>
+    [`|`]++encodeConstraint(C)++encodeConstraint(P).
 
   encodeTypeRule:(typeRule)=>multi[char].
   encodeTypeRule(.allRule(V,R)) =>

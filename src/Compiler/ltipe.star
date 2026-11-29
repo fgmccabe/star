@@ -140,6 +140,7 @@ star.compiler.ltipe{
   conArg(.hasField(_,_,_)) => .some(.ptr).
   conArg(.implicit(_,_)) => .some(.ptr).
   conArg(.raIses(_)) => .some(.int64).
+  conArg(.constrainedCon(C,P)) => .some(reduceTp(typeOf(.constrainedCon(C,P)))).
   conArg(_) default => .none.
 
   public extendFunTipe:(ltipe,option[ltipe])=>ltipe.

@@ -239,6 +239,14 @@ char *dumpStarConstraint(char *sig, ioPo out) {
       outStr(out, ")");
       return sig;
     }
+    case constrainedSig: {
+      outStr(out, ".constrainedCon(");
+      sig = dumpStarConstraint(sig, out);
+      outStr(out, ",");
+      sig = dumpStarConstraint(sig, out);
+      outStr(out, ")");
+      return sig;
+    }
     default:
       fprintf(stderr, "illegal constraint signature %s\n", sig);
       exit(99);

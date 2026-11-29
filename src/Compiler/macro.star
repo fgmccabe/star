@@ -421,6 +421,8 @@ star.compiler.macro{
 
   macroConstraint(A) => macroAst(A,.constraint,examineConstraint).
 
+  examineConstraint(A) where (_,C,T) ?= isConstrained(A) =>
+    reConstrain(C//macroConstraint,macroConstraint(T)).
   examineConstraint(A) where (Lc,Op,Els) ?= isSquareTerm(A) =>
     squareTerm(Lc,Op,Els//macroContractArg).
   examineConstraint(A) where (Lc,L,R) ?= isTypeExists(A) =>
@@ -430,6 +432,8 @@ star.compiler.macro{
   examineConstraint(A) where (Lc,T) ?= isRaises(A) =>
     mkRaises(Lc,macroType(T)).
   examineConstraint(A) where (Lc,El) ?= isParen(A) =>
+    mkParen(Lc,macroConstraint(El)).
+  examineConstraint(A) where (Lc,[El]) ?= isTpl(A) =>
     mkParen(Lc,macroConstraint(El)).
   examineConstraint(A) default => valof{
     reportError("cannot figure out constraint $(A)",locOf(A));

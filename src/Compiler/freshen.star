@@ -145,6 +145,8 @@ star.compiler.freshen{
     .implicit(N,frshnD(T,Env)).
   frshnConstraint(.raIses(T),Env) =>
     .raIses(frshnD(T,Env)).
+  frshnConstraint(.constrainedCon(C,P),Env) =>
+    .constrainedCon(frshnConstraint(C,Env),frshnConstraint(P,Env)).
 
   skol:(tipe,dict)=>tipe.
   skol(.anonType,_) => newTypeVar("_").
@@ -185,4 +187,6 @@ star.compiler.freshen{
     .implicit(N,skolD(T,Env)).
   skolConstraint(.raIses(T),Env) =>
     .raIses(skolD(T,Env)).
+  skolConstraint(.constrainedCon(C,P),Env) =>
+    .constrainedCon(skolConstraint(C,Env),skolConstraint(P,Env)).
 }

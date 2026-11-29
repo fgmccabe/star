@@ -152,6 +152,8 @@ logical validConstraint(char* sig, integer* start, integer end) {
     return (logical)(skipId(sig, start, end) && validSig(sig, start, end));
   case raisesCon:
     return validSig(sig, start, end);
+  case constrainedSig:
+    return (logical)(validConstraint(sig, start, end) && validConstraint(sig, start, end));
   default:
     return False;
   }
@@ -383,6 +385,9 @@ retCode skipConstrnt(const char* sig, integer* start, integer end) {
         return Error;
     case raisesCon:
       return skipSig(sig, start, end);
+    case constrainedSig:
+      tryRet(skipConstrnt(sig, start, end));
+      return skipConstrnt(sig, start, end);
     default:
       return Error;
     }
@@ -449,6 +454,9 @@ static retCode skipConstraint(ioPo in) {
       return skipSignature(in);
     case raisesCon:
       return skipSignature(in);
+    case constrainedSig:
+      tryRet(skipConstraint(in));
+      return skipConstraint(in);
     default:
       return Error;
     }
@@ -737,6 +745,25 @@ retCode showConstraint(ioPo out, const char* sig, integer* start, integer end) {
       tryRet(outStr(out, "raises["));
       tryRet(showSignature(out, sig, start, end));
       return outStr(out, "]");
+    case constrainedSig: {
+      strBufferPo buffered = newStringBuffer();
+      retCode ret = showConstraint(O_IO(buffered), sig, start, end);
+      if (ret == Ok)
+        ret = outStr(out, "(");
+      if (ret == Ok)
+        ret = showConstraint(out, sig, start, end);
+      if (ret == Ok)
+        ret = outStr(out, " |= ");
+      if (ret == Ok) {
+        integer tLen;
+        char* text = getTextFromBuffer(buffered, &tLen);
+        ret = outText(out, text, tLen);
+      }
+      if (ret == Ok)
+        ret = outStr(out, ")");
+      closeIo(O_IO(buffered));
+      return ret;
+    }
     default:
       return Error;
     }

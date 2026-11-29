@@ -48,6 +48,9 @@ isConstraint(conTract(_,_,_)).
 isConstraint(implementsFace(_,_)).
 isConstraint(implicit(_,_)).
 isConstraint(raises(_)).
+isConstraint(constrained(C,P)) :-
+  isConstraint(C),
+  isConstraint(P).
 
 isConType(Tp,A) :-
   deRef(Tp,T),!,isCnType(T,A).
@@ -274,6 +277,9 @@ ssConstraint(ShCon,Dp,implicit(Nm,Tp),sq([ss("("),ss(Nm),ss(" : "),TT,ss(")")]))
   ssType(Tp,ShCon,Dp,TT).
 ssConstraint(ShCon,Dp,raises(Tp),sq([ss("raises["),TT,ss("]")])) :-
   ssType(Tp,ShCon,Dp,TT).
+ssConstraint(ShCon,Dp,constrained(Con,Pre),sq([ss("("),PP,ss(" |= "),CC,ss(")")])) :-
+  ssConstraint(ShCon,Dp,Pre,PP),
+  ssConstraint(ShCon,Dp,Con,CC).
 
 ssVarConstraints(C,_,[]) :- var(C),!.
 ssVarConstraints([C1|Cx],Dp,[CC,ss(",")|Cs]) :-
@@ -323,6 +329,7 @@ extraArity(conTract(_,_,_),1).
 extraArity(implementsFace(_,_),1).
 extraArity(implicit(_,_),1).
 extraArity(raises(_),1).
+extraArity(constrained(_,_),1).
 
 realArgTypes(Tp,ArTps) :- deRef(Tp,TT), rlArgTypes(TT,ArTps).
 
@@ -350,6 +357,8 @@ constraintArgType(implementsFace(_,Tp),[Tp|Cx],Cx).
 % matching contractType(raises(_),type("integer")) - not the exception
 % payload type.
 constraintArgType(raises(_),[type("integer")|Cx],Cx).
+constraintArgType(constrained(C,P),[CC|Cx],Cx) :-
+  contractType(constrained(C,P),CC).
 
 progArgTypes(Tp,ArTps) :- deRef(Tp,TT), tpArgTypes(TT,ArTps).
 
@@ -540,6 +549,7 @@ contractType(conTract(Nm,A,D),Tp) :-
   length(Args,Ar),
   mkTypeExp(tpFun(Nm,Ar),Args,Tp).
 contractType(implicit(_,Tp),Tp).
+contractType(implementsFace(X,faceType([(_,FTp)],_)),funType([X],FTp)) :- !.
 contractType(implementsFace(_,Tp),Tp).
 % The dictionary value's own type is the token's type (plain integer, an
 % unboxed immediate - see the exception-handling refactor plan's Risk #3),
@@ -547,8 +557,22 @@ contractType(implementsFace(_,Tp),Tp).
 contractType(raises(_Tp),type("integer")).
 contractType(allType(V,CT),allType(V,T)) :-
   contractType(CT,T).
-contractType(constrained(_,Cn),Tp) :-
-  contractType(Cn,Tp).
+contractType(constrained(Con,Pre),funType(PreTps,BaseTp)) :- !,
+  getConstraints(constrained(Con,Pre),Pres,Base),!,
+  constraintParamTypes(Pres,PreTps),
+  contractType(Base,BaseTp).
+
+constraintParamTypes([],[]).
+constraintParamTypes([implementsFace(X,faceType(Flds,_))|Cx],Tps) :- !,
+  fieldParamTypes(Flds,X,Tps,Tx),
+  constraintParamTypes(Cx,Tx).
+constraintParamTypes([C|Cx],[CTp|Tps]) :-
+  contractType(C,CTp),
+  constraintParamTypes(Cx,Tps).
+
+fieldParamTypes([],_,Tx,Tx).
+fieldParamTypes([(_,FTp)|Flds],X,[funType([X],FTp)|Tps],Tx) :-
+  fieldParamTypes(Flds,X,Tps,Tx).
 
 contractTypes(CTs,TPs) :-
   map(CTs,types:contractType,TPs).
@@ -667,6 +691,9 @@ toLtp(_,ptrTipe).
 
 % Keep in step with conArg in src/Compiler/ltipe.star.
 conArgLtipe(raises(_),i64Tipe) :-!.
+conArgLtipe(constrained(Con,Pre),LTp) :-!,
+  contractType(constrained(Con,Pre),FTp),
+  toLtipe(FTp,LTp).
 conArgLtipe(_,ptrTipe).
 
 mkTplTipe(Cnt,tplTipe(As)) :-

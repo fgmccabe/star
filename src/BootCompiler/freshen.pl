@@ -128,9 +128,9 @@ frshnConstraint(implementsFace(Tp,Face),Bnd,E,B,Ex,implementsFace(FTp,FFace)) :-
   rewriteType(Tp,E,B,Ex,FTp),
   rewriteType(Face,E,B,Ex,FFace),
   (Bnd=nobind ; bindConstraints([FTp],implementsFace(FTp,FFace))).
-frshnConstraint(constrained(C1,C2),Bnd,E,B,Ex,constrained(FC1,FC2)) :-
-  frshnConstraint(C1,Bnd,E,B,Ex,FC1),
-  frshnConstraint(C2,Bnd,E,B,Ex,FC2).
+frshnConstraint(constrained(C1,C2),_Bnd,E,B,Ex,constrained(FC1,FC2)) :-
+  frshnConstraint(C1,nobind,E,B,Ex,FC1),
+  frshnConstraint(C2,nobind,E,B,Ex,FC2).
 frshnConstraint(raises(Tp),_,E,B,Ex,raises(FTp)) :-
   rewriteType(Tp,E,B,Ex,FTp).
 

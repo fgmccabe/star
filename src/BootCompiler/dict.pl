@@ -141,6 +141,14 @@ allConstraints([dict(_,_,Cons,_,_,_,_)|D],C,Cx) :-
   concat(Cons,C,C0),
   allConstraints(D,C0,Cx).
 
+declareConstraint(Lc,C,E,Ev) :- C=constrained(_,_),!,
+  getConstraints(C,Pres,Base),
+  (Base=conTract(_,_,_) ->
+    implementationName(Base,ImpNm),
+    contractType(Base,BaseTp),
+    putConstraints(Pres,BaseTp,DictTp),
+    declareVr(Lc,ImpNm,DictTp,none,E,Ev) ;
+   declareConstraint(Lc,Base,E,Ev)).
 declareConstraint(Lc,C,E,Ev) :- C=conTract(_,_Args,_Deps),!,
   implementationName(C,ImpNm),
   contractType(C,CTp),
