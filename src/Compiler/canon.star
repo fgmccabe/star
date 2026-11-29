@@ -48,7 +48,9 @@ star.compiler.canon{
   .vlof(option[locn],canonAction,tipe) |
   .susp(option[locn],canon,canon,tipe) |
   .retyre(option[locn],canon,canon,tipe) |
-  .resum(option[locn],canon,canon,tipe).
+  .resum(option[locn],canon,canon,tipe) |
+  -- throw V resume F: fiber, token, thrown value, result type
+  .resumThrw(option[locn],canon,canon,canon,tipe).
 
   public canonVar ::= .var(string,tipe).
 
@@ -124,6 +126,7 @@ star.compiler.canon{
       | .retyre(_,_,_,Tp) => Tp
       | .resum(_,_
 	,_,Tp) => Tp
+      | .resumThrw(_,_,_,_,Tp) => Tp
     }
   .}
 
@@ -192,6 +195,7 @@ star.compiler.canon{
       | .susp(Lc,_,_,_) => Lc
       | .retyre(Lc,_,_,_) => Lc
       | .resum(Lc,_,_,_) => Lc
+      | .resumThrw(Lc,_,_,_,_) => Lc
     }
   }
 
@@ -334,6 +338,8 @@ star.compiler.canon{
       "#(leftParen(OPr,Pr))#(showCanon(T,Lp,Sp)) retire #(showCanon(M,Rp,Sp))#(rgtParen(OPr,Pr))"
     | .resum(_,T,M,_) where (Lp,OPr,Rp) ?= isInfixOp("resume") =>
       "#(leftParen(OPr,Pr))#(showCanon(T,Lp,Sp)) resume #(showCanon(M,Rp,Sp))#(rgtParen(OPr,Pr))"
+    | .resumThrw(_,F,Tk,E,_) =>
+      "throw [#(showCanon(Tk,0,Sp))] #(showCanon(E,0,Sp)) resume #(showCanon(F,0,Sp))"
   }
 
   showApply(.vr(_,Op,_),[L,R],Pr,Sp) where (Lp,OPr,Rp) ?= isInfixOp(Op) =>

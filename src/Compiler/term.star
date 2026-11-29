@@ -54,6 +54,8 @@ star.compiler.term{
   | .cAbort(option[locn],string)
   | .cTry(option[locn],cExp,cExp,cExp,cExp,ltipe)
   | .cThrw(option[locn],cExp,cExp,ltipe)
+  -- throw V resume F: fiber, token, thrown value
+  | .cRsmThrw(option[locn],cExp,cExp,cExp,ltipe)
   | .cValof(option[locn],aAction,ltipe).
 
   public cV ::= .cV(string,ltipe).
@@ -168,6 +170,8 @@ star.compiler.term{
     | .cTry(_,B,Tk,E,H,_)=>
       "(try [#(dspExp(Tk,ShTp,Off))] #(dspExp(B,ShTp,Off)) catch $(E) in #(dspExp(H,ShTp,Off)))"
     | .cThrw(_,Tk,E,_) => "throw [#(dspExp(Tk,ShTp,Off))] #(dspExp(E,ShTp,Off))"
+    | .cRsmThrw(_,F,Tk,E,_) =>
+      "throw [#(dspExp(Tk,ShTp,Off))] #(dspExp(E,ShTp,Off)) resume #(dspExp(F,ShTp,Off))"
     | .cValof(_,A,_) => "valof #(dspAct(A,ShTp,Off))"
   }
 
@@ -309,6 +313,8 @@ star.compiler.term{
     onAbort(_,_,M1)=>(X2)=>(.cAbort(_,M2).=X2 && M1==M2).
     onTry(_,_,MCmp,KCmp,ECmp,HCmp,_)=>(X2)=>(.cTry(_,M2,K2,E2,H2,_).=X2 && MCmp(M2) && KCmp(K2) && ECmp(E2) && HCmp(H2)).
     onThrw(_,_,KCmp,SCmp,_)=>(X2)=>(.cThrw(_,K2,S2,_).=X2 && KCmp(K2) && SCmp(S2)).
+    onRsmThrw(_,_,FCmp,KCmp,ECmp,_)=>(X2)=>
+      (.cRsmThrw(_,F2,K2,E2,_).=X2 && FCmp(F2) && KCmp(K2) && ECmp(E2)).
     onValof(_,_,ACmp,_)=>(X2)=>(.cValof(_,A2,_).=X2 && ACmp(A2)).
 
     onANop(_,_)=>(X2)=>(.aNop(_).=X2).
@@ -421,6 +427,7 @@ star.compiler.term{
       | .cVarNme(Lc,_,_,_) => Lc
       | .cTry(Lc,_,_,_,_,_) => Lc
       | .cThrw(Lc,_,_,_) => Lc
+      | .cRsmThrw(Lc,_,_,_,_) => Lc
       | .cValof(Lc,_,_) => Lc
     }
   }
@@ -448,6 +455,7 @@ star.compiler.term{
       | .cECall(_,_,_,Tp) => Tp
       | .cXECall(_,_,_,Tp,_) => Tp
       | .cThrw(_,_,_,Tp) => Tp
+      | .cRsmThrw(_,_,_,_,Tp) => Tp
       | .cNth(_,_,_,Tp) => Tp
       | .cSetNth(_,T,_,_) => tpOf(T)
       | .cSeq(_,_,R) => tpOf(R)
@@ -604,6 +612,7 @@ star.compiler.term{
     onAbort  : (env,option[locn],string) => r.
     onTry    : (env,option[locn],r,r,r,r,ltipe) => r.
     onThrw   : (env,option[locn],r,r,ltipe) => r.
+    onRsmThrw: (env,option[locn],r,r,r,ltipe) => r.
     onValof  : (env,option[locn],ra,ltipe) => r.
 
     onANop   : (env,option[locn]) => ra.
@@ -677,6 +686,8 @@ star.compiler.term{
     | .cAbort(Lc,Ms) => Alg.onAbort(Nv,Lc,Ms)
     | .cTry(Lc,B,Tk,E,H,Tp) => Alg.onTry(Nv,Lc,foldExp(B,Nv,Alg),foldExp(Tk,Nv,Alg),foldExp(E,Nv,Alg),foldExp(H,Nv,Alg),Tp)
     | .cThrw(Lc,Tk,E,Tp) => Alg.onThrw(Nv,Lc,foldExp(Tk,Nv,Alg),foldExp(E,Nv,Alg),Tp)
+    | .cRsmThrw(Lc,F,Tk,E,Tp) =>
+      Alg.onRsmThrw(Nv,Lc,foldExp(F,Nv,Alg),foldExp(Tk,Nv,Alg),foldExp(E,Nv,Alg),Tp)
     | .cValof(Lc,A,Tp) => Alg.onValof(Nv,Lc,foldAct(A,Nv,Alg),Tp)
   }.
 
@@ -752,6 +763,7 @@ star.compiler.term{
     onAbort(_,Lc,Ms)=>.cAbort(Lc,Ms).
     onTry(_,Lc,B,Tk,E,H,Tp)=>.cTry(Lc,B,Tk,E,H,Tp).
     onThrw(_,Lc,Tk,E,Tp)=>.cThrw(Lc,Tk,E,Tp).
+    onRsmThrw(_,Lc,F,Tk,E,Tp)=>.cRsmThrw(Lc,F,Tk,E,Tp).
     onValof(_,Lc,A,Tp)=>.cValof(Lc,A,Tp).
 
     onANop(_,Lc)=>.aNop(Lc).
@@ -820,6 +832,7 @@ star.compiler.term{
     onAbort(_,Lc,Ms)=>.cAbort(Lc,Ms).
     onTry(_,Lc,B,Tk,E,H,Tp)=>.cTry(Lc,B,Tk,E,H,Tp).
     onThrw(_,Lc,Tk,E,Tp)=>.cThrw(Lc,Tk,E,Tp).
+    onRsmThrw(_,Lc,F,Tk,E,Tp)=>.cRsmThrw(Lc,F,Tk,E,Tp).
     onValof(_,Lc,A,Tp)=>.cValof(Lc,A,Tp).
 
     onANop(_,Lc)=>.aNop(Lc).
@@ -905,6 +918,7 @@ star.compiler.term{
     onECall(_,_,_,As,_)=>sum1(As).
     onXECall(_,_,_,As,_,Tk)=>sum1([Tk,..As]).
     onThrw(_,_,Tk,E,_)=>sum1([Tk,E]).
+    onRsmThrw(_,_,F,Tk,E,_)=>sum1([F,Tk,E]).
     onSeq(_,_,L,R)=>sum0([L,R]).
     onCnj(_,_,L,R)=>sum1([L,R]).
     onDsj(_,_,L,R)=>sum1([L,R]).
@@ -1016,6 +1030,7 @@ star.compiler.term{
     onAbort(_,Lc,Ms)=>.cAbort(Lc,Ms).
     onTry(_,Lc,B,Tk,E,H,Tp)=>.cTry(Lc,B,Tk,E,H,Tp).
     onThrw(_,Lc,Tk,E,Tp)=>.cThrw(Lc,Tk,E,Tp).
+    onRsmThrw(_,Lc,F,Tk,E,Tp)=>.cRsmThrw(Lc,F,Tk,E,Tp).
     onValof(_,Lc,A,Tp)=>.cValof(Lc,A,Tp).
 
     onANop(_,Lc)=>.aNop(Lc).
@@ -1303,6 +1318,7 @@ star.compiler.term{
     | .cECall(_,_,Args,_) => {? E in Args *> validE(E,Vrs) ?}
     | .cXECall(_,_,Args,_,Tk) => {? E in Args *> validE(E,Vrs) ?} && validE(Tk,Vrs)
     | .cThrw(_,Tk,E,_) => validE(Tk,Vrs) && validE(E,Vrs)
+    | .cRsmThrw(_,F,Tk,E,_) => validE(F,Vrs) && validE(Tk,Vrs) && validE(E,Vrs)
     | .cSeq(_,L,R) => validE(L,Vrs) && validE(R,Vrs)
     | .cCnj(_,L,R) => valof{
       V1 = glVars(L,Vrs);
@@ -1505,6 +1521,7 @@ star.compiler.term{
     onAbort((_,ET),Lc,Ms)=>ET(.cAbort(Lc,Ms)).
     onTry(_,_,B,Tk,E,H,_)=>B||Tk||E||H.
     onThrw(_,_,Tk,E,_)=>Tk||E.
+    onRsmThrw(_,_,F,Tk,E,_)=>F||Tk||E.
     onValof(_,_,A,_)=>A.
 
     onANop((AT,_),Lc)=>AT(.aNop(Lc)).
@@ -1602,6 +1619,8 @@ star.compiler.term{
     | .cCel(Lc,E,Tp) => mkCons("cel",[Lc::data,frzeExp(E),frzeTp(Tp)])
     | .cGet(Lc,E,Tp) => mkCons("get",[Lc::data,frzeExp(E),frzeTp(Tp)])
     | .cThrw(Lc,Tk,X,Tp) => mkCons("throw",[Lc::data,frzeExp(Tk),frzeExp(X),frzeTp(Tp)])
+    | .cRsmThrw(Lc,F,Tk,X,Tp) =>
+      mkCons("rsmthrow",[Lc::data,frzeExp(F),frzeExp(Tk),frzeExp(X),frzeTp(Tp)])
     | .cSeq(Lc,L,R) => mkCons("seq",[Lc::data,frzeExp(L),frzeExp(R)])
     | .cCnj(Lc,L,R) => mkCons("cnj",[Lc::data,frzeExp(L),frzeExp(R)])
     | .cDsj(Lc,L,R) => mkCons("dsj",[Lc::data,frzeExp(L),frzeExp(R)])
@@ -1706,6 +1725,8 @@ star.compiler.term{
       .cXECall(thawLoc(Lc),Nm,thwTerms(Args),thwTp(Sig),thwTrm(KTrm))
     | .term("throw",[Lc,Tk,Op,Sig]) =>
       .cThrw(thawLoc(Lc),thwTrm(Tk),thwTrm(Op),thwTp(Sig))
+    | .term("rsmthrow",[Lc,F,Tk,Op,Sig]) =>
+      .cRsmThrw(thawLoc(Lc),thwTrm(F),thwTrm(Tk),thwTrm(Op),thwTp(Sig))
     | .term("seq",[Lc,L,R]) =>
       .cSeq(thawLoc(Lc),thwTrm(L),thwTrm(R))
     | .term("cnj",[Lc,L,R]) =>
@@ -1835,6 +1856,8 @@ star.compiler.term{
     | .cECall(_,_,Args,_) => foldRight((Arg,SF)=>foldV(Arg,Mode,Fn,SF),SoF,Args)
     | .cXECall(_,_,Args,_,Tk) => foldRight((Arg,SF)=>foldV(Arg,Mode,Fn,SF),foldV(Tk,Mode,Fn,SoF),Args)
     | .cThrw(_,Tk,X,_) => foldV(X,Mode,Fn,foldV(Tk,Mode,Fn,SoF))
+    | .cRsmThrw(_,F,Tk,X,_) =>
+      foldV(X,Mode,Fn,foldV(Tk,Mode,Fn,foldV(F,Mode,Fn,SoF)))
     | .cSeq(_,L,R) => foldV(R,Mode,Fn,foldV(L,Mode,Fn,SoF))
     | .cCnj(_,L,R) => foldV(R,Mode,Fn,foldV(L,Mode,Fn,SoF))
     | .cDsj(_,L,R) => foldV(R,Mode,Fn,foldV(L,Mode,Fn,SoF))

@@ -478,18 +478,38 @@ stackPo newStack(enginePo P, logical execJit, termPo lam) {
   return child;
 }
 
+// Checked, not asserted. The interpreter tests this itself before Resume and
+// ResumeThrow, but the JIT calls attachStack (and resumeThrow) straight from
+// lowered code with no test of its own, so with asserts compiled out a fiber
+// that is already running or retired would walk an attachment chain that is
+// not there.
+static void checkAttachable(stackPo stk, stackPo top, stackPo bottom) {
+  if (bottom == Null) {
+    logMsg(logFile, "cannot resume %s fiber %ld: no bottom segment",
+           stackStateName(stackState(top)), stackNo(top));
+    syserr("fiber not suspended");
+  }
+  if (stackState(stk) != active || stackState(top) != suspended ||
+      stackState(bottom) != suspended) {
+    logMsg(logFile, "cannot resume %s fiber %ld (bottom %s) into %s stack %ld",
+           stackStateName(stackState(top)), stackNo(top),
+           stackStateName(stackState(bottom)),
+           stackStateName(stackState(stk)), stackNo(stk));
+    syserr("fiber not suspended");
+  }
+}
+
 void attachStack(enginePo P, stackPo top) {
   stackPo stk = P->stk;
   stackPo bottom = top->bottom;
-  assert(bottom != Null && isAttachedStack(bottom, top));
 
 #ifdef TRACESTACK
   if (traceStack > noTracing)
     outMsg(logFile, "attach stack %T to %T\n%_", top, stk);
 #endif
 
-  assert(stackState(stk) == active && stackState(top) == suspended &&
-    stackState(bottom) == suspended);
+  checkAttachable(stk, top, bottom);
+  assert(isAttachedStack(bottom, top));
 
   stackPo f = bottom;
 

@@ -1140,6 +1140,15 @@ star.compiler.checker{
     Msg = typeOfExp(R,MsgTp,Env,Path);
     valis .retyre(Lc,Tsk,Msg,Tp)
   }
+  -- before isResume, which also matches `throw V resume F`. No message is sent
+  -- in, so the fiber's own yield type is left free.
+  typeOfExp(A,Tp,Env,Path) where (Lc,F,E) ?= isResumeThrow(A) => valof{
+    ETp = newTypeVar("Er");
+    ErExp = typeOfExp(E,ETp,Env,Path);
+    FTp = fiberType(newTypeVar("_R"),Tp);
+    Tsk = typeOfExp(F,FTp,Env,Path);
+    valis .resumThrw(Lc,Tsk,.over(Lc,.anon(Lc,ETp),.raIses(ETp)),ErExp,Tp)
+  }
   typeOfExp(A,Tp,Env,Path) where (Lc,L,R) ?= isResume(A) => valof{
     MsgTp = newTypeVar("_M");
     FTp = fiberType(MsgTp,Tp);
@@ -1201,6 +1210,10 @@ star.compiler.checker{
   -- callee unwinds from inside, so its caller has nothing to check.
   callErType:(canon)=>option[tipe].
   callErType(.over(_,_,.raIses(E))) => .some(E).
+  -- .over carries one constraint, so several nest; the raises one need not be
+  -- outermost. This is what checker.pl's is_member over its constraint list
+  -- does, and what calleeName below already does. It does not look inside a
+  -- .constrained constraint, which must stay opaque here.
   callErType(.over(_,T,_)) => callErType(T).
   callErType(_) default => .none.
 
@@ -1397,6 +1410,16 @@ star.compiler.checker{
     Tsk = typeOfExp(L,FTp,Env,Path);
     Msg = typeOfExp(R,MsgTp,Env,Path);
     valis (.doExp(Lc,.retyre(Lc,Tsk,Msg,Tp)),Env,Dcls)
+  }
+  -- before isResume, which also matches `throw V resume F`
+  checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,F,E) ?= isResumeThrow(A) => valof{
+    ETp = newTypeVar("Er");
+    ErExp = typeOfExp(E,ETp,Env,Path);
+    TTp = newTypeVar("_T");
+    FTp = fiberType(newTypeVar("_R"),TTp);
+    Tsk = typeOfExp(F,FTp,Env,Path);
+    isValidLastAct(Lc,Tp,Mode);
+    valis (.doExp(Lc,.resumThrw(Lc,Tsk,.over(Lc,.anon(Lc,ETp),.raIses(ETp)),ErExp,TTp)),Env,Dcls)
   }
   checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,L,R) ?= isResume(A) => valof{
     TTp = newTypeVar("_T");

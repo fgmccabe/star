@@ -473,6 +473,12 @@ star.compiler.resolve{
     (MM,St2) = overloadTerm(M,Dict,St1);
     valis (.resum(Lc,TT,MM,Tp),St2)
   }
+  overloadTerm(.resumThrw(Lc,F,Tk,E,Tp),Dict,St) => valof{
+    (FF,St1) = overloadTerm(F,Dict,St);
+    (KK,St2) = overloadTerm(Tk,Dict,St1);
+    (EE,St3) = overloadTerm(E,Dict,St2);
+    valis (.resumThrw(Lc,FF,KK,EE,Tp),St3)
+  }
   overloadTerm(.vlof(Lc,Act,Tp),Dict,St) => valof{
     (Ac,St1) = overloadAction(Act,Dict,St);
     valis (.vlof(Lc,Ac,Tp),St1)

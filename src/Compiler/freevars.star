@@ -70,9 +70,13 @@ star.compiler.freevars{
       valis freeVarsInExp(E,QD,freeVarsInDefs(D,QD,Fv))
     }
     | .vlof(_,A,_) => freeVarsInAct(A,Q,Fv)
-    | .resum(_,T,M,_) => freeVarsInExp(T,Q,freeVarsInExp(T,Q,Fv))
-    | .susp(_,T,M,_) => freeVarsInExp(T,Q,freeVarsInExp(T,Q,Fv))
-    | .retyre(_,T,M,_) => freeVarsInExp(T,Q,freeVarsInExp(T,Q,Fv))
+    -- all three used to walk T twice and never M, so a free variable reachable
+    -- only through the message expression was missed
+    | .resum(_,T,M,_) => freeVarsInExp(M,Q,freeVarsInExp(T,Q,Fv))
+    | .susp(_,T,M,_) => freeVarsInExp(M,Q,freeVarsInExp(T,Q,Fv))
+    | .retyre(_,T,M,_) => freeVarsInExp(M,Q,freeVarsInExp(T,Q,Fv))
+    | .resumThrw(_,F,Tk,E,_) =>
+      freeVarsInExp(E,Q,freeVarsInExp(Tk,Q,freeVarsInExp(F,Q,Fv)))
     | _ default => valof{
       reportError("cant find free vars in $(Exp)",locOf(Exp));
       valis Fv

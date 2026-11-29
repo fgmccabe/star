@@ -502,6 +502,12 @@ star.compiler.normalize{
     (MM,Ex2) = liftExp(M,Map,Q,Ex1);
     valis (.cResum(Lc,TT,MM,Tp::ltipe),Ex2)
   }
+  liftExp(.resumThrw(Lc,F,Tk,E,Tp),Map,Q,Ex) => valof{
+    (FF,Ex1) = liftExp(F,Map,Q,Ex);
+    (KK,Ex2) = liftExp(Tk,Map,Q,Ex1);
+    (EE,Ex3) = liftExp(E,Map,Q,Ex2);
+    valis (.cRsmThrw(Lc,FF,KK,EE,Tp::ltipe),Ex3)
+  }
   liftExp(.susp(Lc,T,M,Tp),Map,Q,Ex) => valof{
     (TT,Ex1) = liftExp(T,Map,Q,Ex);
     (MM,Ex2) = liftExp(M,Map,Q,Ex1);

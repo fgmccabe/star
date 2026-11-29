@@ -321,6 +321,13 @@ star.compiler.gencode{
     (TC,TV) = bindExpToVar(T,Lc,Brks,.notLast,Ctx);
     valis chLine(OLc,Lc)++EC++TC++[.iResume(TV,EV),.iRSP(Vr)]
   }
+  compExp(.cRsmThrw(Lc,F,Tk,E,_Tp),OLc,Vr,Brks,_Last,Ctx) => valof{
+    (FC,FV) = bindExpToVar(F,Lc,Brks,.notLast,Ctx);
+    (KC,KV) = bindExpToVar(Tk,Lc,Brks,.notLast,Ctx);
+    (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
+    -- RSP picks up the fiber's suspend event, if it catches and suspends back
+    valis chLine(OLc,Lc)++FC++KC++EC++[.iResumeThrow(FV,KV,EV),.iRSP(Vr)]
+  }
   compExp(.cSusp(Lc,T,E,Tp),OLc,Vr,Brks,_Last,Ctx) => valof{
     (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
     (TC,TV) = bindExpToVar(T,Lc,Brks,.notLast,Ctx);
