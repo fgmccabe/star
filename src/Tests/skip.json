@@ -1,15 +1,17 @@
 {
-  "sbc-test": [
-    "test.act0",
-    "test.ar1",
-    "test.do10",
-    "test.e",
-    "test.e1",
-    "test.e2",
-    "test.lftap4",
-    "test.rc3",
-    "test.stats",
-    "test.w",
-    "test.wordle"
-  ]
+  "sbc-test": {
+    "expect-fail": {
+      "test.act0": "compile",
+      "test.ar1": "compile",
+      "test.do10": "compile",
+      "test.e": "compile",
+      "test.e1": "compile",
+      "test.e2": "compile",
+      "test.lftap4": "run",
+      "test.rc3": "compile",
+      "test.stats": "compile",
+      "test.w": "run",
+      "test.wordle": "run"
+    }
+  }
 }

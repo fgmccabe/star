@@ -1,2 +1,4 @@
 #!/bin/bash
-sbc -r test-repo/ $1 && ../../Build/src/Engine/star -r test-repo/ $1
+# exit 2 = compilation failed, 3 = running the compiled program failed
+sbc -r test-repo/ $1 || exit 2
+../../Build/src/Engine/star -r test-repo/ $1 || exit 3

@@ -1,2 +1,4 @@
 #!/bin/bash
-../../cmake-build-debug/src/Engine/star star.compiler -R test-repo/ $1 && ../../cmake-build-debug/src/Engine/star -r ./test-repo/ $1
+# exit 2 = compilation failed, 3 = running the compiled program failed
+../../cmake-build-debug/src/Engine/star star.compiler -R test-repo/ $1 || exit 2
+../../cmake-build-debug/src/Engine/star -r ./test-repo/ $1 || exit 3

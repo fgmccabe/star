@@ -12,20 +12,95 @@ tester = f"{testDir}/sbc-test"
 tracing = False
 ignore_failures = False
 skip_file = f"{testDir}skip.json"
+timeout = None
 
-def loadSkipList(tester):
-    "Return the set of test names to skip for the tester's basename, from skip_file."
+usage = """testRunner [options]
+
+  --tester=<script>     test script to run on each package (default sbc-test)
+  --test=<pkg>          add one package to the run; repeatable
+  --all                 run every package in the catalog
+  --filter=<regexp>     run the catalog packages matching <regexp>
+  --ignore-failures     keep going after a failure and report at the end
+  --skip-file=<path>    expectations file (default skip.json)
+  --timeout=<seconds>   give up on a test that takes longer (default: wait)
+  --tracing             show each command and its output
+
+A tester reports which phase failed through its exit status: 2 for a
+compilation failure, 3 for a failure running the compiled program. Any other
+non-zero status is a failure of an unknown phase, and a test stopped by
+--timeout fails in the phase "timeout".
+
+The expectations file maps a tester's basename to the tests it is not
+expected to pass, under the key "*" for every tester:
+
+  { "sbc-test": { "skip": ["test.a"],
+                  "expect-fail": { "test.b": "compile", "test.c": "run" } },
+    "sci-test": { "like": "sc-test" } }
+
+A skipped test is not run. An expect-fail test is run, and a failure in the
+named phase is reported without failing the run; passing, or failing in
+another phase, is a failure, since the entry is then stale. The phase may be
+"any", and an expect-fail list rather than an object means "any" throughout.
+"like" inherits another tester's lists. A bare list of names, as the file
+used to hold, is read as "skip"."""
+
+# How a tester reports which phase failed. timedOut is ours, not a tester's.
+timedOut = -1
+phases = {2: "compile", 3: "run", timedOut: "timeout"}
+
+def phaseOf(returnCode):
+    "The phase a tester's exit status names, or None if it names none."
+    return phases.get(returnCode)
+
+def phaseName(phase):
+    return "an unknown phase" if phase is None else phase
+
+def withPhase(pkg, phase):
+    return pkg if phase is None else f"{pkg} ({phase})"
+
+def expectedPhases(xfail):
+    "Normalize an expect-fail list or object to a name -> expected phase map."
+    if isinstance(xfail, list):
+        return {nm: "any" for nm in xfail}
+    return dict(xfail)
+
+def testerLists(skips, name, seen):
+    "The (skip set, expect-fail map) one key of the expectations file contributes."
+    entry = skips.get(name)
+    if entry is None:
+        return set(), {}
+    if isinstance(entry, list):          # the original format: skips only
+        return set(entry), {}
+    if name in seen:
+        print(f"expectations for {name} inherit from themselves")
+        sys.exit(2)
+    seen.add(name)
+    skip = set(entry.get("skip", []))
+    xfail = expectedPhases(entry.get("expect-fail", []))
+    like = entry.get("like")
+    if like is not None:
+        inhSkip, inhXfail = testerLists(skips, like, seen)
+        skip |= inhSkip
+        inhXfail.update(xfail)           # the inheritor's own phase wins
+        xfail = inhXfail
+    return skip, xfail
+
+def loadExpectations(tester):
+    "Return (skipped names, expected-failure phases) for the tester's basename."
     if not os.path.exists(skip_file):
-        return set()
+        return set(), {}
     with open(skip_file) as f:
         skips = json.load(f)
-    tester_name = os.path.basename(tester)
-    return set(skips.get(tester_name, [])) | set(skips.get("*", []))
+    mySkip, myXfail = testerLists(skips, os.path.basename(tester), set())
+    allSkip, allXfail = testerLists(skips, "*", set())
+    allXfail.update(myXfail)
+    return mySkip | allSkip, allXfail
 
 def main(argv):
-    global tracing,tester,ignore_failures,skip_file
+    global tracing,tester,ignore_failures,skip_file,timeout
 
     pkgs = []
+    whole_catalog = False
 
     try:
         opts,args = getopt.getopt(argv,"",["test=",
@@ -35,6 +110,7 @@ def main(argv):
 					   "filter=",
                                            "ignore-failures",
                                            "skip-file=",
+                                           "timeout=",
                                            "tracing"])
     except getopt.GetoptError as e:
         print (e.msg)
@@ -49,6 +125,7 @@ def main(argv):
             pkgs.append(arg)
         elif opt == '--all':
             print ("Open ",testDir+'catalog')
+            whole_catalog = True
             with open(testDir+'catalog') as cat:
                 catalog = json.load(cat)
 
@@ -64,14 +141,18 @@ def main(argv):
             ignore_failures = True
         elif opt == "--skip-file":
             skip_file = arg
+        elif opt == "--timeout":
+            timeout = float(arg)
         elif opt in ['-d','--tracing']:
             tracing = True
 
-    skipped_tests = loadSkipList(tester)
+    skipped_tests,expected_failures = loadExpectations(tester)
 
     print ("Run tests on ",pkgs)
     failures = []
     skipped = []
+    expected = []
+    unexpected = []
     for pkg in pkgs:
         if pkg in skipped_tests:
             print ("Skipping:",pkg)
@@ -81,15 +162,42 @@ def main(argv):
         print ("Testing:",pkg)
 
         return_code = runTest(pkg)
+        phase = phaseOf(return_code)
 
-        if return_code!=0:
-            print ("test on ",pkg," failed")
+        if pkg in expected_failures:
+            want = expected_failures[pkg]
+            # Passing, or failing in another phase, makes the entry stale -
+            # which is the whole point of listing it rather than skipping it.
+            if return_code==0:
+                print ("test on ",pkg," passed unexpectedly")
+                unexpected.append(pkg)
+            elif want=="any" or want==phase:
+                print ("test on ",pkg,f" failed in {phaseName(phase)}, as expected")
+                expected.append(withPhase(pkg,phase))
+                continue
+            else:
+                print ("test on ",pkg,f" failed in {phaseName(phase)}, expected {want}")
+                unexpected.append(withPhase(pkg,phase))
+            if not ignore_failures:
+                sys.exit(1)
+        elif return_code!=0:
+            print ("test on ",pkg,f" failed in {phaseName(phase)}")
             if not ignore_failures:
                 sys.exit(1)
             else:
-                failures.append(pkg)
+                failures.append(withPhase(pkg,phase))
+    # Only the whole catalog can tell an expectation apart from a test that has
+    # been renamed or dropped.
+    if whole_catalog:
+        stale = sorted((skipped_tests | set(expected_failures)) - set(pkgs))
+        if stale != []:
+            print (stale, "expectations name tests that are not in the catalog")
     if skipped != []:
         print (skipped, "tests skipped")
+    if expected != []:
+        print (expected, "tests failed as expected")
+    if unexpected != []:
+        print (unexpected, "tests did not fail as expected")
     if failures != []:
         print (failures, "tests failed to complete")
 
@@ -97,18 +205,23 @@ def main(argv):
 def runTest(Pkg):
     "Run a test on a package from using a script"
     global tester
-    
+
     if tracing:
         print ("perform ",tester, Pkg)
     try:
         out = subprocess.check_output([tester,Pkg],
-                                      stderr=subprocess.STDOUT)
+                                      stderr=subprocess.STDOUT,
+                                      timeout=timeout)
         if tracing:
             print(out.decode('utf-8'))
         return 0
     except subprocess.CalledProcessError as err:
         print('\033[31m'+err.output.decode('utf-8')+'\033[0m')
         return err.returncode
+    except subprocess.TimeoutExpired as err:
+        if err.output is not None:
+            print('\033[31m'+err.output.decode('utf-8')+'\033[0m')
+        return timedOut
 
 if __name__ == "__main__":
     main(sys.argv[1:])
