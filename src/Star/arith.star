@@ -19,8 +19,8 @@ star.arith{
     X-Y => _int_minus(X,Y).
     zero = 0.
     X*Y => _int_times(X,Y).
-    X/Y => (try _int_div(X,Y) catch {_ => throw .exception("divide by zero")}).
-    X%Y => (try _int_mod(X,Y) catch {_ => throw .exception("divide by zero")}).
+    X/Y => (try _int_div(X,Y) catch {(_:errorCode) => throw .exception("divide by zero")}).
+    X%Y => (try _int_mod(X,Y) catch {(_:errorCode) => throw .exception("divide by zero")}).
     one = 1.
     __minus(Ix) => _int_minus(0,Ix).
   }.
@@ -47,7 +47,7 @@ star.arith{
   }
 
   public implementation format[integer] => {
-    _format(X,F) => (try _int_format(X,F) catch {_ => "bad format"}).
+    _format(X,F) => (try _int_format(X,F) catch {(_:errorCode) => "bad format"}).
   }
 
   public implementation arith[bigint] => {
@@ -97,7 +97,7 @@ star.arith{
   }
 
   public implementation format[bigint] => {
-    _format(X,F) => (try _big_format(X,F) catch {_ => "bad format"}).
+    _format(X,F) => (try _big_format(X,F) catch { .eINVAL => "bad format"}).
   }
 
   -- implement standard contracts for floats
@@ -107,8 +107,8 @@ star.arith{
     zero = 0.0.
 
     X*Y => _flt_times(X,Y).
-    X/Y => (try _flt_div(X,Y) catch {_ => throw .exception("divide by zero")}).
-    X%Y => (try _flt_mod(X,Y) catch {_ => throw .exception("divide by zero")}).
+    X/Y => (try _flt_div(X,Y) catch { .divZero => throw .exception("divide by zero")}).
+    X%Y => (try _flt_mod(X,Y) catch { .divZero => throw .exception("divide by zero")}).
     one = 1.0.
     __minus(Dx) => _flt_minus(0.0,Dx).
   }
@@ -161,7 +161,7 @@ star.arith{
   }
 
   public implementation format[float] => {
-    _format(X,F) => (try _flt_format(X,F) catch {_ => "bad format"}).
+    _format(X,F) => (try _flt_format(X,F) catch { .eINVAL => "bad format"}).
   }
 
   public (+=):all e ~~ arith[e] |= (ref e,e){}.
@@ -185,7 +185,7 @@ star.arith{
   public sqrt:(float)=>float throws exception.
   sqrt(X) => (try
     _sqrt(X)
-    catch { _ => throw .exception("imaginary number")}).
+    catch { (_:errorCode) => throw .exception("imaginary number")}).
 
   public ln:(float)=>float.
   ln(X) => _ln(X).

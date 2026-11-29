@@ -217,9 +217,7 @@ closureEntry(Map,Lc,Name,Tp,Extra,Map,_Opts,[ClEntry|Exx],Exx) :-
   genVars(Tps,Args),
   length(Args,Ar),
   funResType(ATp,ResTp),
-  (funExType(Tp,ErTp), \+deRef(ErTp,voidType) ->
-   Call = xcll(Lc,lbl(Prog,Ar),Args,ResTp,ErTp);
-   Call = cll(Lc,lbl(Prog,Ar),Args,ResTp)),
+  Call = cll(Lc,lbl(Prog,Ar),Args,ResTp),
   (Extra = [] ->
    genVar("ϕ",tplType([]),FrVr),
    Ar1 is Ar+1,
@@ -235,9 +233,7 @@ closureProc(Map,Lc,Name,Tp,Extra,Map,Opts,[ClEntry|Exx],Exx) :-
   realArgTypes(ATp,Tps),
   genVars(Tps,Args),
   length(Args,Ar),
-  (isThrowingType(Tp,_,ErTp) ->
-   Call = perf(Lc,xcll(Lc,lbl(Prog,Ar),Args,voidType,ErTp));
-   Call = perf(Lc,cll(Lc,lbl(Prog,Ar),Args,voidType))),
+  Call = perf(Lc,cll(Lc,lbl(Prog,Ar),Args,voidType)),
   (Extra = [] ->
    genVar("ϕ",tplType([]),FrVr),
    Ar1 is Ar+1,
@@ -252,10 +248,10 @@ extendFunType(Tp,Extra,ETp) :-
   extendFunTp(DTp,Extra,ETp).
 
 extendFunTp(Tp,[],Tp):-!.
-extendFunTp(funType(AT,Rt,ErTp),Extra,funType(NEls,Rt,ErTp)) :-!,
+extendFunTp(funType(AT,Rt),Extra,funType(NEls,Rt)) :-!,
   extendTplTp(Extra,Anons),!,
   concat(Anons,AT,NEls).
-extendFunTp(prcType(AT,ErTp),Extra,prcType(NEls,ErTp)) :-!,
+extendFunTp(prcType(AT),Extra,prcType(NEls)) :-!,
   extendTplTp(Extra,Anons),!,
   concat(Anons,AT,NEls).
 extendFunTp(allType(V,T),Extra,allType(V,NT)) :-!,
@@ -428,13 +424,10 @@ liftExp(open(_,E,_),Exp,Q,Qx,Map,Opts,Ex,Exx) :-!,
   liftExp(E,Exp,Q,Qx,Map,Opts,Ex,Exx).
 liftExp(apply(Lc,Op,tple(_,A),Tp),Call,Q,Qx,Map,Opts,Ex,Exx) :-!,
   liftExps(A,LA,[],Q,Q1,Map,Opts,Ex,Ex1),
-  trExpCallOp(Lc,Op,Tp,nothrow,LA,Call,Q1,Qx,Map,Opts,Ex1,Exx).
+  trExpCallOp(Lc,Op,Tp,LA,Call,Q1,Qx,Map,Opts,Ex1,Exx).
 liftExp(capply(Lc,Op,tple(_,A),Tp),Call,Q,Qx,Map,Opts,Ex,Exx) :-!,
   liftExps(A,LA,[],Q,Q1,Map,Opts,Ex,Ex1),
-  trExpCallOp(Lc,Op,Tp,nothrow,LA,Call,Q1,Qx,Map,Opts,Ex1,Exx).
-liftExp(tapply(Lc,Op,tple(_,A),Tp,ErTp),Call,Q,Qx,Map,Opts,Ex,Exx) :-!,
-  liftExps(A,LA,[],Q,Q1,Map,Opts,Ex,Ex1),
-  trExpCallOp(Lc,Op,Tp,throw(ErTp),LA,Call,Q1,Qx,Map,Opts,Ex1,Exx).
+  trExpCallOp(Lc,Op,Tp,LA,Call,Q1,Qx,Map,Opts,Ex1,Exx).
 liftExp(tdot(Lc,R,Ix,Tp),nth(Lc,Rc,Ix,Tp),Q,Qx,Map,Opts,Ex,Exx) :-!,
   liftExp(R,Rc,Q,Qx,Map,Opts,Ex,Exx).
 liftExp(case(Lc,Bnd,Cses,Tp),Result,Q,Qx,Map,Opts,Ex,Exx) :-!,
@@ -446,14 +439,20 @@ liftExp(case(Lc,Bnd,Cses,Tp),Result,Q,Qx,Map,Opts,Ex,Exx) :-!,
    genVar("_C",BTp,V),
    caseMatcher(Lc,V,Cases,Tp,Map,Res),
    Result = ltt(Lc,V,Bound,Res)).
-liftExp(try(Lc,B,ErTp,H),tryX(Lc,BB,E,HH),Q,Qx,Map,Opts,Ex,Exx) :-
+liftExp(try(Lc,B,Tk,H),tryX(Lc,BB,KK,E,HH),Q,Qx,Map,Opts,Ex,Exx) :-
   typeOfCanon(B,Tp),
-  liftExp(B,BB,Q,Q1,Map,Opts,Ex,Ex1),
-  genVar("_E",ErTp,E),
+  liftExp(Tk,KK,Q,Q0,Map,Opts,Ex,Ex0),
+  liftExp(B,BB,Q0,Q1,Map,Opts,Ex0,Ex1),
+  typeOfCanon(Tk,ExTp),
+  genVar("_E",ExTp,E),
   liftCases(H,Cases,Q1,Qx,Map,Opts,transform:liftExp,Ex1,Exx),
   caseMatcher(Lc,E,Cases,Tp,Map,HH).
-liftExp(throw(Lc,E,_),thrw(Lc,EE),Q,Qx,Map,Opts,Ex,Exx) :- !,
-  liftExp(E,EE,Q,Qx,Map,Opts,Ex,Exx).
+liftExp(throw(Lc,Tk,E,_ErTp),thrw(Lc,KK,EE),Q,Qx,Map,Opts,Ex,Exx) :- !,
+  liftExp(Tk,KK,Q,Q0,Map,Opts,Ex,Ex1),
+  liftExp(E,EE,Q0,Qx,Map,Opts,Ex1,Exx).
+liftExp(escapeCall(Lc,Op,tple(_,Args),Tp,Tk),xecll(Lc,Op,LA,Tp,KK),Q,Qx,Map,Opts,Ex,Exx) :- !,
+  liftExp(Tk,KK,Q,Q0,Map,Opts,Ex,Ex1),
+  liftExps(Args,LA,[],Q0,Qx,Map,Opts,Ex1,Exx).
 liftExp(cell(Lc,In),cel(Lc,CellV),Q,Qx,Map,Opts,Ex,Exx) :- !,
   liftExp(In,CellV,Q,Qx,Map,Opts,Ex,Exx).
 liftExp(deref(Lc,In,Tp),get(Lc,CellV,Tp),Q,Qx,Map,Opts,Ex,Exx) :- !,
@@ -482,6 +481,10 @@ liftExp(task(Lc,A,_),tsk(Lc,F),Q,Qx,Map,Opts,Ex,Exx) :-
 liftExp(resume(Lc,T,M,Tp),resme(Lc,TT,MM,Tp),Q,Qx,Map,Opts,Ex,Exx) :-
   liftExp(T,TT,Q,Q1,Map,Opts,Ex,Ex1),
   liftExp(M,MM,Q1,Qx,Map,Opts,Ex1,Exx).
+liftExp(resumeThrow(Lc,F,Tk,E,Tp),rsmThrw(Lc,FF,KK,EE,Tp),Q,Qx,Map,Opts,Ex,Exx) :- !,
+  liftExp(F,FF,Q,Q1,Map,Opts,Ex,Ex1),
+  liftExp(Tk,KK,Q1,Q2,Map,Opts,Ex1,Ex2),
+  liftExp(E,EE,Q2,Qx,Map,Opts,Ex2,Exx).
 liftExp(suspend(Lc,T,M,Tp),susp(Lc,TT,MM,Tp),Q,Qx,Map,Opts,Ex,Exx) :-
   liftExp(T,TT,Q,Q1,Map,Opts,Ex,Ex1),
   liftExp(M,MM,Q1,Qx,Map,Opts,Ex1,Exx).
@@ -550,13 +553,16 @@ liftAction(doCase(Lc,B,Cs,_),Reslt,Q,Qx,Map,Opts,Ex,Exx) :-!,
    genVar("_C",Tp,V),
    actionCaseMatcher(Lc,V,Cases,Map,Rslt),
    Reslt = seq(Lc,defn(Lc,V,BB),Rslt)).
-liftAction(doTry(Lc,B,ErTp,H),aTry(Lc,BB,E,HH),Q,Qx,Map,Opts,Ex,Exx) :-
-  liftAction(B,BB,Q,Q1,Map,Opts,Ex,Ex1),
+liftAction(doTry(Lc,B,Tk,H),aTry(Lc,BB,KK,E,HH),Q,Qx,Map,Opts,Ex,Exx) :-
+  liftExp(Tk,KK,Q,Q0,Map,Opts,Ex,Ex0),
+  liftAction(B,BB,Q0,Q1,Map,Opts,Ex0,Ex1),
   liftCases(H,Cases,Q1,Qx,Map,Opts,transform:liftAction,Ex1,Exx),
-  genVar("_E",ErTp,E),
+  typeOfCanon(Tk,ExTp),
+  genVar("_E",ExTp,E),
   actionCaseMatcher(Lc,E,Cases,Map,HH).
-liftAction(doThrow(Lc,E),aThrow(Lc,EE),Q,Qx,Map,Opts,Ex,Exx) :-
-  liftExp(E,EE,Q,Qx,Map,Opts,Ex,Exx).
+liftAction(doThrow(Lc,Tk,E),aThrow(Lc,KK,EE),Q,Qx,Map,Opts,Ex,Exx) :-
+  liftExp(Tk,KK,Q,Q0,Map,Opts,Ex,Ex1),
+  liftExp(E,EE,Q0,Qx,Map,Opts,Ex1,Exx).
 liftAction(doExp(Lc,E),perf(Lc,Exp),Q,Qx,Map,Opts,Ex,Exx) :-
   liftExp(E,Exp,Q,Qx,Map,Opts,Ex,Exx).
 liftAction(XX,nop(Lc),Q,Q,_,_,Ex,Ex) :-!,
@@ -658,15 +664,13 @@ implementVarExp(localFun(_Fn,Closure,Ar,ThVr,Tp),Lc,_,_,clos(Closure,Ar1,Vr,Tp),
 implementVarExp(_Other,Lc,Nm,Tp,idnt(Nm,Tp),_,_,Q,Q) :-
   reportError("cannot handle %s in expression",[id(Nm)],Lc).
 
-trExpCallOp(Lc,v(_,Nm,_),Tp,nothrow,Args,ecll(Lc,Nm,Args,Tp),Qx,Qx,_,_,Ex,Ex) :-
+trExpCallOp(Lc,v(_,Nm,_),Tp,Args,ecll(Lc,Nm,Args,Tp),Qx,Qx,_,_,Ex,Ex) :-
   isEscape(Nm),!.
-trExpCallOp(Lc,v(_,Nm,_),Tp,throw(ErTp),Args,xecll(Lc,Nm,Args,Tp,ErTp),Qx,Qx,_,_,Ex,Ex) :-
-  isEscape(Nm),!.
-trExpCallOp(Lc,v(_,Nm,_),Tp,Throwing,Args,Exp,Q,Qx,Map,Opts,Ex,Exx) :-
+trExpCallOp(Lc,v(_,Nm,_),Tp,Args,Exp,Q,Qx,Map,Opts,Ex,Exx) :-
   lookupVar(Map,Nm,Reslt),
   Reslt\=notInMap,!,
-  implementFunCall(Lc,Reslt,Nm,Args,Tp,Throwing,Exp,Q,Qx,Map,Opts,Ex,Exx).
-trExpCallOp(_Lc,enm(Lc,Nm,Tp),_,_,As,Exp,Qx,Qx,Map,_Opts,Exx,Exx) :-
+  implementFunCall(Lc,Reslt,Nm,Args,Tp,Exp,Q,Qx,Map,Opts,Ex,Exx).
+trExpCallOp(_Lc,enm(Lc,Nm,Tp),_,As,Exp,Qx,Qx,Map,_Opts,Exx,Exx) :-
   liftCons(Lc,Nm,Tp,As,Exp,Map).
 % trExpCallOp(_Lc,enm(Lc,Nm,_Tp),_,_,Args,Exp,Qx,Qx,Map,_Opts,Exx,Exx) :-
 %   lookupVar(Map,Nm,Reslt),
@@ -676,44 +680,26 @@ trExpCallOp(_Lc,enm(Lc,Nm,Tp),_,_,As,Exp,Qx,Qx,Map,_Opts,Exx,Exx) :-
 %    Arity is Ar+1,
 %    Exp = ctpl(lbl(Nm,Arity),[ThV|Args]);
 %    reportError("cannot handle constructor %s",[id(Nm)],Lc)).
-trExpCallOp(Lc,Op,Tp,nothrow,A,ocall(Lc,Rc,A,Tp),Q,Qx,Map,Opts,Ex,Exx) :-
-  liftExp(Op,Rc,Q,Qx,Map,Opts,Ex,Exx).
-trExpCallOp(Lc,Op,Tp,throw(ErTp),A,xocall(Lc,Rc,A,Tp,ErTp),Q,Qx,Map,Opts,Ex,Exx) :-
+trExpCallOp(Lc,Op,Tp,A,ocall(Lc,Rc,A,Tp),Q,Qx,Map,Opts,Ex,Exx) :-
   liftExp(Op,Rc,Q,Qx,Map,Opts,Ex,Exx).
 
-implementFunCall(Lc,localFun(Fn,_,Ar,ThVr,_),_,Args,Tp,nothrow,cll(Lc,lbl(Fn,Ar2),XArgs,Tp),Q,Qx,Map,Opts,Ex,Ex) :-
+implementFunCall(Lc,localFun(Fn,_,Ar,ThVr,_),_,Args,Tp,cll(Lc,lbl(Fn,Ar2),XArgs,Tp),Q,Qx,Map,Opts,Ex,Ex) :-
   liftVar(Lc,ThVr,Vr,Map,Opts,Q,Qx),
   concat([Vr],Args,XArgs),
   Ar2 is Ar+1.
-implementFunCall(Lc,localFun(Fn,_,Ar,ThVr,_),_,Args,Tp,throw(ErTp),xcll(Lc,lbl(Fn,Ar2),XArgs,Tp,ErTp),Q,Qx,Map,Opts,Ex,Ex) :-
-  liftVar(Lc,ThVr,Vr,Map,Opts,Q,Qx),
-  concat([Vr],Args,XArgs),
-  Ar2 is Ar+1.
-implementFunCall(Lc,moduleFun(Fn,_,Ar,Tp),_,Args,_Tp,nothrow,
+implementFunCall(Lc,moduleFun(Fn,_,Ar,Tp),_,Args,_Tp,
 		 cll(Lc,lbl(Fn,Ar),Args,Tp),Qx,Qx,_,_,Ex,Ex).
-implementFunCall(Lc,moduleFun(Fn,_,Ar,Tp),_,Args,_Tp,throw(ErTp),
-		 xcll(Lc,lbl(Fn,Ar),Args,Tp,ErTp),Qx,Qx,_,_,Ex,Ex).
-implementFunCall(Lc,moduleVar(Fn,Tp),_,Args,RTp,nothrow,
+implementFunCall(Lc,moduleVar(Fn,Tp),_,Args,RTp,
 		 ocall(Lc,idnt(Fn,Tp),Args,RTp),Qx,Qx,_,_,Ex,Ex).
-implementFunCall(Lc,moduleVar(Fn,Tp),_,Args,RTp,throw(ErTp),
-		 xocall(Lc,idnt(Fn,Tp),Args,RTp,ErTp),Qx,Qx,_,_,Ex,Ex).
-implementFunCall(Lc,thunkArg(ThVr,Lbl,_),_,Args,Tp,nothrow,
+implementFunCall(Lc,thunkArg(ThVr,Lbl,_),_,Args,Tp,
 		 ocall(Lc,cll(Lc,Lbl,[ThV],OTp),Args,Tp),Q,Qx,Map,Opts,Ex,Ex) :-
   tipeOf(ThVr,ATp),
-  OTp = funType([ATp],Tp,voidType),
+  OTp = funType([ATp],Tp),
   liftVar(Lc,ThVr,ThV,Map,Opts,Q,Qx).
-implementFunCall(Lc,thunkArg(ThVr,Lbl,_),_,Args,Tp,throw(ErTp),
-		 xocall(Lc,cll(Lc,Lbl,[ThV],OTp),Args,Tp,ErTp),Q,Qx,Map,Opts,Ex,Ex):-
-  tipeOf(ThVr,ATp),
-  OTp = funType([ATp],Tp,voidType),
-  liftVar(Lc,ThVr,ThV,Map,Opts,Q,Qx).
-implementFunCall(Lc,labelArg(_,Ix,ThVr,OTp),_,Args,Tp,nothrow,
+implementFunCall(Lc,labelArg(_,Ix,ThVr,OTp),_,Args,Tp,
 		 ocall(Lc,nth(Lc,ThV,Ix,OTp),Args,Tp),Q,Qx,Map,Opts,Ex,Ex) :-
   liftVar(Lc,ThVr,ThV,Map,Opts,Q,Qx).
-implementFunCall(Lc,labelArg(_,Ix,ThVr,OTp),_,Args,Tp,throw(ErTp),
-		 xocall(Lc,nth(Lc,ThV,Ix,OTp),Args,Tp,ErTp),Q,Qx,Map,Opts,Ex,Ex) :-
-  liftVar(Lc,ThVr,ThV,Map,Opts,Q,Qx).
-implementFunCall(Lc,notInMap,Nm,Args,Tp,_,ocall(Lc,idnt(Nm,Tp),Args,Tp),Q,Q,_Map,_Opts,Ex,Ex) :-
+implementFunCall(Lc,notInMap,Nm,Args,Tp,ocall(Lc,idnt(Nm,Tp),Args,Tp),Q,Q,_Map,_Opts,Ex,Ex) :-
   reportError("cannot compile unknown function %s",[id(Nm)],Lc).
 
 liftCases([],[],Qx,Qx,_Map,_Opts,_,Exx,Exx) :- !.
@@ -951,7 +937,7 @@ liftFreeThunk(Lc,Nm,LclNm,Tp,ThVr,Exp,Fx,Q,Map,Opts,[ThDf|Ex],Exx) :-
   savType(Tp,STp),
   Vr = idnt(Nm,STp),
   genVar("ϕ",Tp,SvVl),
-  ThDf = fnDef(Lc,LclNm,hard,funType([FrTp],Tp,voidType),
+  ThDf = fnDef(Lc,LclNm,hard,funType([FrTp],Tp),
 	       [ThVr],
 	       vlof(Lc,seq(Lc,
 			   defn(Lc,Vr,nth(Lc,ThVr,Fx,Tp)),

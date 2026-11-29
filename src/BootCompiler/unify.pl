@@ -22,13 +22,11 @@ sm(tpFun(Nm,Ar),tpFun(Nm,Ar),_,_).
 sm(tpExp(O1,A1),tpExp(O2,A2),Lc,Env) :- sameType(O1,O2,Lc,Env), sameType(A1,A2,Lc,Env).
 sm(valType(A1),valType(A2),Lc,Env) :- sameType(A1,A2,Lc,Env).
 sm(tplType(A1),tplType(A2),Lc,Env) :- smList(A1,A2,Lc,Env).
-sm(funType(A1,R1,E1),funType(A2,R2,E2),Lc,Env) :-
+sm(funType(A1,R1),funType(A2,R2),Lc,Env) :-
   sameType(R1,R2,Lc,Env),
-  smList(A2,A1,Lc,Env),
-  sameType(E1,E2,Lc,Env).
-sm(prcType(A1,E1),prcType(A2,E2),Lc,Env) :-
-  smList(A2,A1,Lc,Env),
-  sameType(E1,E2,Lc,Env).
+  smList(A2,A1,Lc,Env).
+sm(prcType(A1),prcType(A2),Lc,Env) :-
+  smList(A2,A1,Lc,Env).
 sm(typeLambda(A1,R1),typeLambda(A2,R2),Lc,Env) :- sameType(R1,R2,Lc,Env), sameType(A2,A1,Lc,Env).
 sm(consType(A1,R1),consType(A2,R2),Lc,Env) :-
   sameType(R1,R2,Lc,Env), smList(A1,A2,Lc,Env).
@@ -67,10 +65,11 @@ sameLength(L1,L2) :- length(L1,L), length(L2,L).
 sameConstraint(C1,C2,Lc,Env) :-
   sameContract(C1,C2,Lc,Env),!.
 sameConstraint(C1,C2,Lc,Env) :-
-  sameImplements(C1,C2,Lc,Env).
+  sameImplements(C1,C2,Lc,Env),!.
+sameConstraint(raises(T1),raises(T2),Lc,Env) :-!,
+  sameType(T1,T2,Lc,Env).
 sameConstraint(implicit(Nm,T1),implicit(Nm,T2),Lc,Env) :-
   sameType(T1,T2,Lc,Env).
-
 
 sameContract(conTract(Nm,A1,D1),conTract(Nm,A2,D2),Lc,Env) :-
   smpTps(A1,Lc,Env,[],_,AA1),
@@ -181,13 +180,11 @@ smpTp(valType(T),Lc,Env,C,Cx,valType(Tp)) :-
   simplifyType(T,Lc,Env,C,Cx,Tp).
 smpTp(tplType(A),Lc,Env,C,Cx,tplType(As)) :-
   smpTps(A,Lc,Env,C,Cx,As).
-smpTp(funType(L,R,E),Lc,Env,C,Cx,funType(Ls,Rs,Es)) :-
+smpTp(funType(L,R),Lc,Env,C,Cx,funType(Ls,Rs)) :-
   smpTps(L,Lc,Env,C,C0,Ls),
-  simplifyType(R,Lc,Env,C0,C1,Rs),
-  simplifyType(E,Lc,Env,C1,Cx,Es).
-smpTp(prcType(L,E),Lc,Env,C,Cx,prcType(Ls,Es)) :-
-  smpTps(L,Lc,Env,C,C0,Ls),
-  simplifyType(E,Lc,Env,C0,Cx,Es).
+  simplifyType(R,Lc,Env,C0,Cx,Rs).
+smpTp(prcType(L),Lc,Env,C,Cx,prcType(Ls)) :-
+  smpTps(L,Lc,Env,C,Cx,Ls).
 smpTp(consType(L,R),Lc,Env,C,Cx,consType(Ls,Rs)) :-
   smpTps(L,Lc,Env,C,C0,Ls),
   simplifyType(R,Lc,Env,C0,Cx,Rs).
@@ -233,6 +230,8 @@ smpCon(implementsFace(L,R),Lc,Env,C,Cx,implementsFace(Ls,Rs)) :-
   simplifyType(R,Lc,Env,C0,Cx,Rs).
 smpCon(implicit(Nm,T),Lc,Env,C,Cx,implicit(Nm,Ts)) :-
   simplifyType(T,Lc,Env,C,Cx,Ts).
+smpCon(raises(T),Lc,Env,C,Cx,raises(Ts)) :-
+  simplifyType(T,Lc,Env,C,Cx,Ts).
 
 bind(tVar(Curr,Con,VLc,Nm,Id),Tp,Lc) :- !,
   \+varIsIn(tVar(Curr,Con,_,Nm,Id),Tp),
@@ -265,12 +264,16 @@ occIn(Id,tpExp(O,_)) :- occIn(Id,O),!.
 occIn(Id,tpExp(_,A)) :- occIn(Id,A),!.
 occIn(Id,valType(I)) :- occIn(Id,I).
 occIn(Id,tplType(L)) :- occInList(Id,L).
-occIn(Id,funType(A,R,E)) :- occInList(Id,A) ; occIn(Id,R); occIn(Id,E).
-occIn(Id,prcType(A,E)) :- occInList(Id,A) ; occIn(Id,E).
+occIn(Id,funType(A,R)) :- occInList(Id,A) ; occIn(Id,R).
+occIn(Id,prcType(A)) :- occInList(Id,A).
 occIn(Id,consType(A,R)) :- occInList(Id,A) ; occIn(Id,R).
 occIn(Id,structType(Face,_)) :- occIn(Id,Face).
 occIn(Id,structType(_,R)) :- occIn(Id,R).
 occIn(Id,constrained(Tp,Con)) :- occIn(Id,Con) ; occIn(Id,Tp).
+occIn(Id,conTract(_,T,D)) :- occInList(Id,T) ; occInList(Id,D).
+occIn(Id,implementsFace(T,F)) :- occIn(Id,T) ; occIn(Id,F).
+occIn(Id,implicit(_,T)) :- occIn(Id,T).
+occIn(Id,raises(T)) :- occIn(Id,T).
 occIn(Id,typeLambda(A,_)) :- occIn(Id,A).
 occIn(Id,typeLambda(_,R)) :- occIn(Id,R).
 occIn(Id,existType(V,Tp)) :- V\=kVar(Id),occIn(Id,Tp).

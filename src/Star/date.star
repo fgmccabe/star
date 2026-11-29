@@ -14,11 +14,11 @@ star.date{
   ticks() => _ticks().
 
   public implementation display[time] => {
-    disp(.time(Tm)) => (try _formattime(Tm,"www dd/mmm/yyyy hh:MM:SS aa") catch {_ => ""}).
+    disp(.time(Tm)) => (try _formattime(Tm,"www dd/mmm/yyyy hh:MM:SS aa") catch {(_:errorCode) => ""}).
   }
 
   public implementation format[time] => {
-    _format(.time(Tm),F) => (try _formattime(Tm,F) catch {_ => "invalid format"}).
+    _format(.time(Tm),F) => (try _formattime(Tm,F) catch {(_:errorCode) => "invalid format"}).
   }
 
   public implementation equality[time] => {
@@ -41,6 +41,6 @@ star.date{
   timeDelta(.time(T1),D) => .time(T1+D).
 
   public parseTime:(string,string) => option[time].
-  parseTime(T,F) => ( try .some(.time(_parsetime(T,F))) catch { _ => .none}).
+  parseTime(T,F) => ( try .some(.time(_parsetime(T,F))) catch { (_:errorCode) => .none}).
 }
 

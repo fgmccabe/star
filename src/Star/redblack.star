@@ -229,12 +229,12 @@ star.redblack{
     }.
 
   public implementation all k,v ~~ ixfold[rbtree[k,v]->>k,v] => let{.
-    right:all x,xx ~~ (((k,v,x)=>x throws xx),x,rbtree[k,v]) => x throws xx.
+    right:all x ~~ (((k,v,x)=>x),x,rbtree[k,v]) => x.
     right(F,U,.lf) => U.
     right(F,U,.blf) => U.
     right(F,U,.nd(_,L,K,V,R)) => right(F,F(K,V,right(F,U,R)),L).
 
-    left:all x,xx ~~ (((k,v,x)=>x throws xx),x,rbtree[k,v]) => x throws xx.
+    left:all x ~~ (((k,v,x)=>x),x,rbtree[k,v]) => x.
     left(F,U,.lf) => U.
     left(F,U,.nd(_,L,K,V,R)) => left(F,F(K,V,left(F,U,L)),R).
   .} in {
@@ -243,7 +243,7 @@ star.redblack{
   }
 
   public implementation all k,v ~~ iter[rbtree[k,v]->>keyval[k,v]] => let{.
-    iter:all x,xx ~~ (rbtree[k,v],x,(keyval[k,v],x)=>x throws xx)=>x throws xx.
+    iter:all x ~~ (rbtree[k,v],x,(keyval[k,v],x)=>x)=>x.
     iter(.lf,St,_) => St.
     iter(.nd(_,L,K,V,R),St,F) =>
       iter(R,F(K->V,iter(L,St,F)),F).
@@ -277,17 +277,17 @@ star.redblack{
   }
 
   public implementation all k,v ~~ equality[k],comp[k] |=
-    coercion[cons[keyval[k,v]],rbtree[k,v] ->> void] => {
+    coercion[cons[keyval[k,v]],rbtree[k,v]] => {
       _coerce(L) => foldRight((K->V,M)=>insert(M,K,V),.lf,L).
     }.
 
   public implementation all k,v ~~ equality[k],comp[k] |=
-    coercion[rbtree[k,v],cons[keyval[k,v]] ->> void] => {
+    coercion[rbtree[k,v],cons[keyval[k,v]]] => {
       _coerce(T) => pairs(T,[])
     }.
 
   public implementation all k,v,w ~~ ixmap[rbtree->>k,v,w] => let{.
-    ixMap:all xx ~~ (rbtree[k,v],((k,v)=>w throws xx)) => rbtree[k,w] throws xx.
+    ixMap:(rbtree[k,v],((k,v)=>w)) => rbtree[k,w].
     ixMap(.lf,_) => .lf.
     ixMap(.nd(Cl,L,K,V,R),f) => .nd(Cl,ixMap(L,f),K,f(K,V),ixMap(R,f)).
   .} in{

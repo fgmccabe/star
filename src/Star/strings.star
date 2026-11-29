@@ -58,7 +58,7 @@ star.strings{
   }
 
   public implementation indexed[string ->> integer,char] => {
-    _index(S,K) => (try .some(_str_charat(S,K)) catch { _ => .none}).
+    _index(S,K) => (try .some(_str_charat(S,K)) catch { (_:errorCode) => .none}).
     _put(S,K,C) => _str_set(S,K,C).
     _remove(S,K) => _str_drop(S,K).
     _empty = "".
@@ -83,27 +83,27 @@ star.strings{
     reverse(L) => _str_reverse(L).
   }
 
-  public implementation coercion[string,cons[char]->>_] => {
+  public implementation coercion[string,cons[char]] => {
     _coerce(S) => _explode(S).
   }
 
-  public implementation coercion[cons[char],string->>void] => {
+  public implementation coercion[cons[char],string] => {
     _coerce(L) => _implode(L).
   }
 
-  public implementation coercion[string,string->>void] => {
+  public implementation coercion[string,string] => {
     _coerce(S) => S.
   }
 
-  public implementation coercion[integer,char->>void] => {
+  public implementation coercion[integer,char] => {
     _coerce(S) => _int2chr(S).
   }
 
-  public implementation coercion[char,integer->>void] => {
+  public implementation coercion[char,integer] => {
     _coerce(S) => _codePoint(S).
   }
 
-  public implementation coercion[char,string->>void] => {
+  public implementation coercion[char,string] => {
     _coerce(C) => _implode(.cons(C,.nil)).
   }
 
@@ -123,13 +123,13 @@ star.strings{
   }
 
   public implementation iter[string->>char] => let{.
-    strIter:all x,xx ~~ (string,integer,integer,x,(char,x)=>x throws xx)=>x throws xx.
+    strIter:all x ~~ (string,integer,integer,x,(char,x)=>x)=>x.
     strIter(S,P,P,X,F) => X.
     strIter(S,P,L,X,F) where P<L =>
       strIter(S,P+1,L,F(nextChar(S,P),X),F).
     strIter(_,_,_,X,_) => X.
 
-    private nextChar(S,P) => ( try _str_charat(S,P) catch { _ => unreachable}).
+    private nextChar(S,P) => ( try _str_charat(S,P) catch { (_:errorCode) => unreachable}).
 
   .} in {
     _iter(Txt,X,F) => strIter(Txt,0,size(Txt),X,F)

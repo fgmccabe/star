@@ -160,5 +160,5 @@ star.peg{
       decimal >>= (E) => return 10.0**forceFloat(E)) +++ (return 1.0).
 
   forceFloat:(integer)=>float.
-  forceFloat(Ix) => (try Ix::float catch { _ => 0.0}).
+  forceFloat(Ix) => (try Ix::float catch { (_:exception) => 0.0}).
 }

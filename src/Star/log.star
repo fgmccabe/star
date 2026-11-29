@@ -36,7 +36,7 @@ star.log{
     disp(.severe) => "severe".
   }
 
-  public implementation coercion[string,logLevel->>exception] => {
+  public implementation raises exception |= coercion[string,logLevel] => {
     _coerce(Nm) => (
       case Nm in {
 	| "finest" => .finest
@@ -84,7 +84,7 @@ star.log{
 	valis _coerce(L)
       else
       valis .severe
-    } catch { _ do valis .severe }
+    } catch { (_:exception) do valis .severe }
   }
 
   public contract all x ~~ loggable[x] ::= {

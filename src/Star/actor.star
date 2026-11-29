@@ -21,7 +21,7 @@ star.actor{
 	    A(body);
 	  }
 	}
-      } catch { _ do { showMsg("Problem in actor"); valis () }}
+      } catch { (_:mboxException) do { showMsg("Problem in actor"); valis () }}
     };
     valis ()
   }

@@ -18,6 +18,7 @@
 :- use_module(operators).
 :- use_module(import).
 :- use_module(resolve).
+:- use_module(escapes).
 
 checkProgram(Prg,Pkg,Repo,Opts,PkgDecls,Canon) :-
   stdDict(Base),
@@ -208,7 +209,7 @@ checkGroups([Gp|More],Fields,Annots,Defs,Dfx,E,Ev,Publish,Viz,Dc,Dcx,Opts,Path) 
 groupLc([(_,Lc,_)|_],Lc).
 
 checkGroup([(con(N),Lc,[ConStmt])|More],[Contract|Defs],Dx,Env,Ex,Face,Publish,Viz,Dc,Dcx,Opts,Path) :-
-  parseContract(ConStmt,Env,E0,Opts,Path,[Contract|Defs],Df0,Publish,Viz,Dc,Dc0),
+  parseContract(ConStmt,Env,E0,Opts,Path,[Contract|Defs],Df0,Publish,Viz,Dc,Dc0),!,
   defineContract(N,Lc,Contract,E0,E1),
   checkGroup(More,Df0,Dx,E1,Ex,Face,Publish,Viz,Dc0,Dcx,Opts,Path).
 checkGroup([(cns(Nm),Lc,[St])|More],Defs,Dx,Env,Ex,Face,Publish,Viz,Dc,Dcx,Opts,Path) :-
@@ -277,7 +278,7 @@ defineType(_,Lc,St,_,T,T,_,_) :-
 checkOpenStmt(Stmt,Env,Ev,Opts,Path) :-
   isOpen(Stmt,Lc,Vr),!,
   newTypeVar("_",VrTp),
-  typeOfExp(Vr,VrTp,voidType,Env,E0,Rc,Opts,Path),
+  typeOfExp(Vr,VrTp,Env,E0,Rc,Opts,Path),
   faceOfType(VrTp,Lc,E0,faceType(Flds,Tps)),
   declareExported(Flds,Rc,Lc,Env,E1),
   declareExportedTypes(Tps,Rc,Lc,E1,Ev).
@@ -295,7 +296,7 @@ checkVarRules(N,Lc,Stmts,E,Ev,Defs,Dx,Face,Publish,Viz,Dc,Dcx,Opts,Path) :-
   getConstraints(ETp,Cx,ProgramType),
   declareTypeVars(Q,Lc,E0,E1),
   declareConstraints(Lc,Cx,E1,E2),
-  processStmts(Stmts,ProgramType,Rules,Deflts,Deflts,[],E2,Opts,Path),
+  processStmts(Stmts,ProgramType,Cx,Rules,Deflts,Deflts,[],E2,Opts,Path),
   qualifiedName(Path,N,LclName),
   formDefn(Rules,N,LclName,E,Ev,Tp,Cx,Defs,Dx,Publish,Viz,Dc,Dcx),
   checkOpt(Opts,traceCheck,showMsg(Lc,"type of %s:%s",[id(N),tpe(ProgramType)])).
@@ -327,23 +328,23 @@ formDefn([Rl|Eqns],Nm,LclNm,Env,Ev,Tp,Cx,[Defn|Dx],Dx,Publish,Viz,Dc,Dcx) :-
   declareVr(Lc,Nm,Tp,none,Env,Ev),
   call(Publish,Viz,var(Nm),Decl,Dc,Dcx).
 
-processStmts([],_,Defs,Defs,Dflts,Dflts,_,_,_).
-processStmts([St|More],ProgramType,Defs,Dx,Df,Dfx,E0,Opts,Path) :-
-  processStmt(St,ProgramType,Defs,D0,Df,Df0,E0,Opts,Path),!,
-  processStmts(More,ProgramType,D0,Dx,Df0,Dfx,E0,Opts,Path).
+processStmts([],_,_,Defs,Defs,Dflts,Dflts,_,_,_).
+processStmts([St|More],ProgramType,Cx,Defs,Dx,Df,Dfx,E0,Opts,Path) :-
+  processStmt(St,ProgramType,Cx,Defs,D0,Df,Df0,E0,Opts,Path),!,
+  processStmts(More,ProgramType,Cx,D0,Dx,Df0,Dfx,E0,Opts,Path).
 
-processStmt(St,ProgramType,Defs,Defx,Df,Dfx,E,Opts,Path) :-
+processStmt(St,ProgramType,Cx,Defs,Defx,Df,Dfx,E,Opts,Path) :-
   isEquation(St,Lc,L,Cond,R),!,
   checkOpt(Opts,traceCheck,meta:showMsg(Lc,"check equation %s\nagainst %s",[ast(St),tpe(ProgramType)])),
-  checkEquation(Lc,L,Cond,R,ProgramType,Defs,Defx,Df,Dfx,E,Opts,Path).
-processStmt(St,Tp,[Def|Defs],Defs,Df,Df,Env,Opts,Path) :-
+  checkEquation(Lc,L,Cond,R,ProgramType,Cx,Defs,Defx,Df,Dfx,E,Opts,Path).
+processStmt(St,Tp,_,[Def|Defs],Defs,Df,Df,Env,Opts,Path) :-
   isDefn(St,Lc,L,R),
   checkDefn(Lc,L,R,Tp,Def,Env,Opts,Path),!.
-processStmt(St,ProgramType,Defs,Defx,Df,Dfx,E,Opts,Path) :-
+processStmt(St,ProgramType,Cx,Defs,Defx,Df,Dfx,E,Opts,Path) :-
   isProcedure(St,Lc,H,G,A),!,
   checkOpt(Opts,traceCheck,meta:showMsg(Lc,"check rule %s\nagainst %s",[ast(St),tpe(ProgramType)])),
-  checkRule(Lc,H,G,A,ProgramType,Defs,Defx,Df,Dfx,E,Opts,Path).
-processStmt(St,_,Defs,Defs,Df,Df,_,_,_) :-
+  checkRule(Lc,H,G,A,ProgramType,Cx,Defs,Defx,Df,Dfx,E,Opts,Path).
+processStmt(St,_,_,Defs,Defs,Df,Df,_,_,_) :-
   locOfAst(St,Lc),
   reportError("Invalid statement %s",[ast(St)],Lc).
 
@@ -359,7 +360,7 @@ guessStmtType([],N,Lc,VTp) :- !,
 guessStmtType([St|_],N,Lc,Guess) :-
   guessType(St,N,Lc,Guess).
 
-guessType(St,_,_,funType(AT,RTp,voidType)) :-
+guessType(St,_,_,funType(AT,RTp)) :-
   isEquation(St,_,H,_,_),!,
   splitHead(H,_,tuple(_,_,Args),_),
   genTpVars(Args,AT),
@@ -367,7 +368,7 @@ guessType(St,_,_,funType(AT,RTp,voidType)) :-
 guessType(St,_,_,GTp) :-
   isDefn(St,_,_,_),!,
   newTypeVar("_",GTp).
-guessType(St,_,_,prcType(AT,voidType)) :-
+guessType(St,_,_,prcType(AT)) :-
   isProcedure(St,_,H,_,_),!,
   splitHead(H,_,tuple(_,_,Args),_),
   genTpVars(Args,AT).
@@ -375,7 +376,7 @@ guessType(_,N,Lc,GTp) :- !,
   reportError("%s not declared",[N],Lc),
   newTypeVar("_",GTp).
 
-guessType(St,funType(AT,RTp,voidType)) :-
+guessType(St,funType(AT,RTp)) :-
   isEquation(St,_,H,_,_),!,
   splitHead(H,_,tuple(_,_,Args),_),
   genTpVars(Args,AT),
@@ -386,35 +387,35 @@ findType(Nm,_,Env,Tp) :-
 findType(Nm,Lc,_,anonType) :-
   reportError("type %s not known",[Nm],Lc).
 
-checkEquation(Lc,H,C,R,ProgramType,Defs,Defsx,Df,Dfx,E,Opts,Path) :-
+checkEquation(Lc,H,C,R,ProgramType,_Cx,Defs,Defsx,Df,Dfx,E,Opts,Path) :-
   splitHead(H,_,A,IsDeflt),
   headArgList(A,HeadArgs),
-  splitUpProgramType(Lc,E,ProgramType,HeadArgs,AT,RT,ErTp),
+  splitUpProgramType(Lc,E,ProgramType,HeadArgs,AT,RT),
   pushScope(E,Env),
-  typeOfArgPtn(A,AT,ErTp,Env,E0,Args,Opts,Path),
-  checkGuard(C,ErTp,E0,E1,Guard,Opts,Path),
-  typeOfExp(R,RT,ErTp,E1,_E2,Exp,Opts,Path),
+  typeOfArgPtn(A,AT,Env,E0,Args,Opts,Path),
+  checkGuard(C,E0,E1,Guard,Opts,Path),
+  typeOfExp(R,RT,E1,_E2,Exp,Opts,Path),
   Eqn = rule(Lc,Args,Guard,Exp),
   checkOpt(Opts,traceCheck,meta:showMsg(Lc,"rule: %s",[rle(Eqn)])),
   (IsDeflt=isDeflt -> Defs=Defsx, Df=[Eqn|Dfx]; Defs=[Eqn|Defsx],Df=Dfx).
-checkEquation(Lc,_,_,_,ProgramType,Defs,Defs,Df,Df,_,_,_) :-
+checkEquation(Lc,_,_,_,ProgramType,_,Defs,Defs,Df,Df,_,_,_) :-
   reportError("rule not consistent with expected type: %s",[ProgramType],Lc).
 
-checkRule(Lc,H,G,A,ProgramType,Defs,Defsx,Df,Dfx,E,Opts,Path) :-
+checkRule(Lc,H,G,A,ProgramType,_Cx,Defs,Defsx,Df,Dfx,E,Opts,Path) :-
   splitHead(H,Nm,Ags,IsDeflt),
   headArgList(Ags,HeadArgs),
-  splitUpProgramType(Lc,E,ProgramType,HeadArgs,AT,RT,ErTp),
+  splitUpProgramType(Lc,E,ProgramType,HeadArgs,AT,RT),
   (deRef(RT,voidType);
    reportError("rule should have a procedure type, not %s",[tpe(ProgramType)],Lc)),
   checkOpt(Opts,traceCheck,meta:showMsg(Lc,"head nm: %s, Args: %s",[Nm,ast(Ags)])),
   pushScope(E,Env),
-  typeOfArgPtn(Ags,AT,ErTp,Env,E0,Args,Opts,Path),
-  checkGuard(G,ErTp,E0,E1,Guard,Opts,Path),
-  checkAction(A,voidType,ErTp,notLast,E1,_,[],_,Body,Opts,Path),
+  typeOfArgPtn(Ags,AT,Env,E0,Args,Opts,Path),
+  checkGuard(G,E0,E1,Guard,Opts,Path),
+  checkAction(A,voidType,notLast,E1,_,[],_,Body,Opts,Path),
   Rle = prle(Lc,Args,Guard,Body),
   checkOpt(Opts,traceCheck,meta:showMsg(Lc,"rule: %s",[rle(Rle)])),
   (IsDeflt=isDeflt -> Defs=Defsx, Df=[Rle|Dfx]; Defs=[Rle|Defsx],Df=Dfx).
-checkRule(Lc,_,_,_,ProgramType,Defs,Defs,Df,Df,_,_,_) :-
+checkRule(Lc,_,_,_,ProgramType,_,Defs,Defs,Df,Df,_,_,_) :-
   reportError("rule not consistent with expected type: %s",[ProgramType],Lc).
 
 isVarTuple(tple(_,Els)) :-
@@ -428,12 +429,11 @@ isVr(C) :-
   locOfCanon(C,Lc),
   reportError("procedure arguments must be identifier, not %s",[can(C)],Lc).
 
-splitUpProgramType(Lc,Env,FTp,HeadArgs,AT,RT,ET) :-
+splitUpProgramType(Lc,Env,FTp,HeadArgs,AT,RT) :-
   genTpVars(HeadArgs,AT),
   newTypeVar("R",RT),
-  newTypeVar("E",ET),
-  (sameType(FTp,funType(AT,RT,ET),Lc,Env);
-   sameType(FTp,prcType(AT,ET),Lc,Env), sameType(RT,voidType,Lc,Env);
+  (sameType(FTp,funType(AT,RT),Lc,Env);
+   sameType(FTp,prcType(AT),Lc,Env), sameType(RT,voidType,Lc,Env);
    reportError("Expecting a function type, not %s",[tpe(FTp)],Lc)),!.
 
 headArgList(A,Args) :- isTuple(A,Args),!.
@@ -442,7 +442,7 @@ headArgList(_,[]).
 checkDefn(Lc,L,R,VlTp,varDef(Lc,Nm,ExtNm,[],VlTp,Value),Env,Opts,Path) :-
   isIden(L,_,Nm),
   pushScope(Env,E),
-  typeOfExp(R,VlTp,voidType,E,_E2,Value,Opts,Path),
+  typeOfExp(R,VlTp,E,_E2,Value,Opts,Path),
   qualifiedName(Path,Nm,ExtNm).
 
 checkThetaBody(Tp,Lbl,Lc,Els,Env,Val,Opts,Path) :-
@@ -497,18 +497,18 @@ checkRecordBody(Tp,Lbl,Lc,Els,Env,letExp(Lc,LDecls,Defs,Exp),Opts,Path) :-
   Exp = capply(Lc,Lbl,tple(Lc,Args),Tp),
   mergeDecls(RDecls,LDecls).
 
-checkLetRec(Tp,ErTp,Lc,Els,Ex,Env,letRec(Lc,Decls,Defs,Bound),Opts,Path):-
+checkLetRec(Tp,Lc,Els,Ex,Env,letRec(Lc,Decls,Defs,Bound),Opts,Path):-
   genNewName(Path,"Γ",ThPath),
   pushScope(Env,ThEnv),
   thetaEnv(checker:letExport,Opts,ThPath,Lc,Els,faceType([],[]),ThEnv,OEnv,Defs,ThDecls),
   mergeDecls(ThDecls,Decls),
-  typeOfExp(Ex,Tp,ErTp,OEnv,_,Bound,Opts,Path).
+  typeOfExp(Ex,Tp,OEnv,_,Bound,Opts,Path).
 
-checkLetExp(Tp,ErTp,Lc,Els,Ex,Env,letExp(Lc,LDecls,Defs,Bound),Opts,Path):-
+checkLetExp(Tp,Lc,Els,Ex,Env,letExp(Lc,LDecls,Defs,Bound),Opts,Path):-
   genNewName(Path,"Γ",ThPath),
   pushScope(Env,ThEnv),
   recordEnv(checker:letExport,Opts,ThPath,Lc,Els,faceType([],[]),ThEnv,OEnv,Defs,Decls),
-  typeOfExp(Ex,Tp,ErTp,OEnv,_,Bound,Opts,Path),
+  typeOfExp(Ex,Tp,OEnv,_,Bound,Opts,Path),
   mergeDecls(Decls,LDecls).
 
 mergeDecls(decls(Pu,Pr),Dc) :-
@@ -546,7 +546,7 @@ checkImplementation(Stmt,INm,[ImplVar|Dfs],Dfs,Env,Evx,_,
   contractType(Spec,CnType),
   dollarName(Nm,DlNm),
   labelImplExp(IBody,DlNm,ImpBody),
-  typeOfExp(ImpBody,CnType,voidType,ThEnv,_ThEv,ImplTerm,Opts,ImplVrNm),
+  typeOfExp(ImpBody,CnType,ThEnv,_ThEv,ImplTerm,Opts,ImplVrNm),
   checkOpt(Opts,traceCheck,showMsg(Lc,"implementation %s:%s",
 				   [can(ImplTerm),tpe(CnType)])),
   putConstraints(AC,CnType,SS1),
@@ -583,110 +583,114 @@ labelImplExp(Trm,_,Trm) :-
 pickBoundType((_,Tv),Tp,allType(Tv,Tp)).
 
 % Patterns are very similarly checked to expressions, except that fewer forms
-typeOfArgPtn(T,Tp,ErTp,Env,Ev,tple(Lc,Els),Opts,Path) :-
+typeOfArgPtn(T,Tp,Env,Ev,tple(Lc,Els),Opts,Path) :-
   isTuple(T,Lc,A),!,
   genTpVars(A,ArgTps),
   verifyArgTypes(Lc,ast(T),ArgTps,Tp,Env),
-  typeOfPtns(A,ArgTps,ErTp,Env,Ev,Lc,Els,Opts,Path).
-typeOfArgPtn(T,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
-  typeOfPtn(T,Tp,ErTp,Env,Ev,Exp,Opts,Path).
+  typeOfPtns(A,ArgTps,Env,Ev,Lc,Els,Opts,Path).
+typeOfArgPtn(T,Tp,Env,Ev,Exp,Opts,Path) :-
+  typeOfPtn(T,Tp,Env,Ev,Exp,Opts,Path).
 
-typeOfPtn(V,Tp,_ErTp,Env,Env,anon(Lc,Tp),_Opts,_Path) :-
+typeOfPtn(V,Tp,Env,Env,anon(Lc,Tp),_Opts,_Path) :-
   isAnon(V,Lc),!.
-typeOfPtn(V,Tp,ErTp,Env,Ev,Term,Opts,Path) :-
+typeOfPtn(V,Tp,Env,Ev,Term,Opts,Path) :-
   isIden(V,Lc,N),
   getVar(Lc,N,Env,_,_),!,
   mkWhereEquality(Lc,V,TT),
-  typeOfPtn(TT,Tp,ErTp,Env,Ev,Term,Opts,Path).
-typeOfPtn(V,Tp,_ErTp,Ev,Env,v(Lc,N,Tp),_Opts,_Path) :-
+  typeOfPtn(TT,Tp,Env,Ev,Term,Opts,Path).
+typeOfPtn(V,Tp,Ev,Env,v(Lc,N,Tp),_Opts,_Path) :-
   isIden(V,Lc,N),
   declareVr(Lc,N,Tp,none,Ev,Env).
-typeOfPtn(Trm,Tp,ErTp,Env,Ev,Term,Opts,Path) :-
+typeOfPtn(Trm,Tp,Env,Ev,Term,Opts,Path) :-
   isEnum(Trm,_,N),isIden(N,_,_),!,
-  typeOfExp(Trm,Tp,ErTp,Env,Ev,Term,Opts,Path).
-typeOfPtn(Trm,Tp,_ErTp,Env,Env,intLit(Lc,Ix),_,_) :-
+  typeOfExp(Trm,Tp,Env,Ev,Term,Opts,Path).
+typeOfPtn(Trm,Tp,Env,Env,intLit(Lc,Ix),_,_) :-
   isLiteralInteger(Trm,Lc,Ix),!,
   findType("integer",Lc,Env,IntTp),
   verifyType(Lc,ast(Trm),IntTp,Tp,Env).
-typeOfPtn(T,Tp,_ErTp,Env,Env,bigLit(Lc,Bx),_Opts,_Path) :-
+typeOfPtn(T,Tp,Env,Env,bigLit(Lc,Bx),_Opts,_Path) :-
   isLiteralBigInt(T,Lc,Bx),!,
   findType("bigint",Lc,Env,BigTp),
   verifyType(Lc,ast(T),BigTp,Tp,Env).
-typeOfPtn(T,Tp,_ErTp,Env,Env,floatLit(Lc,Dx),_Opts,_Path) :-
+typeOfPtn(T,Tp,Env,Env,floatLit(Lc,Dx),_Opts,_Path) :-
   isLiteralFloat(T,Lc,Dx),!,
   findType("float",Lc,Env,FltTp),
   verifyType(Lc,ast(T),FltTp,Tp,Env).
-typeOfPtn(char(Lc,Cp),Tp,_ErTp,Env,Env,charLit(Lc,Cp),_Opts,_Path) :- !,
+typeOfPtn(char(Lc,Cp),Tp,Env,Env,charLit(Lc,Cp),_Opts,_Path) :- !,
   findType("char",Lc,Env,StrTp),
   verifyType(Lc,ast(char(Lc,Cp)),StrTp,Tp,Env).
-typeOfPtn(string(Lc,Sx),Tp,_ErTp,Env,Env,stringLit(Lc,Sx),_Opts,_Path) :- !,
+typeOfPtn(string(Lc,Sx),Tp,Env,Env,stringLit(Lc,Sx),_Opts,_Path) :- !,
   findType("string",Lc,Env,StrTp),
   verifyType(Lc,ss(Sx),StrTp,Tp,Env).
-typeOfPtn(Term,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
+typeOfPtn(Term,Tp,Env,Ev,Exp,Opts,Path) :-
   isTypeAnnotation(Term,Lc,L,R),!,
   parseType(R,Env,RT),
   verifyType(Lc,ast(Term),RT,Tp,Env),
-  typeOfPtn(L,Tp,ErTp,Env,Ev,Exp,Opts,Path).
-typeOfPtn(P,Tp,ErTp,Env,Ev,where(Lc,Ptn,Cond),Opts,Path) :-
+  typeOfPtn(L,Tp,Env,Ev,Exp,Opts,Path).
+typeOfPtn(P,Tp,Env,Ev,where(Lc,Ptn,Cond),Opts,Path) :-
   isWhere(P,Lc,L,C),
-  typeOfPtn(L,Tp,ErTp,Env,E0,Ptn,Opts,Path),
-  checkGuard(some(C),ErTp,E0,Ev,some(Cond),Opts,Path).
-typeOfPtn(Trm,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
-  isTuple(Trm,_,[Inner]),
-  \+ isTuple(Inner,_), !,
-  typeOfPtn(Inner,Tp,ErTp,Env,Ev,Exp,Opts,Path).
-typeOfPtn(Trm,Tp,ErTp,Env,Ev,tple(Lc,Els),Opts,Path) :-
+  typeOfPtn(L,Tp,Env,E0,Ptn,Opts,Path),
+  checkGuard(some(C),E0,Ev,some(Cond),Opts,Path).
+typeOfPtn(Trm,Tp,Env,Ev,Exp,Opts,Path) :-
+  isParen(Trm,_,Inner),!,
+  typeOfPtn(Inner,Tp,Env,Ev,Exp,Opts,Path).
+typeOfPtn(Trm,Tp,Env,Ev,tple(Lc,Els),Opts,Path) :-
   isTuple(Trm,Lc,A),
   genTpVars(A,ArgTps),
   verifyType(Lc,ast(Trm),tplType(ArgTps),Tp,Env),
-  typeOfPtns(A,ArgTps,ErTp,Env,Ev,Lc,Els,Opts,Path).
-typeOfPtn(Term,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
+  typeOfPtns(A,ArgTps,Env,Ev,Lc,Els,Opts,Path).
+typeOfPtn(Trm,Tp,Env,Ev,tple(Lc,Els),Opts,Path) :-
+  isRndTpl(Trm,Lc,As),
+  genTpVars(As,ArgTps),
+  verifyType(Lc,ast(Trm),tplType(ArgTps),Tp,Env),
+  typeOfPtns(As,ArgTps,Env,Ev,Lc,Els,Opts,Path).
+typeOfPtn(Term,Tp,Env,Ev,Exp,Opts,Path) :-
   isConApply(Term,Lc,F,A),!,
   genTpVars(A,At),
-  typeOfExp(F,consType(At,Tp),ErTp,Env,E0,Fun,Opts,Path),
-  typeOfArgPtn(tuple(Lc,"()",A),At,ErTp,E0,Ev,Args,Opts,Path),
+  typeOfExp(F,consType(At,Tp),Env,E0,Fun,Opts,Path),
+  typeOfArgPtn(tuple(Lc,"()",A),At,E0,Ev,Args,Opts,Path),
   Exp = capply(Lc,Fun,Args,Tp).
-typeOfPtn(Term,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
+typeOfPtn(Term,Tp,Env,Ev,Exp,Opts,Path) :-
   isRoundTerm(Term,Lc,F,A),
   mkConApply(Lc,F,A,TT),
   reportWarning("this form of pattern: %s is deprecated, use %s",
 		[ast(Term),ast(TT)],Lc),
   genTpVars(A,At),
-  typeOfExp(F,consType(At,Tp),ErTp,Env,E0,Fun,Opts,Path),
+  typeOfExp(F,consType(At,Tp),Env,E0,Fun,Opts,Path),
 %  reportMsg("con type = %s",[tpe(consType(At,Tp))],Lc),
-  typeOfArgPtn(tuple(Lc,"()",A),At,ErTp,E0,Ev,Args,Opts,Path),
+  typeOfArgPtn(tuple(Lc,"()",A),At,E0,Ev,Args,Opts,Path),
   Exp = capply(Lc,Fun,Args,Tp).
-typeOfPtn(Term,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
+typeOfPtn(Term,Tp,Env,Ev,Exp,Opts,Path) :-
   (isBraceTerm(Term,Lc,F,Args);isQBraceTerm(Term,Lc,F,Args)),
-  typeOfRecordPtn(Lc,Tp,ErTp,F,Args,Env,Ev,Exp,Opts,Path).
-typeOfPtn(Term,Tp,_ErTp,Env,Env,void,_,_) :-
+  typeOfRecordPtn(Lc,Tp,F,Args,Env,Ev,Exp,Opts,Path).
+typeOfPtn(Term,Tp,Env,Env,void,_,_) :-
   locOfAst(Term,Lc),
   reportError("illegal pattern: %s, expecting a %s",[ast(Term),tpe(Tp)],Lc).
 
-typeOfRecordPtn(Lc,Tp,ErTp,F,Args,Env,Ev,Exp,Opts,Path) :-
+typeOfRecordPtn(Lc,Tp,F,Args,Env,Ev,Exp,Opts,Path) :-
   newTypeVar("F",FnTp),
-  typeOfExp(F,structType(FnTp,Tp),ErTp,Env,E0,Fun,Opts,Path),
+  typeOfExp(F,structType(FnTp,Tp),Env,E0,Fun,Opts,Path),
   faceOfType(FnTp,Lc,Env,FaceTp),
   getConstraints(FaceTp,Cx,Face),
   pushScope(E0,E1),
   declareConstraints(Lc,Cx,E1,BaseEnv),
-  typeOfElementPtns(Args,Face,ErTp,BaseEnv,Ev,PtnDefs,[],Opts,Path),
+  typeOfElementPtns(Args,Face,BaseEnv,Ev,PtnDefs,[],Opts,Path),
   fillinElementPtns(PtnDefs,Lc,FaceTp,ArgPtns),
   Exp = capply(Lc,Fun,tple(Lc,ArgPtns),Tp),
-  (is_member(traceCheck,Opts) -> 
+  (is_member(traceCheck,Opts) ->
      reportMsg("record ptn = %s",[can(Exp)],Lc);
    true).
 
-typeOfElementPtns([],_Face,_ErTp,Env,Env,Defs,Defs,_Opts,_Path).
-typeOfElementPtns([E|Els],Face,ErTp,Env,Ev,Defs,Dfx,Opts,Path) :-
-  elementPtn(E,Face,ErTp,Env,E0,Defs,Df0,Opts,Path),
-  typeOfElementPtns(Els,Face,ErTp,E0,Ev,Df0,Dfx,Opts,Path).
+typeOfElementPtns([],_Face,Env,Env,Defs,Defs,_Opts,_Path).
+typeOfElementPtns([E|Els],Face,Env,Ev,Defs,Dfx,Opts,Path) :-
+  elementPtn(E,Face,Env,E0,Defs,Df0,Opts,Path),
+  typeOfElementPtns(Els,Face,E0,Ev,Df0,Dfx,Opts,Path).
 
-elementPtn(E,Face,ErTp,Env,Ev,[(Nm,Ptn)|Defs],Defs,Opts,Path) :-
+elementPtn(E,Face,Env,Ev,[(Nm,Ptn)|Defs],Defs,Opts,Path) :-
   isDefn(E,Lc,Lhs,Rhs),
   isIden(Lhs,_,Nm),
   fieldInFace(Face,Nm,Lc,Tp),
-  typeOfPtn(Rhs,Tp,ErTp,Env,Ev,Ptn,Opts,Path).
+  typeOfPtn(Rhs,Tp,Env,Ev,Ptn,Opts,Path).
 
 fillinElementPtns(Els,Lc,faceType(Flds,_),Args) :-
   rfold(Flds,checker:fillinElementPtn(Lc),Els,NEls),
@@ -700,52 +704,52 @@ fillinElementPtn(_,(Nm,_),Els,Els) :-
   is_member((Nm,_),Els) ,!.
 fillinElementPtn(Lc,(Nm,Tp),Els,[(Nm,anon(Lc,Tp))|Els]).
   
-typeOfArgTerm(T,Tp,ErTp,Env,Ev,tple(Lc,Els),Opts,Path) :-
+typeOfArgTerm(T,Tp,Env,Ev,tple(Lc,Els),Opts,Path) :-
   isTuple(T,Lc,A),
   genTpVars(A,ArgTps),
   verifyArgTypes(Lc,ast(T),ArgTps,Tp,Env),
-  typeOfExps(A,ArgTps,ErTp,Env,Ev,Lc,Els,Opts,Path).
-typeOfArgTerm(T,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
-  typeOfExp(T,Tp,ErTp,Env,Ev,Exp,Opts,Path).
+  typeOfExps(A,ArgTps,Env,Ev,Lc,Els,Opts,Path).
+typeOfArgTerm(T,Tp,Env,Ev,Exp,Opts,Path) :-
+  typeOfExp(T,Tp,Env,Ev,Exp,Opts,Path).
 
-typeOfExp(V,Tp,_ErTp,Env,Env,anon(Lc,Tp),_,_) :-
+typeOfExp(V,Tp,Env,Env,anon(Lc,Tp),_,_) :-
   isAnon(V,Lc),
   reportError("anonymous variable not permitted as expression",[],Lc).
-typeOfExp(V,Tp,_ErTp,Env,Env,abort(Lc,Tp),_,_) :-
+typeOfExp(V,Tp,Env,Env,abort(Lc,Tp),_,_) :-
   isUnreachable(V,Lc),!.
-typeOfExp(V,Tp,_ErTp,Env,Env,Term,_Opts,_Path) :-
+typeOfExp(V,Tp,Env,Env,Term,_Opts,_Path) :-
   isIden(V,Lc,N),!,
   (getVar(Lc,N,Env,Term,VTp) ->
    verifyType(Lc,ast(V),VTp,Tp,Env);
    reportError("variable '%s' not defined, expecting a %s",[V,Tp],Lc),
    Term=void).
-typeOfExp(T,Tp,ErTp,Env,Ev,Term,Opts,Path) :-
+typeOfExp(T,Tp,Env,Ev,Term,Opts,Path) :-
   isEnum(T,_,N),isIden(N,_,_),!,
-  typeOfExp(N,consType([],Tp),ErTp,Env,Ev,Term,Opts,Path),!.
-typeOfExp(T,Tp,_ErTp,Env,Env,intLit(Lc,Ix),_Opts,_Path) :-
+  typeOfExp(N,consType([],Tp),Env,Ev,Term,Opts,Path),!.
+typeOfExp(T,Tp,Env,Env,intLit(Lc,Ix),_Opts,_Path) :-
   isLiteralInteger(T,Lc,Ix),!,
   findType("integer",Lc,Env,IntTp),
   verifyType(Lc,ast(T),IntTp,Tp,Env).
-typeOfExp(T,Tp,_ErTp,Env,Env,bigLit(Lc,Ix),_Opts,_Path) :-
+typeOfExp(T,Tp,Env,Env,bigLit(Lc,Ix),_Opts,_Path) :-
   isLiteralBigInt(T,Lc,Ix),!,
   findType("bigint",Lc,Env,BigTp),
   verifyType(Lc,ast(T),BigTp,Tp,Env).
-typeOfExp(T,Tp,_ErTp,Env,Env,floatLit(Lc,Dx),_Opts,_Path) :-
+typeOfExp(T,Tp,Env,Env,floatLit(Lc,Dx),_Opts,_Path) :-
   isLiteralFloat(T,Lc,Dx),!,
   findType("float",Lc,Env,FltTp),
   verifyType(Lc,ast(T),FltTp,Tp,Env).
-typeOfExp(char(Lc,Cp),Tp,_ErTp,Env,Env,charLit(Lc,Cp),_Opts,_Path) :- !,
+typeOfExp(char(Lc,Cp),Tp,Env,Env,charLit(Lc,Cp),_Opts,_Path) :- !,
   findType("char",Lc,Env,StrTp),
   verifyType(Lc,ast(char(Lc,Cp)),StrTp,Tp,Env).
-typeOfExp(string(Lc,Sx),Tp,_ErTp,Env,Env,stringLit(Lc,Sx),_Opts,_Path) :- !,
+typeOfExp(string(Lc,Sx),Tp,Env,Env,stringLit(Lc,Sx),_Opts,_Path) :- !,
   findType("string",Lc,Env,StrTp),
   verifyType(Lc,ss(Sx),StrTp,Tp,Env).
-typeOfExp(Term,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
+typeOfExp(Term,Tp,Env,Ev,Exp,Opts,Path) :-
   isTypeAnnotation(Term,Lc,L,R),!,
   parseType(R,Env,PTp),
   verifyType(Lc,ast(Term),PTp,Tp,Env),
-  typeOfExp(L,PTp,ErTp,Env,Ev,Exp,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
+  typeOfExp(L,PTp,Env,Ev,Exp,Opts,Path).
+typeOfExp(Term,Tp,Env,Ev,Exp,Opts,Path) :-
   isSuppress(Term,Lc,V),
   (isIden(V,VLc,N) ->
    Env=Ev,
@@ -754,166 +758,173 @@ typeOfExp(Term,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
     reportError("variable '%s' not defined, expecting a %s",[V,Tp],VLc),
     Term=void);
    reportError("expecting an identifier, not '%s'",[V],Lc),
-   typeOfExp(V,Tp,ErTp,Env,Ev,Exp,Opts,Path)).
-typeOfExp(P,Tp,ErTp,Env,Ex,where(Lc,Ptn,Cond),Opts,Path) :-
+   typeOfExp(V,Tp,Env,Ev,Exp,Opts,Path)).
+typeOfExp(P,Tp,Env,Ex,where(Lc,Ptn,Cond),Opts,Path) :-
   isWhere(P,Lc,L,C),!,
-  typeOfExp(L,Tp,ErTp,Env,E0,Ptn,Opts,Path),
-  checkGuard(some(C),ErTp,E0,Ex,some(Cond),Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
+  typeOfExp(L,Tp,Env,E0,Ptn,Opts,Path),
+  checkGuard(some(C),E0,Ex,some(Cond),Opts,Path).
+typeOfExp(Term,Tp,Env,Ev,Exp,Opts,Path) :-
   isFieldAcc(Term,Lc,Rc,Fld),!,
-  typeOfFieldAcc(Lc,Rc,Fld,Tp,ErTp,Env,Ev,Exp,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,U,Opts,Path) :-
+  typeOfFieldAcc(Lc,Rc,Fld,Tp,Env,Ev,Exp,Opts,Path).
+typeOfExp(Term,Tp,Env,Ev,U,Opts,Path) :-
   isRecordUpdate(Term,Lc,Rc,Fld,Vl),!,
-  typeOfRecordUpdate(Lc,Rc,Fld,Vl,Tp,ErTp,Env,Ev,U,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
+  typeOfRecordUpdate(Lc,Rc,Fld,Vl,Tp,Env,Ev,U,Opts,Path).
+typeOfExp(Term,Tp,Env,Ev,Exp,Opts,Path) :-
   isTupleAcc(Term,Lc,Rc,Fld),!,
-  typeOfTupleAcc(Lc,Rc,Fld,Tp,ErTp,Env,Ev,Exp,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,cond(Lc,Test,Then,Else,Tp),Opts,Path) :-
+  typeOfTupleAcc(Lc,Rc,Fld,Tp,Env,Ev,Exp,Opts,Path).
+typeOfExp(Term,Tp,Env,Ev,cond(Lc,Test,Then,Else,Tp),Opts,Path) :-
   isConditional(Term,Lc,Tst,Th,El),!,
-  checkGoal(Tst,ErTp,Env,E0,Test,Opts,Path),
-  typeOfExp(Th,Tp,ErTp,E0,E1,Then,Opts,Path),
-  typeOfExp(El,Tp,ErTp,Env,E2,Else,Opts,Path),
+  checkGoal(Tst,Env,E0,Test,Opts,Path),
+  typeOfExp(Th,Tp,E0,E1,Then,Opts,Path),
+  typeOfExp(El,Tp,Env,E2,Else,Opts,Path),
   mergeDict(E1,E2,Env,Ev).
-typeOfExp(Term,Tp,ErTp,Env,Ev,conj(Lc,Lhs,Rhs),Opts,Path) :-
+typeOfExp(Term,Tp,Env,Ev,conj(Lc,Lhs,Rhs),Opts,Path) :-
   isConjunct(Term,Lc,L,R),!,
   findType("boolean",Lc,Env,LogicalTp),
   verifyType(Lc,ast(Term),LogicalTp,Tp,Env),
-  typeOfExp(L,LogicalTp,ErTp,Env,E1,Lhs,Opts,Path),
-  typeOfExp(R,LogicalTp,ErTp,E1,Ev,Rhs,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,disj(Lc,Lhs,Rhs),Opts,Path) :-
+  typeOfExp(L,LogicalTp,Env,E1,Lhs,Opts,Path),
+  typeOfExp(R,LogicalTp,E1,Ev,Rhs,Opts,Path).
+typeOfExp(Term,Tp,Env,Ev,disj(Lc,Lhs,Rhs),Opts,Path) :-
   isDisjunct(Term,Lc,L,R),!,
   findType("boolean",Lc,Env,LogicalTp),
   verifyType(Lc,ast(Term),LogicalTp,Tp,Env),
-  typeOfExp(L,LogicalTp,ErTp,Env,E1,Lhs,Opts,Path),
-  typeOfExp(R,LogicalTp,ErTp,Env,E2,Rhs,Opts,Path),
+  typeOfExp(L,LogicalTp,Env,E1,Lhs,Opts,Path),
+  typeOfExp(R,LogicalTp,Env,E2,Rhs,Opts,Path),
   mergeDict(E1,E2,Env,Ev).
-typeOfExp(Term,Tp,ErTp,Env,Env,implies(Lc,Lhs,Rhs),Opts,Path) :-
+typeOfExp(Term,Tp,Env,Env,implies(Lc,Lhs,Rhs),Opts,Path) :-
   isForall(Term,Lc,L,R),!,
   findType("boolean",Lc,Env,LogicalTp),
   verifyType(Lc,ast(Term),LogicalTp,Tp,Env),
-  typeOfExp(L,LogicalTp,ErTp,Env,E1,Lhs,Opts,Path),
-  typeOfExp(R,LogicalTp,ErTp,E1,_Ev,Rhs,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Env,neg(Lc,Rhs),Opts,Path) :-
+  typeOfExp(L,LogicalTp,Env,E1,Lhs,Opts,Path),
+  typeOfExp(R,LogicalTp,E1,_Ev,Rhs,Opts,Path).
+typeOfExp(Term,Tp,Env,Env,neg(Lc,Rhs),Opts,Path) :-
   isNegation(Term,Lc,R),!,
   findType("boolean",Lc,Env,LogicalTp),
   verifyType(Lc,ast(Term),LogicalTp,Tp,Env),
-  typeOfExp(R,LogicalTp,ErTp,Env,_Ex,Rhs,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,match(Lc,Lhs,Rhs),Opts,Path) :-
+  typeOfExp(R,LogicalTp,Env,_Ex,Rhs,Opts,Path).
+typeOfExp(Term,Tp,Env,Ev,match(Lc,Lhs,Rhs),Opts,Path) :-
   isMatch(Term,Lc,P,E),!,
   findType("boolean",Lc,Env,LogicalTp),
   verifyType(Lc,ast(Term),LogicalTp,Tp,Env),
   newTypeVar("_#",TV),
-  typeOfPtn(P,TV,ErTp,Env,Ev,Lhs,Opts,Path),
-  typeOfExp(E,TV,ErTp,Env,_,Rhs,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,case(Lc,Bound,Eqns,Tp),Opts,Path) :-
+  typeOfPtn(P,TV,Env,Ev,Lhs,Opts,Path),
+  typeOfExp(E,TV,Env,_,Rhs,Opts,Path).
+typeOfExp(Term,Tp,Env,Ev,case(Lc,Bound,Eqns,Tp),Opts,Path) :-
   isCaseExp(Term,Lc,Bnd,Cases),
-  checkCaseExp(Lc,Bnd,Cases,Tp,ErTp,Env,Ev,checker:typeOfExp,Bound,Eqns,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,cell(Lc,Exp),Opts,Path) :-
+  checkCaseExp(Lc,Bnd,Cases,Tp,Env,Ev,checker:typeOfExp,Bound,Eqns,Opts,Path).
+typeOfExp(Term,Tp,Env,Ev,cell(Lc,Exp),Opts,Path) :-
   isRef(Term,Lc,I),
   newTypeVar("r",RT),
   mkRefTp(RT,RTp),
   verifyType(Lc,ast(Term),RTp,Tp,Env),
-  typeOfExp(I,RT,ErTp,Env,Ev,Exp,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,deref(Lc,Exp,Tp),Opts,Path) :-
+  typeOfExp(I,RT,Env,Ev,Exp,Opts,Path).
+typeOfExp(Term,Tp,Env,Ev,deref(Lc,Exp,Tp),Opts,Path) :-
   isCellRef(Term,Lc,I),
   mkRefTp(Tp,RTp),
-  typeOfExp(I,RTp,ErTp,Env,Ev,Exp,Opts,Path).
-typeOfExp(Term,Tp,_ErTp,Env,Env,Thnk,Opts,Path) :-
+  typeOfExp(I,RTp,Env,Ev,Exp,Opts,Path).
+typeOfExp(Term,Tp,Env,Env,Thnk,Opts,Path) :-
   isThunk(Term,Lc,Th),!,
   typeOfThunk(Lc,Th,Tp,Env,Thnk,Opts,Path),
-  (is_member(traceCheck,Opts) -> 
+  (is_member(traceCheck,Opts) ->
    reportMsg("thunk expression  %s:%s",[can(Thnk),tpe(Tp)],Lc);
    true).
-typeOfExp(Term,Tp,ErTp,Env,Ev,thnkRef(Lc,Exp,Tp),Opts,Path) :-
+typeOfExp(Term,Tp,Env,Ev,thnkRef(Lc,Exp,Tp),Opts,Path) :-
   isThunkRef(Term,Lc,Rf),!,
   thunkType(Tp,ThTp),
-  typeOfExp(Rf,ThTp,ErTp,Env,Ev,Exp,Opts,Path).
-typeOfExp(Term,Tp,_ErTp,Env,Env,Val,Opts,Path) :-
+  typeOfExp(Rf,ThTp,Env,Ev,Exp,Opts,Path).
+typeOfExp(Term,Tp,Env,Env,Val,Opts,Path) :-
   isQBraceTuple(Term,Lc,Els),
   reportError("anonymous brace expression %s not supported",[ast(Term)],Lc),
   tpName(Tp,Lbl),
   checkThetaBody(Tp,Lbl,Lc,Els,Env,Val,Opts,Path).
-typeOfExp(Term,Tp,_ErTp,Env,Env,Val,Opts,Path) :-
+typeOfExp(Term,Tp,Env,Env,Val,Opts,Path) :-
   isBraceTuple(Term,Lc,Els),
   reportError("anonymous brace expression %s not supported",[ast(Term)],Lc),
   tpName(Tp,Lbl),
   checkRecordBody(Tp,enm(Lc,Lbl,consType(Tp,Tp)),Lc,Els,Env,Val,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Env,Val,Opts,Path) :-
+typeOfExp(Term,Tp,Env,Env,Val,Opts,Path) :-
   isBraceTerm(Term,Lc,F,Els),
   newTypeVar("F",FnTp),
-  typeOfExp(F,structType(FnTp,Tp),ErTp,Env,E0,Fun,Opts,Path),
+  typeOfExp(F,structType(FnTp,Tp),Env,E0,Fun,Opts,Path),
   checkRecordBody(FnTp,Fun,Lc,Els,E0,Val,Opts,Path).
 %  reportMsg("labeled record %s:%s",[can(Val),tpe(Tp)],Lc).
-typeOfExp(Term,Tp,ErTp,Env,Env,Val,Opts,Path) :-
+typeOfExp(Term,Tp,Env,Env,Val,Opts,Path) :-
   isQBraceTerm(Term,Lc,F,Els),
   newTypeVar("F",FnTp),
-  typeOfExp(F,structType(FnTp,Tp),ErTp,Env,E0,Fun,Opts,Path),
+  typeOfExp(F,structType(FnTp,Tp),Env,E0,Fun,Opts,Path),
   brceConLbl(Fun,Lbl),
   checkThetaBody(FnTp,Lbl,Lc,Els,E0,Val,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Ev,Ev,LetExp,Opts,Path) :-
+typeOfExp(Term,Tp,Ev,Ev,LetExp,Opts,Path) :-
   isLetDef(Term,Lc,Els,Ex),!,
-  checkLetExp(Tp,ErTp,Lc,Els,Ex,Ev,LetExp,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Ev,Ev,LetExp,Opts,Path) :-
+  checkLetExp(Tp,Lc,Els,Ex,Ev,LetExp,Opts,Path).
+typeOfExp(Term,Tp,Ev,Ev,LetExp,Opts,Path) :-
   isLetRec(Term,Lc,Els,Ex),!,
-  checkLetRec(Tp,ErTp,Lc,Els,Ex,Ev,LetExp,Opts,Path).
-typeOfExp(Trm,Tp,ErTp,Env,Ev,Exp,Opts,Path) :-
-  isTuple(Trm,_,[Inner]),
-  \+ isTuple(Inner,_), !,
-  typeOfExp(Inner,Tp,ErTp,Env,Ev,Exp,Opts,Path).
-typeOfExp(Trm,Tp,ErTp,Env,Ev,tple(Lc,Els),Opts,Path) :-
-  isTuple(Trm,Lc,A),!,
-  genTpVars(A,ArgTps),
+  checkLetRec(Tp,Lc,Els,Ex,Ev,LetExp,Opts,Path).
+typeOfExp(Trm,Tp,Env,Ev,Exp,Opts,Path) :-
+  isParen(Trm,_,Inner),!,
+  typeOfExp(Inner,Tp,Env,Ev,Exp,Opts,Path).
+typeOfExp(Trm,Tp,Env,Ev,tple(Lc,Els),Opts,Path) :-
+  isRndTpl(Trm,Lc,As),
+  genTpVars(As,ArgTps),
   verifyType(Lc,ast(Trm),tplType(ArgTps),Tp,Env),
-  typeOfExps(A,ArgTps,ErTp,Env,Ev,Lc,Els,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Env,capply(Lc,Fun,Args,Tp),Opts,Path) :-
+  typeOfExps(As,ArgTps,Env,Ev,Lc,Els,Opts,Path).
+typeOfExp(Term,Tp,Env,Env,capply(Lc,Fun,Args,Tp),Opts,Path) :-
   isEnum(Term,Lc,I),
   isRoundTerm(I,_,F,A),!,
   genTpVars(A,Vrs),
   At = Vrs,
-  typeOfExp(F,consType(At,Tp),ErTp,Env,E0,Fun,Opts,Path),
-  typeOfArgTerm(tuple(Lc,"()",A),At,ErTp,E0,_Ev,Args,Opts,Path).
-typeOfExp(Term,Tp,_ErTp,Env,Env,Lam,Opts,Path) :-
+  typeOfExp(F,consType(At,Tp),Env,E0,Fun,Opts,Path),
+  typeOfArgTerm(tuple(Lc,"()",A),At,E0,_Ev,Args,Opts,Path).
+typeOfExp(Term,Tp,Env,Env,Lam,Opts,Path) :-
   isEquation(Term,Lc,_H,_R),
   typeOfLambda(Lc,Term,Tp,Env,Lam,Opts,Path).
-typeOfExp(Term,Tp,_ErTp,Env,Env,Lam,Opts,Path) :-
+typeOfExp(Term,Tp,Env,Env,Lam,Opts,Path) :-
   isProcedure(Term,Lc,_H,_G,_R),
   typeOfRule(Lc,Term,Tp,Env,Lam,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Ev,valof(Lc,Act,Tp),Opts,Path) :-
+typeOfExp(Term,Tp,Env,Ev,valof(Lc,Act,Tp),Opts,Path) :-
   isValof(Term,Lc,A),
   isBraceTuple(A,_,[Ac]),!,
-  checkAction(Ac,Tp,ErTp,mustVal,Env,Ev,[],_,Act,Opts,Path),
-  (is_member(traceCheck,Opts) -> 
-   reportMsg("action %s:%s/%s",[cnact(Act),tpe(Tp),tpe(ErTp)],Lc);
+  checkAction(Ac,Tp,mustVal,Env,Ev,[],_,Act,Opts,Path),
+  (is_member(traceCheck,Opts) ->
+   reportMsg("action %s:%s",[cnact(Act),tpe(Tp)],Lc);
    true).
-typeOfExp(A,Tp,OErTp,Env,Env,try(Lc,Body,ErTp,Hndlr),Opts,Path) :-
+typeOfExp(A,Tp,Env,Env,try(Lc,Body,anon(Lc,ErTp),Hndlr),Opts,Path) :-
   isTry(A,Lc,B,H),!,
-  checkTry(B,H,ErTp,Tp,OErTp,Env,checker:typeOfExp,Body,Hndlr,Opts,Path).
-typeOfExp(A,Tp,ErTp,Env,Env,throw(Lc,ErExp,Tp),Opts,Path) :-
+  checkTry(B,H,ErTp,Tp,Env,checker:typeOfExp,Body,Hndlr,Opts,Path).
+typeOfExp(A,Tp,Env,Env,throw(Lc,over(Lc,anon(Lc,ErTp),[raises(ErTp)]),ErExp,Tp),Opts,Path) :-
   isThrow(A,Lc,E),!,
-  typeOfExp(E,ErTp,voidType,Env,_,ErExp,Opts,Path).
-typeOfExp(A,Tp,ErTp,Env,Env,suspend(Lc,T,M,Tp),Opts,Path) :-
+  newTypeVar("Er",ErTp),
+  typeOfExp(E,ErTp,Env,_,ErExp,Opts,Path).
+typeOfExp(A,Tp,Env,Env,suspend(Lc,T,M,Tp),Opts,Path) :-
   isSuspend(A,Lc,L,R),!,
   newTypeVar("M",MTp),
   fiberType(Tp,MTp,FTp),
-  typeOfExp(L,FTp,ErTp,Env,_,T,Opts,Path),
-  typeOfExp(R,MTp,ErTp,Env,_,M,Opts,Path).
-typeOfExp(A,Tp,ErTp,Env,Env,retire(Lc,T,M,Tp),Opts,Path) :-
+  typeOfExp(L,FTp,Env,_,T,Opts,Path),
+  typeOfExp(R,MTp,Env,_,M,Opts,Path).
+typeOfExp(A,Tp,Env,Env,retire(Lc,T,M,Tp),Opts,Path) :-
   isRetire(A,Lc,L,R),!,
   newTypeVar("T",TTp),
   newTypeVar("M",MTp),
   fiberType(TTp,MTp,FTp),
-  typeOfExp(L,FTp,ErTp,Env,_,T,Opts,Path),
-  typeOfExp(R,MTp,ErTp,Env,_,M,Opts,Path).
-typeOfExp(A,Tp,ErTp,Env,Env,resume(Lc,T,M,Tp),Opts,Path) :-
+  typeOfExp(L,FTp,Env,_,T,Opts,Path),
+  typeOfExp(R,MTp,Env,_,M,Opts,Path).
+typeOfExp(A,Tp,Env,Env,resumeThrow(Lc,T,over(Lc,anon(Lc,ErTp),[raises(ErTp)]),ErExp,Tp),Opts,Path) :-
+  isResumeThrow(A,Lc,F,E),!,
+  newTypeVar("Er",ErTp),
+  typeOfExp(E,ErTp,Env,_,ErExp,Opts,Path),
+  newTypeVar("R",RTp),
+  fiberType(RTp,Tp,FTp),
+  typeOfExp(F,FTp,Env,_,T,Opts,Path).
+typeOfExp(A,Tp,Env,Env,resume(Lc,T,M,Tp),Opts,Path) :-
   isResume(A,Lc,L,R),!,
   newTypeVar("M",MTp),
   fiberType(MTp,Tp,FTp),
-  typeOfExp(L,FTp,ErTp,Env,_,T,Opts,Path),
-  typeOfExp(R,MTp,ErTp,Env,_,M,Opts,Path).
-typeOfExp(Term,Tp,ErTp,Env,Env,Exp,Opts,Path) :-
+  typeOfExp(L,FTp,Env,_,T,Opts,Path),
+  typeOfExp(R,MTp,Env,_,M,Opts,Path).
+typeOfExp(Term,Tp,Env,Env,Exp,Opts,Path) :-
   isRoundTerm(Term,Lc,F,A),
-  checkFunCall(Lc,F,A,Tp,ErTp,Env,Exp,Opts,Path).
-typeOfExp(Term,Tp,_ErTp,Env,Env,void,_,_) :-!,
+  checkFunCall(Lc,F,A,Tp,Env,Exp,Opts,Path).
+typeOfExp(Term,Tp,Env,Env,void,_,_) :-!,
   locOfAst(Term,Lc),
   reportError("illegal expression: %s, expecting a %s",[Term,Tp],Lc).
 
@@ -933,38 +944,47 @@ brceConLbl(enm(_,Nm,_),Nm).
 brceConLbl(mtd(_,Nm,_),Nm).
 
 % We only do partial type checking at this stage
-typeOfFieldAcc(Lc,Rc,Fld,Tp,ErTp,Env,Ev,dot(Lc,Rec,Fld,Tp),Opts,Path) :-
+typeOfFieldAcc(Lc,Rc,Fld,Tp,Env,Ev,dot(Lc,Rec,Fld,Tp),Opts,Path) :-
   newTypeVar("_R",AT),
-  typeOfExp(Rc,AT,ErTp,Env,Ev,Rec,Opts,Path).
+  typeOfExp(Rc,AT,Env,Ev,Rec,Opts,Path).
 
 % We only do partial type checking at this stage
-typeOfRecordUpdate(Lc,Rc,Fld,Vl,Tp,ErTp,Env,Ev,update(Lc,Rec,Fld,Val),Opts,Path) :-
-  typeOfExp(Rc,Tp,ErTp,Env,Ev0,Rec,Opts,Path),
+typeOfRecordUpdate(Lc,Rc,Fld,Vl,Tp,Env,Ev,update(Lc,Rec,Fld,Val),Opts,Path) :-
+  typeOfExp(Rc,Tp,Env,Ev0,Rec,Opts,Path),
   newTypeVar("_V",VT),
-  typeOfExp(Vl,VT,ErTp,Ev0,Ev,Val,Opts,Path).
+  typeOfExp(Vl,VT,Ev0,Ev,Val,Opts,Path).
 
 % same: we only partially check tuple index
-typeOfTupleAcc(Lc,Rc,Fld,Tp,ErTp,Env,Ev,tdot(Lc,Rec,Fld,Tp),Opts,Path) :-
+typeOfTupleAcc(Lc,Rc,Fld,Tp,Env,Ev,tdot(Lc,Rec,Fld,Tp),Opts,Path) :-
   newTypeVar("_R",AT),
-  typeOfExp(Rc,AT,ErTp,Env,Ev,Rec,Opts,Path).
+  typeOfExp(Rc,AT,Env,Ev,Rec,Opts,Path).
 
-checkFunCall(Lc,F,A,Tp,ErTp,Env,Call,Opts,Path) :-
+callErType(over(_,_,Cx),ErTp) :- is_member(raises(ErTp),Cx),!.
+callErType(_,voidType).
+
+% Look through any over(...) wrapper to the callee's underlying declared
+% name - same unwrap-then-extract pattern as brceConLbl.
+calleeName(over(_,T,_),Nm) :- !, calleeName(T,Nm).
+calleeName(v(_,Nm,_),Nm) :- !.
+calleeName(enm(_,Nm,_),Nm) :- !.
+
+mkCall(Lc,Fun,Args,Tp,CxErTp,escapeCall(Lc,Nm,Args,Tp,over(Lc,anon(Lc,CxErTp),[raises(CxErTp)]))) :-
+  calleeName(Fun,Nm),
+  isEscape(Nm),
+  \+ deRef(CxErTp,voidType),!.
+mkCall(Lc,Fun,Args,Tp,_,apply(Lc,Fun,Args,Tp)).
+
+checkFunCall(Lc,F,A,Tp,Env,Call,Opts,Path) :-
   newTypeVar("F",FnTp),
-  newTypeVar("E",ETp),
   genTpVars(A,Vrs),
   At = Vrs,
-  typeOfExp(F,FnTp,ErTp,Env,E0,Fun,Opts,Path),
+  typeOfExp(F,FnTp,Env,E0,Fun,Opts,Path),
   checkOpt(Opts,traceCheck,meta:showMsg(Lc,"type of function %s:%s",[can(Fun),tpe(FnTp)])),
-
-  (sameType(funType(At,Tp,ETp),FnTp,Lc,E0) ->
-     typeOfArgTerm(tuple(Lc,"()",A),At,ErTp,E0,_Ev,Args,Opts,Path),
-     (deRef(ETp,voidType) ->
-	Call=apply(Lc,Fun,Args,Tp);
-      (sameType(ETp,ErTp,Lc,E0) ->
-	 Call=tapply(Lc,Fun,Args,Tp,ErTp);
-       reportError("%s throws %s which is not consistent with %s",[Fun,ETp,ErTp],Lc),
-       Call=void));
-   reportError("type of %s:\n%s\nnot consistent with:%s",[Fun,FnTp,tpe(funType(At,Tp,ErTp))],Lc),
+  callErType(Fun,CxErTp),
+  (sameType(funType(At,Tp),FnTp,Lc,E0) ->
+     typeOfArgTerm(tuple(Lc,"()",A),At,E0,_Ev,Args,Opts,Path),
+     mkCall(Lc,Fun,Args,Tp,CxErTp,Call);
+   reportError("type of %s:\n%s\nnot consistent with:%s",[Fun,FnTp,tpe(funType(At,Tp))],Lc),
    Call=void).
 
 typeOfLambda(Lc,Term,Tp,Env,lambda(Lc,Lbl,Cx,rule(Lc,Args,Guard,Exp),Tp),Opts,Path) :-
@@ -974,11 +994,11 @@ typeOfLambda(Lc,Term,Tp,Env,lambda(Lc,Lbl,Cx,rule(Lc,Args,Guard,Exp),Tp),Opts,Pa
   declareConstraints(Lc,Cx,LEnv,EvL),
   isEquation(Term,Lc,H,C,R),
   headArgList(H,HeadArgs),
-  splitUpProgramType(Lc,Env,LambdaTp,HeadArgs,AT,RT,ErTp),
-  typeOfArgPtn(H,AT,ErTp,EvL,E0,Args,Opts,Path),
-  checkGuard(C,ErTp,E0,E1,Guard,Opts,Path),
+  splitUpProgramType(Lc,Env,LambdaTp,HeadArgs,AT,RT),
+  typeOfArgPtn(H,AT,EvL,E0,Args,Opts,Path),
+  checkGuard(C,E0,E1,Guard,Opts,Path),
   lambdaLbl(Path,"λ",Lbl),
-  typeOfExp(R,RT,ErTp,E1,_,Exp,Opts,Path).
+  typeOfExp(R,RT,E1,_,Exp,Opts,Path).
 
 typeOfRule(Lc,Term,Tp,Env,lambda(Lc,Lbl,Cx,prle(Lc,Args,Guard,Act),Tp),Opts,Path) :-
   checkOpt(Opts,traceCheck,showMsg(Lc,"expected type of rule %s:%s",[ast(Term),tpe(Tp)])),
@@ -987,13 +1007,13 @@ typeOfRule(Lc,Term,Tp,Env,lambda(Lc,Lbl,Cx,prle(Lc,Args,Guard,Act),Tp),Opts,Path
   declareConstraints(Lc,Cx,LEnv,EvL),
   isProcedure(Term,Lc,H,C,R),
   headArgList(H,HeadArgs),
-  splitUpProgramType(Lc,Env,LambdaTp,HeadArgs,AT,RT,ErTp),
+  splitUpProgramType(Lc,Env,LambdaTp,HeadArgs,AT,RT),
   (deRef(RT,voidType) ;
    reportError("procedure rule should have a procedure type, not %s",[tpe(Tp)],Lc)),
-  typeOfArgPtn(H,AT,ErTp,EvL,E0,Args,Opts,Path),
-  checkGuard(C,ErTp,E0,E1,Guard,Opts,Path),
+  typeOfArgPtn(H,AT,EvL,E0,Args,Opts,Path),
+  checkGuard(C,E0,E1,Guard,Opts,Path),
   lambdaLbl(Path,"λ",Lbl),
-  checkAction(R,voidType,ErTp,noMore,E1,_,[],_,Act,Opts,Path).
+  checkAction(R,voidType,noMore,E1,_,[],_,Act,Opts,Path).
 
 
 %% Translate thunks into uses of SAVars & lambda
@@ -1016,7 +1036,7 @@ typeOfThunk(Lc,Term,Tp,Env,
 					       cond(Lc, match(Lc,svGet(Lc,XVar,SvTp),SavVar),
 						    XVar,
 						    svSet(Lc,SavVar,Exp),VlTp)),
-					  funType([],VlTp,voidType)))),Tp),Opts,Path) :-
+					  funType([],VlTp)))),Tp),Opts,Path) :-
   newTypeVar("υ",VlTp),
   savType(VlTp,SvTp),
   genNewName(Path,"Σ",SavNm),
@@ -1027,39 +1047,41 @@ typeOfThunk(Lc,Term,Tp,Env,
   thunkType(VlTp,ThTp),
   pushScope(Env,ThnkEnv),
   verifyType(Lc,ast(Term),ThTp,Tp,ThnkEnv),
-  typeOfExp(Term,VlTp,voidType,ThnkEnv,_,Exp,Opts,Path).
+  typeOfExp(Term,VlTp,ThnkEnv,_,Exp,Opts,Path).
 
-checkAction(A,Tp,ErTp,Last,Env,Ev,Dcls,Dx,As,Opts,Path) :-
+checkAction(A,Tp,Last,Env,Ev,Dcls,Dx,As,Opts,Path) :-
   isBraceTuple(A,_,[S]),!,
-  checkAction(S,Tp,ErTp,Last,Env,Ev,Dcls,Dx,As,Opts,Path).
-checkAction(A,Tp,_ErTp,Last,Env,Env,Dx,Dx,doNop(Lc),_,_) :-
+  checkAction(S,Tp,Last,Env,Ev,Dcls,Dx,As,Opts,Path).
+checkAction(A,Tp,Last,Env,Env,Dx,Dx,doNop(Lc),_,_) :-
   isBraceTuple(A,Lc,[]),!,
   validLastAct(A,Lc,Tp,Last).
-checkAction(A,Tp,ErTp,Last,Env,Ev,Dcls,Dx,doSeq(Lc,L,R),Opts,Path) :-
+checkAction(A,Tp,Last,Env,Ev,Dcls,Dx,doSeq(Lc,L,R),Opts,Path) :-
   isActionSeq(A,Lc,A1,A2),!,
-  checkAction(A1,Tp,ErTp,notLast,Env,E0,Dcls,D0,L,Opts,Path),
-  checkAction(A2,Tp,ErTp,Last,E0,Ev,D0,Dx,R,Opts,Path).
-checkAction(A,Tp,ErTp,Last,Env,Ev,Dcls,Dx,Ax,Opts,Path) :-
+  checkAction(A1,Tp,notLast,Env,E0,Dcls,D0,L,Opts,Path),
+  checkAction(A2,Tp,Last,E0,Ev,D0,Dx,R,Opts,Path).
+checkAction(A,Tp,Last,Env,Ev,Dcls,Dx,Ax,Opts,Path) :-
   isActionSeq(A,_,A1),!,
-  checkAction(A1,Tp,ErTp,Last,Env,Ev,Dcls,Dx,Ax,Opts,Path).
-checkAction(A,Tp,ErTp,Last,Env,Env,Dcls,Dcls,doLbld(Lc,Lb,Ax),Opts,Path) :-
+  checkAction(A1,Tp,Last,Env,Ev,Dcls,Dx,Ax,Opts,Path).
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doLbld(Lc,Lb,Ax),Opts,Path) :-
   isLbldAction(A,Lc,L,[AA]),!,isIden(L,_,Lb),
-  checkAction(AA,Tp,ErTp,Last,Env,_,Dcls,_,Ax,Opts,Path).
-checkAction(A,Tp,_,Last,Env,Env,Dx,Dx,doBrk(Lc,Lb),_Opts,_Path) :-
+  checkAction(AA,Tp,Last,Env,_,Dcls,_,Ax,Opts,Path).
+checkAction(A,Tp,Last,Env,Env,Dx,Dx,doBrk(Lc,Lb),_Opts,_Path) :-
   isBreak(A,Lc,L),!,isIden(L,_,Lb),
   validLastAct(A,Lc,Tp,Last).
-checkAction(A,Tp,ErTp,_,Env,Env,Dx,Dx,doValis(Lc,ValExp),Opts,Path) :-
+checkAction(A,Tp,_,Env,Env,Dx,Dx,doValis(Lc,ValExp),Opts,Path) :-
   isValis(A,Lc,E),!,
-  typeOfExp(E,Tp,ErTp,Env,_,ValExp,Opts,Path).
-checkAction(A,_Tp,ErTp,_Last,Env,Env,Dx,Dx,doThrow(Lc,Thrw),Opts,Path) :-
+  typeOfExp(E,Tp,Env,_,ValExp,Opts,Path).
+checkAction(A,_Tp,_Last,Env,Env,Dx,Dx,
+	    doThrow(Lc,over(Lc,anon(Lc,ErTp),[raises(ErTp)]),Thrw),Opts,Path) :-
   isThrow(A,Lc,E),!,
-  typeOfExp(E,ErTp,voidType,Env,_,Thrw,Opts,Path).
-checkAction(A,_Tp,_ErTp,_Last,Env,Env,Dcls,[Decl|Dcls],doNop(Lc),_Opts,_Path) :-
+  newTypeVar("Er",ErTp),
+  typeOfExp(E,ErTp,Env,_,Thrw,Opts,Path).
+checkAction(A,_Tp,_Last,Env,Env,Dcls,[Decl|Dcls],doNop(Lc),_Opts,_Path) :-
   isTypeAnnotation(A,Lc,L,R),
   isIden(L,_,Id),!,
   parseType(R,Env,VTp),
   Decl = varDec(Id,Id,VTp).
-checkAction(A,Tp,ErTp,Last,Env,Ev,Dcls,Dcls,Actn,Opts,Path) :-
+checkAction(A,Tp,Last,Env,Ev,Dcls,Dcls,Actn,Opts,Path) :-
   isDefn(A,Lc,L,R), % This needs a fix. Should not be allowed to redefine
   isIden(L,_,Nm),!,
   validLastAct(A,Lc,Tp,Last),
@@ -1068,228 +1090,227 @@ checkAction(A,Tp,ErTp,Last,Env,Ev,Dcls,Dcls,Actn,Opts,Path) :-
      reportError("May not redefine variable %s, previously at %s",[id(Nm),loc(VLc)],Lc),
      Env=Ev, Actn=doNop(Lc);
    declareVr(Lc,Nm,VTp,none,Env,Ev),
-   typeOfExp(R,VTp,ErTp,Env,_,Exp,Opts,Path),
+   typeOfExp(R,VTp,Env,_,Exp,Opts,Path),
    Actn = doDefn(Lc,v(Lc,Nm,VTp),Exp)).
-checkAction(A,Tp,ErTp,Last,Env,Ev,Dcls,Dcls,doMatch(Lc,Ptn,Exp),Opts,Path) :-
+checkAction(A,Tp,Last,Env,Ev,Dcls,Dcls,doMatch(Lc,Ptn,Exp),Opts,Path) :-
   isDefn(A,Lc,P,E),
-  isTuple(P,_,_),!,
+  isRndTpl(P,_,_),!,
   newTypeVar("V",TV),
-  typeOfPtn(P,TV,ErTp,Env,Ev,Ptn,Opts,Path),
-  typeOfExp(E,TV,ErTp,Env,_,Exp,Opts,Path),
+  typeOfPtn(P,TV,Env,Ev,Ptn,Opts,Path),
+  typeOfExp(E,TV,Env,_,Exp,Opts,Path),
   validLastAct(A,Lc,Tp,Last).
-checkAction(A,Tp,ErTp,Last,Env,Ev,Dcls,Dcls,doMatch(Lc,Ptn,Exp),Opts,Path) :-
+checkAction(A,Tp,Last,Env,Ev,Dcls,Dcls,doMatch(Lc,Ptn,Exp),Opts,Path) :-
   isMatch(A,Lc,P,E),!,
   reportWarning("Use of .= in actions is deprecated",[],Lc),
   newTypeVar("V",TV),
-  typeOfPtn(P,TV,ErTp,Env,Ev,Ptn,Opts,Path),
-  typeOfExp(E,TV,ErTp,Env,_,Exp,Opts,Path),
+  typeOfPtn(P,TV,Env,Ev,Ptn,Opts,Path),
+  typeOfExp(E,TV,Env,_,Exp,Opts,Path),
   validLastAct(A,Lc,Tp,Last).
-checkAction(A,Tp,ErTp,Last,Env,Ev,Dcls,Dcls,Act,Opts,Path) :-
+checkAction(A,Tp,Last,Env,Ev,Dcls,Dcls,Act,Opts,Path) :-
   isAssignment(A,Lc,P,E),!,
-  checkAssignment(Lc,P,E,ErTp,Env,Ev,Act,Opts,Path),
+  checkAssignment(Lc,P,E,Env,Ev,Act,Opts,Path),
   validLastAct(A,Lc,Tp,Last).
-checkAction(A,Tp,OErTp,Last,Env,Env,Dcls,Dcls,doTry(Lc,Body,ErTp,Hndlr),Opts,Path) :-
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doTry(Lc,Body,anon(Lc,ErTp),Hndlr),Opts,Path) :-
   isTry(A,Lc,B,H),!,
-  checkTry(B,H,ErTp,Tp,OErTp,Env,checker:tryAction(Last,Dcls),Body,Hndlr,Opts,Path).
-checkAction(A,Tp,ErTp,Last,Env,Ev,Dcls,Dcls,doIfThenElse(Lc,Tst,Thn,Els),Opts,Path) :-
+  checkTry(B,H,ErTp,Tp,Env,checker:tryAction(Last,Dcls),Body,Hndlr,Opts,Path).
+checkAction(A,Tp,Last,Env,Ev,Dcls,Dcls,doIfThenElse(Lc,Tst,Thn,Els),Opts,Path) :-
   isIfThenElse(A,Lc,G,T,E),!,
-  checkGoal(G,ErTp,Env,E0,Tst,Opts,Path),
-  checkAction(T,Tp,ErTp,Last,E0,E1,Dcls,D0,Thn,Opts,Path),
-  checkAction(E,Tp,ErTp,Last,Env,E2,D0,_,Els,Opts,Path),
+  checkGoal(G,Env,E0,Tst,Opts,Path),
+  checkAction(T,Tp,Last,E0,E1,Dcls,D0,Thn,Opts,Path),
+  checkAction(E,Tp,Last,Env,E2,D0,_,Els,Opts,Path),
   mergeDict(E1,E2,Env,Ev).
-checkAction(A,Tp,ErTp,Last,Env,Env,Dcls,Dcls,doIfThenElse(Lc,Tst,Thn,doNop(Lc)),Opts,Path) :-
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doIfThenElse(Lc,Tst,Thn,doNop(Lc)),Opts,Path) :-
   isIfThen(A,Lc,G,T),!,
-  checkGoal(G,ErTp,Env,E0,Tst,Opts,Path),
-  checkAction(T,Tp,ErTp,Last,E0,_,Dcls,_,Thn,Opts,Path).
-checkAction(A,Tp,ErTp,Last,Env,Env,Dcls,Dcls,doWhile(Lc,Tst,Bdy),Opts,Path) :-
+  checkGoal(G,Env,E0,Tst,Opts,Path),
+  checkAction(T,Tp,Last,E0,_,Dcls,_,Thn,Opts,Path).
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doWhile(Lc,Tst,Bdy),Opts,Path) :-
   isWhileDo(A,Lc,G,B),!,
-  checkGoal(G,ErTp,Env,E0,Tst,Opts,Path),
-  checkAction(B,Tp,ErTp,notLast,E0,_,Dcls,_,Bdy,Opts,Path),
+  checkGoal(G,Env,E0,Tst,Opts,Path),
+  checkAction(B,Tp,notLast,E0,_,Dcls,_,Bdy,Opts,Path),
   validLastAct(A,Lc,Tp,Last).
-checkAction(A,Tp,ErTp,Last,Env,Env,Dcls,Dcls,doLet(Lc,Decls,Defs,Ac),Opts,Path) :-
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doLet(Lc,Decls,Defs,Ac),Opts,Path) :-
   isLetDef(A,Lc,D,B),!,
   genNewName(Path,"Γ",ThPath),
   pushScope(Env,ThEnv),
   recordEnv(checker:letExport,Opts,ThPath,Lc,D,faceType([],[]),ThEnv,OEnv,Defs,ThDecls),
   mergeDecls(ThDecls,Decls),
-  checkAction(B,Tp,ErTp,Last,OEnv,_,Dcls,_,Ac,Opts,ThPath).
-checkAction(A,Tp,ErTp,Last,Env,Env,Dcls,Dcls,doLetRec(Lc,Decls,Defs,Ac),Opts,Path) :-
+  checkAction(B,Tp,Last,OEnv,_,Dcls,_,Ac,Opts,ThPath).
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doLetRec(Lc,Decls,Defs,Ac),Opts,Path) :-
   isLetRec(A,Lc,D,B),!,
   genNewName(Path,"Γ",ThPath),
   pushScope(Env,ThEnv),
   thetaEnv(checker:letExport,Opts,ThPath,Lc,D,faceType([],[]),ThEnv,OEnv,Defs,ThDecls),
   mergeDecls(ThDecls,Decls),
-  checkAction(B,Tp,ErTp,Last,OEnv,_,Dcls,_,Ac,Opts,ThPath).
-checkAction(A,Tp,ErTp,Last,Env,Env,Dcls,Dcls,doCase(Lc,Bound,Eqns,Tp),Opts,Path) :-
+  checkAction(B,Tp,Last,OEnv,_,Dcls,_,Ac,Opts,ThPath).
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doCase(Lc,Bound,Eqns,Tp),Opts,Path) :-
   isCaseExp(A,Lc,Bnd,Cases),
   newTypeVar("B",BVr),
-  typeOfExp(Bnd,BVr,ErTp,Env,_,Bound,Opts,Path),
-  checkCases(Cases,BVr,Tp,ErTp,Env,Eqns,Eqx,Eqx,[],checker:tryAction(Last,Dcls),Opts,Path),!.
-checkAction(A,Tp,ErTp,Last,Env,Env,Dcls,Dcls,doExp(Lc,suspend(Lc,T,M,TTp)),Opts,Path) :-
+  typeOfExp(Bnd,BVr,Env,_,Bound,Opts,Path),
+  checkCases(Cases,BVr,Tp,Env,Eqns,Eqx,Eqx,[],checker:tryAction(Last,Dcls),Opts,Path),!.
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doExp(Lc,suspend(Lc,T,M,TTp)),Opts,Path) :-
   isSuspend(A,Lc,L,R),!,
   newTypeVar("T",TTp),
   newTypeVar("M",MTp),
   fiberType(TTp,MTp,FTp),
-  typeOfExp(L,FTp,ErTp,Env,_,T,Opts,Path),
-  typeOfExp(R,MTp,ErTp,Env,_,M,Opts,Path),
+  typeOfExp(L,FTp,Env,_,T,Opts,Path),
+  typeOfExp(R,MTp,Env,_,M,Opts,Path),
   validLastAct(A,Lc,Tp,Last).
-checkAction(A,Tp,ErTp,_Last,Env,Env,Dcls,Dcls,doExp(Lc,retire(Lc,T,M,Tp)),Opts,Path) :-
+checkAction(A,Tp,_Last,Env,Env,Dcls,Dcls,doExp(Lc,retire(Lc,T,M,Tp)),Opts,Path) :-
   isRetire(A,Lc,L,R),!,
   newTypeVar("T",TTp),
   newTypeVar("M",MTp),
   fiberType(TTp,MTp,FTp),
-  typeOfExp(L,FTp,ErTp,Env,_,T,Opts,Path),
-  typeOfExp(R,MTp,ErTp,Env,_,M,Opts,Path).
-checkAction(A,Tp,ErTp,Last,Env,Env,Dcls,Dcls,doExp(Lc,resume(Lc,T,M,TTp)),Opts,Path) :-
+  typeOfExp(L,FTp,Env,_,T,Opts,Path),
+  typeOfExp(R,MTp,Env,_,M,Opts,Path).
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,
+	    doExp(Lc,resumeThrow(Lc,T,over(Lc,anon(Lc,ErTp),[raises(ErTp)]),ErExp,TTp)),Opts,Path) :-
+  isResumeThrow(A,Lc,F,E),!,
+  newTypeVar("Er",ErTp),
+  typeOfExp(E,ErTp,Env,_,ErExp,Opts,Path),
+  newTypeVar("T",TTp),
+  newTypeVar("R",RTp),
+  fiberType(RTp,TTp,FTp),
+  typeOfExp(F,FTp,Env,_,T,Opts,Path),
+  validLastAct(A,Lc,Tp,Last).
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doExp(Lc,resume(Lc,T,M,TTp)),Opts,Path) :-
   isResume(A,Lc,L,R),!,
   newTypeVar("T",TTp),
   newTypeVar("M",MTp),
   fiberType(MTp,TTp,FTp),
-  typeOfExp(L,FTp,ErTp,Env,_,T,Opts,Path),
-  typeOfExp(R,MTp,ErTp,Env,_,M,Opts,Path),
+  typeOfExp(L,FTp,Env,_,T,Opts,Path),
+  typeOfExp(R,MTp,Env,_,M,Opts,Path),
   validLastAct(A,Lc,Tp,Last).
-checkAction(A,Tp,ErTp,Last,Env,Env,Dcls,Dcls,doExp(Lc,Exp),Opts,Path) :-
+checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doExp(Lc,Exp),Opts,Path) :-
   isRoundTerm(A,Lc,F,Args),!,
-  checkProcCall(Lc,F,Args,ErTp,Env,Exp,Opts,Path),
+  checkProcCall(Lc,F,Args,Env,Exp,Opts,Path),
   validLastAct(A,Lc,Tp,Last).
-checkAction(A,Tp,_ErTp,_Last,Env,Env,Dcls,Dcls,doExp(Lc,abort(Lc,Tp)),_Opts,_Path) :-
+checkAction(A,Tp,_Last,Env,Env,Dcls,Dcls,doExp(Lc,abort(Lc,Tp)),_Opts,_Path) :-
   isUnreachable(A,Lc),!.
-checkAction(A,Tp,_ErTp,_Last,Env,Env,Dcls,Dcls,doNop(Lc),_,_) :-
+checkAction(A,Tp,_Last,Env,Env,Dcls,Dcls,doNop(Lc),_,_) :-
   locOfAst(A,Lc),
   reportError("%s:%s illegal form of action",[ast(A),tpe(Tp)],Lc).
 
-checkProcCall(Lc,F,A,ErTp,Env,Call,Opts,Path) :-
+checkProcCall(Lc,F,A,Env,Call,Opts,Path) :-
   newTypeVar("F",FnTp),
-  newTypeVar("E",ETp),
   newTypeVar("R",Tp),
   genTpVars(A,Vrs),
   At = Vrs,
-  typeOfExp(F,FnTp,ErTp,Env,E0,Fun,Opts,Path),
+  typeOfExp(F,FnTp,Env,E0,Fun,Opts,Path),
   checkOpt(Opts,traceCheck,meta:showMsg(Lc,"type of procedure %s:%s",[can(Fun),tpe(FnTp)])),
+  callErType(Fun,CxErTp),
 
-  (sameType(funType(At,Tp,ETp),FnTp,Lc,E0) ->
-     typeOfArgTerm(tuple(Lc,"()",A),At,ErTp,E0,_Ev,Args,Opts,Path),
-     (deRef(ETp,voidType) ->
-	Call=apply(Lc,Fun,Args,Tp);
-      (sameType(ETp,ErTp,Lc,E0) ->
-	 Call=tapply(Lc,Fun,Args,Tp,ErTp);
-       reportError("%s throws %s which is not consistent with %s",[Fun,ETp,ErTp],Lc),
-       Call=void));
-   sameType(prcType(At,ETp),FnTp,Lc,E0) ->
-     typeOfArgTerm(tuple(Lc,"()",A),At,ErTp,E0,_Ev,Args,Opts,Path),
-     (deRef(ETp,voidType) ->
-	Call=apply(Lc,Fun,Args,Tp);
-      (sameType(ETp,ErTp,Lc,E0) ->
-	 Call=tapply(Lc,Fun,Args,Tp,ErTp);
-       reportError("%s throws %s which is not consistent with %s",[Fun,ETp,ErTp],Lc),
-       Call=void));
-   reportError("type of %s:\n%s\nnot consistent with:%s",[Fun,FnTp,tpe(prcType(At,ErTp))],Lc),
+  (sameType(funType(At,Tp),FnTp,Lc,E0) ->
+     typeOfArgTerm(tuple(Lc,"()",A),At,E0,_Ev,Args,Opts,Path),
+     mkCall(Lc,Fun,Args,Tp,CxErTp,Call);
+   sameType(prcType(At),FnTp,Lc,E0) ->
+     typeOfArgTerm(tuple(Lc,"()",A),At,E0,_Ev,Args,Opts,Path),
+     mkCall(Lc,Fun,Args,Tp,CxErTp,Call);
+   reportError("type of %s:\n%s\nnot consistent with:%s",[Fun,FnTp,tpe(prcType(At))],Lc),
    Call=void).
 
-checkActions([],Lc,_ErTp,Env,Env,Dcls,Dcls,doNop(Lc),_Opts,_Path).
-checkActions([A],_,ErTp,Env,Ev,Dcls,Dx,Ax,Opts,Path) :-
-  checkAction(A,voidType,ErTp,notLast,Env,Ev,Dcls,Dx,Ax,Opts,Path).
-checkActions([A|As],_,ErTp,Env,Ev,Dcls,Dx,doSeq(Lc,A1,A2),Opts,Path) :-
-  checkAction(A,voidType,ErTp,notLast,Env,E0,Dcls,D0,A1,Opts,Path),
+checkActions([],Lc,Env,Env,Dcls,Dcls,doNop(Lc),_Opts,_Path).
+checkActions([A],_,Env,Ev,Dcls,Dx,Ax,Opts,Path) :-
+  checkAction(A,voidType,notLast,Env,Ev,Dcls,Dx,Ax,Opts,Path).
+checkActions([A|As],_,Env,Ev,Dcls,Dx,doSeq(Lc,A1,A2),Opts,Path) :-
+  checkAction(A,voidType,notLast,Env,E0,Dcls,D0,A1,Opts,Path),
   locOfAst(A,Lc),
-  checkActions(As,Lc,ErTp,E0,Ev,D0,Dx,A2,Opts,Path).
+  checkActions(As,Lc,E0,Ev,D0,Dx,A2,Opts,Path).
 
-tryAction(Last,Dcls,A,Tp,ErTp,Env,Ev,Act,Opts,Path) :-
-  checkAction(A,Tp,ErTp,Last,Env,Ev,Dcls,_,Act,Opts,Path).
+tryAction(Last,Dcls,A,Tp,Env,Ev,Act,Opts,Path) :-
+  checkAction(A,Tp,Last,Env,Ev,Dcls,_,Act,Opts,Path).
 
-checkAssignment(Lc,P,E,ErTp,Env,Ev,doDefn(Lc,Ptn,cell(Lc,Exp)),Opts,Path) :-
+checkAssignment(Lc,P,E,Env,Ev,doDefn(Lc,Ptn,cell(Lc,Exp)),Opts,Path) :-
   isIden(P,Nm),
   \+  getVar(Lc,Nm,Env,_,_),!,
   newTypeVar("V",TV),
   mkRefTp(TV,RTp),
-  typeOfPtn(P,RTp,ErTp,Env,Ev,Ptn,Opts,Path),
-  typeOfExp(E,TV,ErTp,Env,_,Exp,Opts,Path).
-checkAssignment(Lc,P,E,ErTp,Env,Ev,doAssign(Lc,Ptn,Exp),Opts,Path) :-
+  typeOfPtn(P,RTp,Env,Ev,Ptn,Opts,Path),
+  typeOfExp(E,TV,Env,_,Exp,Opts,Path).
+checkAssignment(Lc,P,E,Env,Ev,doAssign(Lc,Ptn,Exp),Opts,Path) :-
   newTypeVar("V",TV),
   mkRefTp(TV,RTp),
-  typeOfExp(P,RTp,ErTp,Env,Ev,Ptn,Opts,Path),
-  typeOfExp(E,TV,ErTp,Env,_,Exp,Opts,Path).
+  typeOfExp(P,RTp,Env,Ev,Ptn,Opts,Path),
+  typeOfExp(E,TV,Env,_,Exp,Opts,Path).
 
 validLastAct(A,Lc,Tp,mustVal) :-!,
   reportError("missing valis of type %s, after %s",[tpe(Tp),ast(A)],Lc).
 validLastAct(_,_,_,_).
 
-checkGuard(none,_ErTp,Env,Env,none,_,_) :-!.
-checkGuard(some(G),ErTp,Env,Ev,some(Goal),Opts,Path) :-
-  checkGoal(G,ErTp,Env,Ev,Goal,Opts,Path).
+checkGuard(none,Env,Env,none,_,_) :-!.
+checkGuard(some(G),Env,Ev,some(Goal),Opts,Path) :-
+  checkGoal(G,Env,Ev,Goal,Opts,Path).
 
-checkTry(B,Hs,ErTp,Tp,OErTp,Env,Check,Body,Hndlr,Opts,Path) :-
+checkTry(B,Hs,ErTp,Tp,Env,Check,Body,Hndlr,Opts,Path) :-
   newTypeVar("ErTp",ErTp),
-  call(Check,B,Tp,ErTp,Env,_,Body,Opts,Path),
-  checkCases(Hs,ErTp,Tp,OErTp,Env,Hndlr,Eqx,Eqx,[],Check,Opts,Path),!.
+  call(Check,B,Tp,Env,_,Body,Opts,Path),
+  checkCases(Hs,ErTp,Tp,Env,Hndlr,Eqx,Eqx,[],Check,Opts,Path),!.
 
 tryBlockName(Path,Tp,TrBlkNm) :-
   tpName(Tp,TpNm),
   mangleName(Path,conTract,TpNm,TrBlkNm).
 
-checkGoal(Term,ErTp,Env,Ex,conj(Lc,Lhs,Rhs),Opts,Path) :-
+checkGoal(Term,Env,Ex,conj(Lc,Lhs,Rhs),Opts,Path) :-
   isConjunct(Term,Lc,L,R),!,
-  checkGoal(L,ErTp,Env,E1,Lhs,Opts,Path),
-  checkGoal(R,ErTp,E1,Ex,Rhs,Opts,Path).
-checkGoal(Term,ErTp,Env,Ev,disj(Lc,Lhs,Rhs),Opts,Path) :-
+  checkGoal(L,Env,E1,Lhs,Opts,Path),
+  checkGoal(R,E1,Ex,Rhs,Opts,Path).
+checkGoal(Term,Env,Ev,disj(Lc,Lhs,Rhs),Opts,Path) :-
   isDisjunct(Term,Lc,L,R),!,
-  checkGoal(L,ErTp,Env,E1,Lhs,Opts,Path),
-  checkGoal(R,ErTp,Env,E2,Rhs,Opts,Path),
+  checkGoal(L,Env,E1,Lhs,Opts,Path),
+  checkGoal(R,Env,E2,Rhs,Opts,Path),
   mergeDict(E1,E2,Env,Ev).
-checkGoal(Term,ErTp,Env,Env,implies(Lc,Lhs,Rhs),Opts,Path) :-
+checkGoal(Term,Env,Env,implies(Lc,Lhs,Rhs),Opts,Path) :-
   isForall(Term,Lc,L,R),!,
-  checkGoal(L,ErTp,Env,E1,Lhs,Opts,Path),
-  checkGoal(R,ErTp,E1,_Ex,Rhs,Opts,Path).
-checkGoal(Term,ErTp,Env,Env,neg(Lc,Rhs),Opts,Path) :-
+  checkGoal(L,Env,E1,Lhs,Opts,Path),
+  checkGoal(R,E1,_Ex,Rhs,Opts,Path).
+checkGoal(Term,Env,Env,neg(Lc,Rhs),Opts,Path) :-
   isNegation(Term,Lc,R),!,
-  checkGoal(R,ErTp,Env,_Ex,Rhs,Opts,Path).
-checkGoal(Term,ErTp,Env,Ev,match(Lc,Lhs,Rhs),Opts,Path) :-
+  checkGoal(R,Env,_Ex,Rhs,Opts,Path).
+checkGoal(Term,Env,Ev,match(Lc,Lhs,Rhs),Opts,Path) :-
   isMatch(Term,Lc,P,E),!,
   newTypeVar("_#",TV),
-  typeOfPtn(P,TV,ErTp,Env,Ev,Lhs,Opts,Path),
-  typeOfExp(E,TV,ErTp,Env,_,Rhs,Opts,Path).
-checkGoal(Trm,ErTp,Env,Ev,Gl,Opts,Path) :-
-  isTuple(Trm,_,[Inner]),
-  \+ isTuple(Inner,_), !,
-  checkGoal(Inner,ErTp,Env,Ev,Gl,Opts,Path).
-checkGoal(G,ErTp,Env,Env,Goal,Opts,Path) :-
+  typeOfPtn(P,TV,Env,Ev,Lhs,Opts,Path),
+  typeOfExp(E,TV,Env,_,Rhs,Opts,Path).
+checkGoal(Trm,Env,Ev,Gl,Opts,Path) :-
+  isParen(Trm,_,Inner),!,
+  checkGoal(Inner,Env,Ev,Gl,Opts,Path).
+checkGoal(G,Env,Env,Goal,Opts,Path) :-
   locOfAst(G,Lc),
   findType("boolean",Lc,Env,LogicalTp),
-  typeOfExp(G,LogicalTp,ErTp,Env,_Ev,Goal,Opts,Path).
+  typeOfExp(G,LogicalTp,Env,_Ev,Goal,Opts,Path).
 
-checkCaseExp(_Lc,Bnd,Cases,Tp,ErTp,Env,Env,Checker,Bound,Eqns,Opts,Path) :-
+checkCaseExp(_Lc,Bnd,Cases,Tp,Env,Env,Checker,Bound,Eqns,Opts,Path) :-
   newTypeVar("_L",LhsTp),
-  typeOfExp(Bnd,LhsTp,ErTp,Env,_,Bound,Opts,Path),
+  typeOfExp(Bnd,LhsTp,Env,_,Bound,Opts,Path),
 %  reportMsg("case governer: %s:%s",[Bound,LhsTp]),
-  checkCases(Cases,LhsTp,Tp,ErTp,Env,Eqns,Eqx,Eqx,[],Checker,Opts,Path),!.
+  checkCases(Cases,LhsTp,Tp,Env,Eqns,Eqx,Eqx,[],Checker,Opts,Path),!.
 
-checkCases([],_,_,_,_,Eqs,Eqs,Dfx,Dfx,_,_,_).
-checkCases([C|Ss],LhsTp,Tp,ErTp,Env,Eqns,Eqx,Df,Dfx,Checker,Opts,Path) :-
+checkCases([],_,_,_,Eqs,Eqs,Dfx,Dfx,_,_,_).
+checkCases([C|Ss],LhsTp,Tp,Env,Eqns,Eqx,Df,Dfx,Checker,Opts,Path) :-
   isEquation(C,Lc,L,G,R),!,
-  checkCase(Lc,L,G,R,LhsTp,Tp,ErTp,Env,Eqns,Eqs,Df,Df0,Checker,Opts,Path),
-  checkCases(Ss,LhsTp,Tp,ErTp,Env,Eqs,Eqx,Df0,Dfx,Checker,Opts,Path).
-checkCases([C|Ss],LhsTp,Tp,ErTp,Env,Eqns,Eqx,Df,Dfx,Checker,Opts,Path) :-
+  checkCase(Lc,L,G,R,LhsTp,Tp,Env,Eqns,Eqs,Df,Df0,Checker,Opts,Path),
+  checkCases(Ss,LhsTp,Tp,Env,Eqs,Eqx,Df0,Dfx,Checker,Opts,Path).
+checkCases([C|Ss],LhsTp,Tp,Env,Eqns,Eqx,Df,Dfx,Checker,Opts,Path) :-
   isProcedure(C,Lc,L,G,R),!,
-  checkPrCase(Lc,L,G,R,LhsTp,Tp,ErTp,Env,Eqns,Eqs,Df,Df0,Opts,Path),
-  checkCases(Ss,LhsTp,Tp,ErTp,Env,Eqs,Eqx,Df0,Dfx,Checker,Opts,Path).
+  checkPrCase(Lc,L,G,R,LhsTp,Tp,Env,Eqns,Eqs,Df,Df0,Opts,Path),
+  checkCases(Ss,LhsTp,Tp,Env,Eqs,Eqx,Df0,Dfx,Checker,Opts,Path).
 
-checkCase(Lc,Lhs,G,R,LhsTp,Tp,ErTp,Env,Eqns,Eqns,Df,Defx,Checker,Opts,Path) :-
+checkCase(Lc,Lhs,G,R,LhsTp,Tp,Env,Eqns,Eqns,Df,Defx,Checker,Opts,Path) :-
   isDefault(Lhs,_,DLhs),!,
-  checkCase(Lc,DLhs,G,R,LhsTp,Tp,ErTp,Env,Df,Defx,_,_,Checker,Opts,Path).
-checkCase(Lc,H,G,R,LhsTp,Tp,ErTp,Env,
+  checkCase(Lc,DLhs,G,R,LhsTp,Tp,Env,Df,Defx,_,_,Checker,Opts,Path).
+checkCase(Lc,H,G,R,LhsTp,Tp,Env,
 	  [rule(Lc,Arg,Guard,Exp)|Eqns],Eqns,Dfx,Dfx,Checker,Opts,Path) :-
-  typeOfPtn(H,LhsTp,ErTp,Env,E1,Arg,Opts,Path),
-  checkGuard(G,ErTp,E1,E2,Guard,Opts,Path),
-  call(Checker,R,Tp,ErTp,E2,_,Exp,Opts,Path).
+  typeOfPtn(H,LhsTp,Env,E1,Arg,Opts,Path),
+  checkGuard(G,E1,E2,Guard,Opts,Path),
+  call(Checker,R,Tp,E2,_,Exp,Opts,Path).
 
-checkPrCase(Lc,Lhs,G,R,LhsTp,Tp,ErTp,Env,Eqns,Eqns,Df,Defx,Opts,Path) :-
+checkPrCase(Lc,Lhs,G,R,LhsTp,Tp,Env,Eqns,Eqns,Df,Defx,Opts,Path) :-
   isDefault(Lhs,_,DLhs),!,
-  checkPrCase(Lc,DLhs,G,R,LhsTp,Tp,ErTp,Env,Df,Defx,_,_,Opts,Path).
-checkPrCase(Lc,H,G,R,LhsTp,Tp,ErTp,Env,
+  checkPrCase(Lc,DLhs,G,R,LhsTp,Tp,Env,Df,Defx,_,_,Opts,Path).
+checkPrCase(Lc,H,G,R,LhsTp,Tp,Env,
 	  [prle(Lc,Arg,Guard,Body)|Eqns],Eqns,Dfx,Dfx,Opts,Path) :-
-  typeOfPtn(H,LhsTp,ErTp,Env,E1,Arg,Opts,Path),
-  checkGuard(G,ErTp,E1,E2,Guard,Opts,Path),
-  checkAction(R,Tp,ErTp,notLast,E2,_,[],_,Body,Opts,Path).
+  typeOfPtn(H,LhsTp,Env,E1,Arg,Opts,Path),
+  checkGuard(G,E1,E2,Guard,Opts,Path),
+  checkAction(R,Tp,notLast,E2,_,[],_,Body,Opts,Path).
 
 genTpVars([],[]).
 genTpVars([_|I],[Tp|More]) :-
@@ -1301,31 +1322,31 @@ fieldInFace(faceType(Fields,_),Nm,_,Tp) :-
 fieldInFace(Tp,Nm,Lc,anonType) :-
   reportError("field %s not declared in %s",[Nm,Tp],Lc).
 
-typeOfExps([],[],_ErTp,Env,Env,_,[],_,_).
-typeOfExps([],[T|_],_ErTp,Env,Env,Lc,[],_,_) :-
+typeOfExps([],[],Env,Env,_,[],_,_).
+typeOfExps([],[T|_],Env,Env,Lc,[],_,_) :-
   reportError("insufficient arguments, expecting a %s",[T],Lc).
-typeOfExps([A|_],[],_ErTp,Env,Env,_,[],_,_) :-
+typeOfExps([A|_],[],Env,Env,_,[],_,_) :-
   locOfAst(A,Lc),
   reportError("too many arguments: %s",[A],Lc).
-typeOfExps([A|As],[ETp|ElTypes],ErTp,Env,Ev,_,[Term|Els],Opts,Path) :-
+typeOfExps([A|As],[ETp|ElTypes],Env,Ev,_,[Term|Els],Opts,Path) :-
   evidence(ETp,Env,_Q,ElTp),
-  typeOfExp(A,ElTp,ErTp,Env,E0,Term,Opts,Path),
+  typeOfExp(A,ElTp,Env,E0,Term,Opts,Path),
   % reportMsg("type of argument %s : %s",[A,ETp]),
   % dispEnv(Env),
   locOfAst(A,Lc),
-  typeOfExps(As,ElTypes,ErTp,E0,Ev,Lc,Els,Opts,Path).
+  typeOfExps(As,ElTypes,E0,Ev,Lc,Els,Opts,Path).
 
-typeOfPtns([],[],_ErTp,Env,Env,_,[],_,_) :-!.
-typeOfPtns([],[T|_],_ErTp,Env,Env,Lc,[],_,_) :-
+typeOfPtns([],[],Env,Env,_,[],_,_) :-!.
+typeOfPtns([],[T|_],Env,Env,Lc,[],_,_) :-
   reportError("insufficient arguments, expecting a %s",[T],Lc).
-typeOfPtns([A|_],[],_ErTp,Env,Env,_,[],_,_) :-!,
+typeOfPtns([A|_],[],Env,Env,_,[],_,_) :-!,
   locOfAst(A,Lc),
   reportError("too many arguments: %s",[A],Lc).
-typeOfPtns([A|As],[ETp|ElTypes],ErTp,Env,Ev,_,[Term|Els],Opts,Path) :-
+typeOfPtns([A|As],[ETp|ElTypes],Env,Ev,_,[Term|Els],Opts,Path) :-
   deRef(ETp,ElTp),
-  typeOfPtn(A,ElTp,ErTp,Env,E0,Term,Opts,Path),
+  typeOfPtn(A,ElTp,Env,E0,Term,Opts,Path),
   locOfAst(A,Lc),
-  typeOfPtns(As,ElTypes,ErTp,E0,Ev,Lc,Els,Opts,Path).
+  typeOfPtns(As,ElTypes,E0,Ev,Lc,Els,Opts,Path).
 
 pkgExport(viz(Pu,_,_),V,Decl,decls(Ex,Lcl),decls([Decl|Ex],Lcl)) :-
   is_member(V,Pu),!.
@@ -1404,7 +1425,7 @@ exportAcc(Tp,Export) :-
 checkMainDefn(Env) :-
   varLoc("_main",Env,MnTp,Lc),!,
   MainType = funType([tpExp(tpFun("cons",1),type("string"))],
-		      type("integer"),voidType),
+		      type("integer")),
   (sameType(MnTp,MainType,Lc,Env) -> true;
    reportError("main_ should have type %s, not %s",[tpe(MainType),tpe(MnTp)],Lc)).
 checkMainDefn(_Env).

@@ -180,7 +180,8 @@ synthesize_coercion(Lc,[T|Ts],[V|Vs],[NV|Vx],Vrs,Inner,C) :-
   mkValis(Lc,integer(Lc,1),Vl),
   mkSequence(Lc,[Log,Vl],CB),
   mkAnon(Lc,Anon),
-  mkProcedure(Lc,Anon,none,CB,Ctch),
+  mkTypeDecl(Lc,Anon,name(Lc,"exception"),CLhs),
+  mkProcedure(Lc,CLhs,none,CB,Ctch),
   mkTry(Lc,Body,[Ctch],C).
 
 list_pttrn(Lc,[],Arg) :-!,
@@ -353,7 +354,9 @@ coercionMacro(Term,expression,N) :-
   unary(Lc,"_coerce",L,LT),
   typeAnnotation(Lc,LT,R,O),
   isUnreachable(Unreach,Lc),
-  eqn(Lc,name(Lc,"_"),Unreach,Ctch),
+  mkAnon(Lc,Anon),
+  mkTypeDecl(Lc,Anon,name(Lc,"exception"),ULhs),
+  eqn(Lc,ULhs,Unreach,Ctch),
   mkTry(Lc,O,[Ctch],N).
 
 multicatMacro(T,expression,Tx) :-

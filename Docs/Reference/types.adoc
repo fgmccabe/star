@@ -48,9 +48,9 @@ type --> encapsulatedType.
 
 [#simpleType]
 For many simple cases, a type is denoted by an identifier. For example, the type
-identifier `string` denotes the collection of all strings. More explicitly, a value has
-type `string` iff footnote:[The term "iff" means "if and only if".] it belongs
-to the collection denoted by the symbol `string`.
+identifier `string` denotes the collection of all strings. More explicitly, a
+value has type `string` iff footnote:[The term "iff" means "if and only if".] it
+belongs to the collection denoted by the symbol `string`.
 
 In addition to simple types, there are also parameterized types that allow the
 characterization of generic types. For example, the `map` type has two
@@ -101,28 +101,7 @@ returns another type as a result.
 
 === Standard ``void`` Type
 
-The ``void`` type is uninhabited: there are no values of type `void`. It is most
-often used to signal cases where something is not going to happen: most
-particularly with exceptions.
-
-A type expression of the form:
-
-[source,star]
-----
-(integer)=>string throws void
-----
-
-denotes a function that takes an `integer`, returns a `string` and does not
-`throw` an exception. I.e., it is equivalent to just:
-
-[source,star]
-----
-(integer)=>string
-----
-
-NOTE: The `void` type is not normally used explicitly. However, if a `contract`
-defines a function that may throw exceptions, we can use `void` to indicate, for
-example, implementations that doe not result in exceptions.
+The ``void`` type is uninhabited: there are no values of type `void`.
 
 [#structuralTypes]
 == Structural Types
@@ -160,7 +139,7 @@ tuple may have a different type.
 There are two special cases in <<tupleTypeFig>>: the empty tuple and
 the singleton tuple type.
 
-==== Empty Tuple
+==== Empty Tuple Type
 
 (((tuple,empty tuple type)))
 (((empty tuple type)))
@@ -313,10 +292,7 @@ results in the variable `Jx` having type `integer`.
 
 (((function type)))
 (((type,function)))
-A function type denotes a function value. There are two forms of
-function type: a normal, non-throwing, form and a throwing form. The
-latter signals that the function may throw an exception, whereas the
-non-throwing form is not permitted to throw an exception.
+A function type denotes a function value.
 
 It takes the form of a possibly empty sequence of argument types -- denoting the
 types of the arguments to the function -- enclosed in parentheses; followed by
@@ -328,7 +304,6 @@ function type:
 [source,star]
 ----
 functionType --> tupleType, ["=>"], type.
-functionType --> tupleType, ["=>"], type, ["throws"], type.
 ----
 
 For example, a function of two arguments -- an `integer` and a
@@ -339,35 +314,11 @@ takes the form:
 (integer,string) => cons[string]
 ----
 
-[#throwingFunctionType]
-A throwing function type, such as:
-[source,star]
-----
-(integer,string) => cons[string] throws string
-----
-
-signals that the function can throw an exception -- of type `string`
-in this case -- when called. It is possible for the exception type to
-be quantified, as in:
-
-[source,star]
-----
-all x,e ~~ (x) => integer throws e
-----
-
-This is a generic function type that takes an `x` and either
-returns an `integer` or throws `e`.
-
-Exceptions and exception handling are further described in <<tryCatch>>.
-
 ==== Procedure Types
 
 (((procedure type)))
 (((type,procedure)))
-A procedure type denotes a procedure value. There are two forms of
-procedure type: a normal, non-throwing, form and a throwing form. The
-latter signals that the procedure may throw an exception, whereas the
-non-throwing form is not permitted to throw an exception.
+A procedure type denotes a procedure value. 
 
 A procedure type takes the form of a possibly empty sequence of argument types
 -- denoting the types of the arguments to the procedure -- enclosed in
@@ -381,7 +332,6 @@ that procedures do not return values.
 [source,star]
 ----
 procedureType --> tupleType, ["{}"].
-procedureType --> tupleType, ["{}"], ["throws"], type.
 ----
 
 For example, a procedure of two arguments -- an `integer` and a `float` has a
@@ -391,27 +341,6 @@ type that takes the form:
 ----
 (integer,float){}
 ----
-
-[#throwingProcedureType]
-A throwing procedure type, such as:
-[source,star]
-----
-(integer,string){} throws string
-----
-
-signals that the procedure can throw an exception -- of type `string` in this
-case -- when called. As with function types, it is possible for the exception
-type to be quantified, as in:
-
-[source,star]
-----
-all x,e ~~ (x){} throws e
-----
-
-This is a generic procedure type that takes an `x` and which potentially throws
-an `e`.
-
-Exceptions and exception handling are further described in <<tryCatch>>.
 
 [#constructorType]
 ==== Constructor Type
@@ -479,6 +408,7 @@ constraints, field constraints and implicit binding constraints.
 typeConstraint --> contractConstraint.
 typeConstraint --> fieldConstraint.
 typeConstraint --> implicitConstraint.
+typeConstraint --> raisesConstraint.
 ----
 
 Type constraints can be applied to any type, however, one of the more
@@ -615,7 +545,7 @@ let{
 
 (((dynamic binding))) Implicit binding constraints are a useful alternative to
 so-called _dynamic binding_. Except that, unlike similar mechanisms in languages
-like LISP, implicit binding constraints are statically type checked. Futhermore,
+like LISP, implicit binding constraints are statically type checked. Furthermore,
 some safety is guaranteed: a call to a function that has an implicit binding
 constraint will not type check if the required variable is not in scope. This,
 in turn, means that access to the variable is guaranteed.
@@ -623,6 +553,43 @@ in turn, means that access to the variable is guaranteed.
 Implicit binding constraints have an additional role in `async` functions. The
 `async` function form is a macro that uses an implicit binding constraint to
 ensure that the `async` function is invoked in an appropriate context.
+
+[#raisesConstrain]
+===== Raises Constraint
+
+The raises constraint signals that the constrained type (typically a function)
+may raise an exception. This means that the context in which the contrained type
+occurs must enable exceptions to be caught.
+
+[#raisesConstraintFig]
+.Raises Constraint
+[source,star]
+----
+raisesConstraint --> "raises", type.
+----
+
+For example, the standard divide function (``/``) may throw an ``exception`` if
+it is asked to divide by zero. This normally means that we would have to invoke
+divide in the scope of a ``try`` block:
+
+[source,star]
+----
+isEven(X) => ( try X%2==0 catch { (E:exception) => unreachable }).
+----
+
+However, it may be more convenient to have calls to ``isEven`` handle the
+exception rather than wihin ``isEven`` itself. We can signal that ``isEven``
+delegates the responsibility of catching exceptions by constraining its type:
+
+[source,star]
+----
+isEven:raises exception |= (integer)=>boolean.
+isEven(X) => X%2==0.
+----
+
+The ``raises`` constraint allows us to explicitly propagate the handling the
+divide by zero exception to a more convenient location in the code.
+
 
 [#fieldConstraint]
 ===== Field Constraint
@@ -1379,20 +1346,6 @@ and
 (integer,string)=>integer ≠ (integer,string)<=>integer
 ----
 
-The throwing variant of function type only unifies with a throwing
-function type:
-[source,star]
-----
-(integer)=>integer throws string = (t)=>t throws e
-----
-where `t` is a type variable that is subsequently bound to
-`integer` and `e` is bound to `string`; whereas
-[source,star]
-----
-(integer,string)=>integer throws string ≠ (integer,string)=>integer
-----
-because non-throwing function types do not unify with throwing function types.
-
 ==== Unifying Type Variables
 
 There are two sub-cases for unifying type variables:
@@ -1709,6 +1662,24 @@ constraint involves the steps:
   variable `_V_` of type `_V_~t~` is in scope,
 * unify `_V_~t~` with `_T_`, if they do not unify then abort and report a type error
 * replace the call `F(A~1~,..,A~n~)` with `F(_V_,A~1~,..,A~n~)`
+
+==== Resolving Raises Constraints
+
+A ``raises`` constraint denotes the requirement that the scope is an appropriate
+``try`` block. This can either be directly in the correctly type ``try`` block
+or the function (or procedure) in which the constrained identifier occurs is
+also constrained with the correct ``raises`` constraint.
+
+Exceptions and exception handling are further described in <<tryCatch>>.
+
+The specific procedure for resolving ``raises`` constraints is:
+
+* Let ``sName`` be the surface name of the type associated with the ``raises`` constraint.
+* Find the innermost of
+  * a ``try`` block of a type with the same surface name
+  * a function or procedure which is also constrained with a ``raises`` constraint with the same surface name.
+* If such a context is found, and if the actual type of the exception handler and the ``raises`` constraint unify, then the constraint is resolved.
+* If no such context is found, then a type error results.
 
 ==== Resolving Field Constraints
 

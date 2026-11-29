@@ -49,10 +49,10 @@ parseType(F,Env,Q,FT) :-
   isFuncType(F,_,L,R),
   parseArgType(L,Env,Q,AT),
   parseResultType(R,Env,Q,AT,FT).
-parseType(F,Env,Q,prcType(AT,voidType)) :-
+parseType(F,Env,Q,prcType(AT)) :-
   isProcType(F,_,L,none),!,
   parseArgType(L,Env,Q,AT).
-parseType(F,Env,Q,prcType(AT,ET)) :-
+parseType(F,Env,Q,constrained(prcType(AT),raises(ET))) :-
   isProcType(F,_,L,some(E)),
   parseArgType(L,Env,Q,AT),
   parseType(E,Env,Q,ET).
@@ -123,11 +123,11 @@ parseArgType(T,Env,Q,AT) :-
 parseArgType(T,Env,Q,[Tp]) :-
   parseType(T,Env,Q,Tp).
 
-parseResultType(A,Env,Q,AT,funType(AT,RT,ET)) :-
+parseResultType(A,Env,Q,AT,constrained(funType(AT,RT),raises(ET))) :-
   isThrows(A,_,L,R),
   parseType(L,Env,Q,RT),
   parseType(R,Env,Q,ET).
-parseResultType(A,Env,Q,AT,funType(AT,RT,voidType)) :-
+parseResultType(A,Env,Q,AT,funType(AT,RT)) :-
   parseType(A,Env,Q,RT).
 
 fieldInFace(Fields,Nm,_,_,Tp) :-
@@ -206,6 +206,9 @@ parseConstraint(T,Env,B,[implementsFace(TV,AT)|Cx],Cx) :-
   isTypeExists(T,_,L,R),
   parseType(L,Env,B,TV),
   parseType(R,Env,B,AT).
+parseConstraint(T,Env,B,[raises(Tp)|Cx],Cx) :-
+  isRaises(T,_,R),
+  parseType(R,Env,B,Tp).
 parseConstraint(Sq,Env,B,C,Cx) :-
   isSquare(Sq,Lc,N,Args),
   parseContractArgs(Args,Env,B,ArgTps,Deps),
@@ -449,7 +452,7 @@ genBraceAccessor(Lc,Q,Cx,ConNm,Tp,Fld,FldTp,Tp,AllElTps,
 		 Publish,Viz,ExNm,Dc,Dcx) :-
   tpName(Tp,TpNm),
   mangleName(TpNm,field,Fld,AccName),
-  putConstraints(Cx,funType([Tp],FldTp,voidType),CxFunTp),
+  putConstraints(Cx,funType([Tp],FldTp),CxFunTp),
   reUQnt(Q,CxFunTp,AccFunTp),
   XX = v(Lc,"XX",FldTp),  
   fillinElementPtns([(Fld,XX)],Lc,AllElTps,ArgPtns,ArgTps),
@@ -474,7 +477,7 @@ genBraceUpdater(Lc,Q,Cx,ConNm,Tp,Fld,FldTp,Tp,AllElTps,
 		 Publish,Viz,ExNm,Dc,Dcx) :-
   tpName(Tp,TpNm),
   mangleName(TpNm,over,Fld,AccName),
-  putConstraints(Cx,funType([Tp,FldTp],Tp,voidType),CxFunTp),
+  putConstraints(Cx,funType([Tp,FldTp],Tp),CxFunTp),
   reUQnt(Q,CxFunTp,AccFunTp),
 
   XX = v(Lc,"XX",FldTp),

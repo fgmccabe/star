@@ -5,13 +5,13 @@ star.collection{
   import star.arith.
 
   public contract all c,e ~~ folding[c->>e] ::= {
-    foldRight:all x,xx ~~ (((e,x)=>x throws xx),x,c) => x throws xx.
-    foldLeft:all x,xx ~~ (((e,x)=>x throws xx),x,c) => x throws xx.
+    foldRight:all x ~~ (((e,x)=>x),x,c) => x.
+    foldLeft:all x ~~ (((e,x)=>x),x,c) => x.
   }
 
   public contract all c,e ~~ reducing[c->>e] ::= {
-    reduceRight:all xx ~~ (((e,e)=>e throws xx),c) => e throws xx.
-    reduceLeft:all xx ~~ (((e,e)=>e throws xx),c) => e throws xx.
+    reduceRight:(((e,e)=>e),c) => e.
+    reduceLeft:(((e,e)=>e),c) => e.
   }
 
   public contract all c,e ~~ filter[c->>e] ::= {
@@ -24,12 +24,12 @@ star.collection{
   }
 
   public contract all m/1,e,f ~~ mapping[m->>e,f] ::= {
-    (//):all xx ~~ (m[e],(e)=>f throws xx) => m[f] throws xx.
-    (//+):all xx ~~ (m[e],(integer,e)=>f throws xx) => m[f] throws xx.
+    (//):(m[e],(e)=>f) => m[f].
+    (//+):(m[e],(integer,e)=>f) => m[f].
   }
 
   public contract all m/2,k,e,f ~~ ixmap[m->>k,e,f] ::= {
-    (///):all xx ~~ (m[k,e],(k,e)=>f throws xx)=>m[k,f] throws xx.
+    (///):(m[k,e],(k,e)=>f)=>m[k,f].
   }
 
   public contract all k,v,m ~~ ixfilter[m->>k,v] ::= {
@@ -37,8 +37,8 @@ star.collection{
   }
 
   public contract all c,k,v ~~ ixfold[c->>k,v] ::= {
-    ixRight:all x,xx ~~ (((k,v,x)=>x throws xx),x,c) => x throws xx.
-    ixLeft:all x,xx ~~ (((k,v,x)=>x throws xx),x,c) => x throws xx.
+    ixRight:all x ~~ (((k,v,x)=>x),x,c) => x.
+    ixLeft:all x ~~ (((k,v,x)=>x),x,c) => x.
   }
 
   public contract all c,t ~~ visitor[c->>t] ::= {
@@ -66,11 +66,11 @@ star.collection{
  .} in [F,..inter(R)].
 
   public implementation all e,f ~~ mapping[cons->>e,f] => let{.
-    mapOverList:all x ~~ (cons[e],(e)=>f throws x)=>cons[f] throws x.
+    mapOverList:(cons[e],(e)=>f)=>cons[f].
     mapOverList(.nil,_) => .nil.
     mapOverList(.cons(H,T),F) => .cons(F(H),mapOverList(T,F)).
 
-    mapPlus:all x ~~ (cons[e],integer,(integer,e)=>f throws x)=>cons[f] throws x.
+    mapPlus:(cons[e],integer,(integer,e)=>f)=>cons[f].
     mapPlus(.nil,_,_) => .nil.
     mapPlus(.cons(H,T),Ix,F) => .cons(F(Ix,H),mapPlus(T,Ix+1,F)).
   .} in {
@@ -108,7 +108,7 @@ star.collection{
   }
 
   public implementation all x ~~ folding[option[x]->>x] => let{
-    fold:all a,xx ~~ ((x,a)=>a throws xx,a,option[x])=>a throws xx.
+    fold:all a ~~ ((x,a)=>a,a,option[x])=>a.
     fold(F,A,.some(X)) => F(X,A).
     fold(F,A,.none) => A.
   } in {
@@ -118,13 +118,13 @@ star.collection{
 
   public implementation all e ~~ ixfold[cons[e] ->> integer,e] => {
     ixRight(F,Z,L) => let{.
-      fdr:(cons[e], integer) => x throws xx.
+      fdr:(cons[e], integer) => x.
       fdr(.nil,_) => Z.
       fdr(.cons(H,T),Ix) => F(Ix,H,fdr(T,Ix+1)).
    .} in fdr(L,0).
 
     ixLeft(F,Z,L) => let{.
-      fdl:(cons[e], integer, x) => x throws xx.
+      fdl:(cons[e], integer, x) => x.
       fdl(.nil,Ix,Ac) => Ac.
       fdl(.cons(H,T),Ix,Ac) => fdl(T,Ix+1,F(Ix,H,Ac)).
    .} in fdl(L,0,Z).

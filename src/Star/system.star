@@ -11,7 +11,7 @@ star.system{
     try{
       valis _setenv(Ky,Vl);
     } catch {
-      _ do valis () -- ignore errors
+      (_:errorCode) do valis () -- ignore errors
     }
   }
 

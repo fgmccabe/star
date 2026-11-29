@@ -22,7 +22,7 @@ star.file{
     try{
       valis .some(_get_file(Fl,pickEncoding(.utf8Encoding)))
     } catch {
-      _ do valis .none
+      (_:errorCode) do valis .none
     }
   }
   getFile(_) default => .none.
@@ -32,7 +32,7 @@ star.file{
     try{
       _put_file(Fn,pickEncoding(.utf8Encoding),Content)
     } catch {
-      | _ do {}
+      | (_:errorCode) do {}
     }
   }
 
@@ -47,14 +47,14 @@ star.file{
 	valis _file_modified(F1) > _file_modified(F2)
       else
       valis .false
-    } catch {_ do valis .false }
+    } catch {(_:errorCode) do valis .false }
   }
 
   public isDir:(string) => boolean.
   isDir(D) => _isdir(D).
 
   public ls:(string) => cons[string].
-  ls(D) => (try _ls(D) catch {_ => []}).
+  ls(D) => (try _ls(D) catch {(_:errorCode) => []}).
 
   public cwd:()=>string.
   cwd() => _cwd().

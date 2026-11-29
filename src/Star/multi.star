@@ -55,7 +55,7 @@ star.multi{
     append(M,E) => M++.single(E)
   }
 
-  public implementation all e ~~ coercion[multi[e],cons[e]->>_] => let{.
+  public implementation all e ~~ coercion[multi[e],cons[e]] => let{.
     flatten(.null,S) => S.
     flatten(.single(X),S) => [X,..S].
     flatten(.multi(L),S) => multiFlatten(L,S).
@@ -71,17 +71,17 @@ star.multi{
   }
 
   public implementation all e,f ~~ mapping[multi->>e,f] => let{.
-    mapOver:all xx ~~ (multi[e],(e)=>f throws xx)=>multi[f] throws xx.
+    mapOver:(multi[e],(e)=>f)=>multi[f].
     mapOver(.null,F) => .null.
     mapOver(.single(X),F) => .single(F(X)).
     mapOver(.multi(L),F) => mform(multiMapOver(L,F)).
 
     
-    multiMapOver:all x ~~ (cons[multi[e]],(e)=>f throws x)=>cons[multi[f]] throws x.
+    multiMapOver:(cons[multi[e]],(e)=>f)=>cons[multi[f]].
     multiMapOver(.nil,F) => .nil.
     multiMapOver(.cons(H,T),F) => .cons(mapOver(H,F),multiMapOver(T,F)).
 
-    plF:all xx ~~ ((integer,e)=>f throws xx)=>(e)=>f throws xx.
+    plF:((integer,e)=>f)=>(e)=>f.
     plF(F) => valof{
       Cx := 0;
       valis ((E) => valof{

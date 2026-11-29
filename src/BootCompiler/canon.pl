@@ -40,7 +40,7 @@ isCanon(charLit(_,_)).
 isCanon(stringLit(_,_)).
 isCanon(apply(_,_,_,_)).
 isCanon(capply(_,_,_,_)).
-isCanon(tapply(_,_,_,_,_)).
+isCanon(escapeCall(_,_,_,_,_)).
 isCanon(dot(_,_,_,_)).
 isCanon(update(_,_,_,_)).
 isCanon(tdot(_,_,_,_)).
@@ -64,6 +64,7 @@ isCanon(try(_,_,_,_)).
 isCanon(suspend(_,_,_,_)).
 isCanon(retire(_,_,_,_)).
 isCanon(resume(_,_,_,_)).
+isCanon(resumeThrow(_,_,_,_,_)).
 isCanon(lbld(_,_,_)).
 
 isSimpleCanon(v(_,_,_)).
@@ -112,7 +113,7 @@ typeOfCanon(letExp(_,_,_,Bnd),Tp) :- !,typeOfCanon(Bnd,Tp).
 typeOfCanon(letRec(_,_,_,Bnd),Tp) :- !,typeOfCanon(Bnd,Tp).
 typeOfCanon(apply(_,_,_,Tp),Tp) :-!.
 typeOfCanon(capply(_,_,_,Tp),Tp) :-!.
-typeOfCanon(tapply(_,_,_,Tp,_),Tp) :-!.
+typeOfCanon(escapeCall(_,_,_,Tp,_),Tp) :-!.
 typeOfCanon(tple(_,Els),tplType(Tps)) :-!,
   map(Els,canon:typeOfCanon,Tps).
 typeOfCanon(nth(_,_,_,Tp),Tp) :-!.
@@ -125,11 +126,12 @@ typeOfCanon(over(_,T,_),Tp) :- typeOfCanon(T,Tp).
 typeOfCanon(overaccess(_,_,_,Tp),Tp) :- !.
 typeOfCanon(mtd(_,_,Tp),Tp) :-!.
 typeOfCanon(case(_,_,_,Tp),Tp) :- !.
-typeOfCanon(throw(_,_,Tp),Tp) :-!.
+typeOfCanon(throw(_,_,_,Tp),Tp) :-!.
 typeOfCanon(task(_,_,Tp),Tp) :-!.
 typeOfCanon(suspend(_,_,_,Tp),Tp) :- !.
 typeOfCanon(retire(_,_,_,Tp),Tp) :- !.
 typeOfCanon(resume(_,_,_,Tp),Tp) :- !.
+typeOfCanon(resumeThrow(_,_,_,_,Tp),Tp) :- !.
 typeOfCanon(thnkRef(_,_,Tp),Tp) :- !.
 typeOfCanon(newSV(_,Tp),Tp) :- !.
 typeOfCanon(svGet(_,_,Tp),Tp) :- !.
@@ -171,7 +173,7 @@ locOfCanon(letRec(Lc,_,_,_),Lc) :- !.
 locOfCanon(case(Lc,_,_,_),Lc) :- !.
 locOfCanon(apply(Lc,_,_,_),Lc) :-!.
 locOfCanon(capply(Lc,_,_,_),Lc) :-!.
-locOfCanon(tapply(Lc,_,_,_,_),Lc) :-!.
+locOfCanon(escapeCall(Lc,_,_,_,_),Lc) :-!.
 locOfCanon(tple(Lc,_),Lc) :-!.
 locOfCanon(lambda(Lc,_,_,_,_),Lc) :-!.
 locOfCanon(assign(Lc,_,_),Lc) :-!.
@@ -179,11 +181,12 @@ locOfCanon(try(Lc,_,_,_),Lc) :-!.
 locOfCanon(whileDo(Lc,_,_),Lc) :-!.
 locOfCanon(forDo(Lc,_,_,_),Lc) :-!.
 locOfCanon(valis(Lc,_),Lc) :-!.
-locOfCanon(throw(Lc,_,_),Lc) :-!.
+locOfCanon(throw(Lc,_,_,_),Lc) :-!.
 locOfCanon(task(Lc,_,_),Lc) :-!.
 locOfCanon(suspend(Lc,_,_,_),Lc) :-!.
 locOfCanon(retire(Lc,_,_,_),Lc) :-!.
 locOfCanon(resume(Lc,_,_,_),Lc) :-!.
+locOfCanon(resumeThrow(Lc,_,_,_,_),Lc) :-!.
 locOfCanon(thnkRef(Lc,_,_),Lc) :-!.
 locOfCanon(newSV(Lc,_),Lc) :-!.
 locOfCanon(svGet(Lc,_,_),Lc) :-!.
@@ -202,7 +205,7 @@ locOfCanon(doMatch(Lc,_,_),Lc) :-!.
 locOfCanon(doDefn(Lc,_,_),Lc) :-!.
 locOfCanon(doAssign(Lc,_,_),Lc) :-!.
 locOfCanon(doTry(Lc,_,_,_),Lc) :- !.
-locOfCanon(doThrow(Lc,_),Lc) :-!.
+locOfCanon(doThrow(Lc,_,_),Lc) :-!.
 locOfCanon(doIfThenElse(Lc,_,_,_),Lc) :-!.
 locOfCanon(doWhile(Lc,_,_),Lc) :-!.
 locOfCanon(doLet(Lc,_,_,_),Lc) :-!.
@@ -250,10 +253,9 @@ ssTerm(apply(_,Op,Args,_),Dp,sq([O,A])) :-
 ssTerm(capply(_,Op,Args,_),Dp,sq([O,A])) :-
   ssTerm(Op,Dp,O),
   ssTerm(Args,Dp,A).
-ssTerm(tapply(_,Op,Args,_,ErTp),Dp,sq([O,A,ss(" throws "),EE])) :-
-  ssTerm(Op,Dp,O),
+ssTerm(escapeCall(_,Es,Args,_,Tok),Dp,sq([ss("<~esc "),TT,ss("~"),ss(Es),A,ss("~>")])) :-
   ssTerm(Args,Dp,A),
-  ssType(ErTp,false,Dp,EE).
+  ssTerm(Tok,Dp,TT).
 ssTerm(dot(_,Rc,Fld,_),Dp,sq([R,ss("."),id(Fld)])) :-
   ssTerm(Rc,Dp,R).
 ssTerm(update(_,Rc,Fld,Vl),Dp,sq([RR,ss("."),id(Fld),ss("="),VV])) :-
@@ -315,10 +317,12 @@ ssTerm(match(_,P,E),Dp,sq([lp,LL,ss(" .= "),RR,rp])) :-
   ssTerm(E,Dp,RR).
 ssTerm(neg(_,R),Dp,sq([lp,ss(" ~ "),RR,rp])) :-
   ssTerm(R,Dp,RR).
-ssTerm(throw(_,E,_),Dp,sq([ss("throw "),EE])) :-!,
+ssTerm(throw(_,Tk,E,_),Dp,sq([ss("throw ["),KK,ss("] "),EE])) :-!,
+  ssTerm(Tk,Dp,KK),
   ssTerm(E,Dp,EE).
-ssTerm(valof(_,A,_),Dp,sq([ss("valof "),AA])) :-!,
-  ssAction(A,Dp,AA).
+ssTerm(valof(_,A,_),Dp,sq([ss("valof "),lb,nl(Dp2),AA,nl(Dp),rb])) :-!,
+  Dp2 is Dp+2,
+  ssAction(A,Dp2,AA).
 ssTerm(task(_,A,_),Dp,sq([ss("task "),AA])) :-!,
   ssTerm(A,Dp,AA).
 ssTerm(suspend(_,T,M,_),Dp,sq([TT,ss(" suspend "),MM])) :-!,
@@ -330,6 +334,10 @@ ssTerm(retire(_,T,M,_),Dp,sq([TT,ss(" retire "),MM])) :-!,
 ssTerm(resume(_,T,M,_),Dp,sq([TT,ss(" resume "),MM])) :-!,
   ssTerm(T,Dp,TT),
   ssTerm(M,Dp,MM).
+ssTerm(resumeThrow(_,F,Tk,E,_),Dp,sq([ss("throw ["),KK,ss("] "),EE,ss(" resume "),FF])) :-!,
+  ssTerm(Tk,Dp,KK),
+  ssTerm(E,Dp,EE),
+  ssTerm(F,Dp,FF).
 ssTerm(thnkRef(_,A,_),Dp,sq([AA,ss("!!")])) :-!,
   ssTerm(A,Dp,AA).
 ssTerm(newSV(_,T),Dp,sq([ss("#"),lp,TT,rp])) :-!,
@@ -339,9 +347,10 @@ ssTerm(svGet(_,A,_),Dp,sq([AA,ss("^^")])) :-!,
 ssTerm(svSet(_,Th,Vl),Dp,sq([TT,ss("^:=^"),VV])) :-!,
   ssTerm(Th,Dp,TT),
   ssTerm(Vl,Dp,VV).
-ssTerm(try(_,A,_,Hs),Dp,sq([ss("try "),AA,ss(" catch "),lb,HH,nl(Dp),rb])) :-!,
+ssTerm(try(_,A,Tk,Hs),Dp,sq([ss("try ["),KK,ss("] "),AA,ss(" catch "),lb,HH,nl(Dp),rb])) :-!,
   Dp2 is Dp+2,
   ssTerm(A,Dp2,AA),
+  ssTerm(Tk,Dp2,KK),
   ssRls("",Hs,Dp2,canon:ssTerm,HH).
 ssTerm(lbld(_,Lb,E),Dp,sq([ss(Lb),lb,EE,rb])) :-
   ssTerm(E,Dp,EE).
@@ -374,11 +383,13 @@ ssAction(doDefn(_,P,E),Dp,sq([PP,ss(" = "),EE])) :-!,
 ssAction(doAssign(_,P,E),Dp,sq([PP,ss(" := "),EE])) :-!,
   ssTerm(P,Dp,PP),
   ssTerm(E,Dp,EE).
-ssAction(doTry(_,A,_,Hs),Dp,sq([ss("try "),AA,ss(" catch "),lb,HH,nl(Dp),rb])) :-!,
+ssAction(doTry(_,A,Tk,Hs),Dp,sq([ss("try ["),KK,ss("] "),lb,nl(Dp2),AA,nl(Dp),rb,ss(" catch "),lb,HH,nl(Dp),rb])) :-!,
   Dp2 is Dp+2,
+  ssTerm(Tk,Dp,KK),
   ssAction(A,Dp2,AA),
   ssRls("",Hs,Dp2,canon:ssAction,HH).
-ssAction(doThrow(_,E),Dp,sq([ss("throw "),EE])) :-!,
+ssAction(doThrow(_,Tk,E),Dp,sq([ss("throw ["),KK,ss("] "),EE])) :-!,
+  ssTerm(Tk,Dp,KK),
   ssTerm(E,Dp,EE).
 ssAction(doIfThenElse(_,T,A,doNop(_)),Dp,sq([ss("if "),TT,ss(" then "),nl(Dp2),AA])) :-!,
   Dp2 is Dp+2,
@@ -455,7 +466,8 @@ ssDef(Dp,cnsDef(Lc,Nm,C),
   typeOfCanon(C,Tp),
   ssType(Tp,true,Dp,Ts),
   ssLoc(Lc,Lcs).
-ssDef(Dp,typeDef(Lc,_Nm,_Tp,Rl,Mp),sq([ss("type "),Ts,ss("Map:"),sq(MM),ss("@"),Lcs])) :-
+ssDef(Dp,typeDef(Lc,_Nm,_Tp,Rl,Mp),sq([ss("type "),Ts,ss("@"),Lcs,
+				       ss("Map:"),sq(MM)])) :-
   ssLoc(Lc,Lcs),
   ssType(Rl,true,Dp,Ts),
   ssMap(Mp,MM).
@@ -473,7 +485,7 @@ ssDef(Dp,updDec(Tp,FldNm,FunNm,_),
   ssType(Tp,false,Dp,Ts).
 
 ssMap([],[]).
-ssMap([(lbl(Cn,Ar),Ix)|Mp],[sq([ss(" "),ss(Cn),ss("/"),ix(Ar),ss("@"),ix(Ix)])|MM]) :-
+ssMap([(lbl(Cn,Ar),Ix)|Mp],[sq([ss(" "),ss(Cn),ss("/"),ix(Ar),ss(":"),ix(Ix)])|MM]) :-
   ssMap(Mp,MM).
 
 ssFunction(Dp,Nm,Type,Eqns,

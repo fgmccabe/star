@@ -11,7 +11,7 @@ star.vector{
   import star.log.
 
   public all x ~~ vect[x] ::= .vector(integer,vct[x]).
-  
+
   all x ~~ vct[x] ::= .e
   | .vct1(vct[x])
   | .vct2(vct[x],vct[x])
@@ -44,7 +44,7 @@ star.vector{
     valis (Fst,Snd)
   }
 
-  lg2(X) => (try _int_lg2(X) catch {_ => -1}).
+  lg2(X) => (try _int_lg2(X) catch {(_:errorCode) => -1}).
 
   bitcnt(X) => ((lg2(X)+1).>>.1)*2. -- Round up the log to the next even number
 
@@ -401,7 +401,7 @@ star.vector{
   isEmptyVct(_) default => .false.
 
   public implementation all x ~~ iter[vect[x]->>x] => let{.
-    walk:all a,xx ~~ (vct[x],a,(x,a)=>a throws xx)=>a throws xx.
+    walk:all a ~~ (vct[x],a,(x,a)=>a)=>a.
     walk(.e,A,_) => A.
     walk(.vct1(T0),A,F) => walk(T0,A,F).
     walk(.vct2(T0,T1),A,F) => walk(T1,walk(T0,A,F),F).
@@ -433,11 +433,11 @@ star.vector{
     disp(.vector(Sz,V)) => "vector[$(Sz)\:#(dv(V))]"
   }
 
-  public implementation all x ~~ coercion[cons[x],vect[x]->>void] => let{.
+  public implementation all x ~~ coercion[cons[x],vect[x]] => let{.
     grab4:(cons[x]) => (vct[x],cons[x]).
     grab4([]) => (.e,[]).
     grab4([X,..Xs]) => grab3(X,Xs).
-    
+
     grab3:(x,cons[x]) => (vct[x],cons[x]).
     grab3(X,[]) => (.lf1(X),[]).
     grab3(X0,[X1,..Xs]) => grab2(X0,X1,Xs).
@@ -472,7 +472,6 @@ star.vector{
 	}
       }
     }
-    
   .} in {
     _coerce(L) => valof{
       Dp = bitcnt(size(L)*2);
@@ -481,7 +480,7 @@ star.vector{
     }
   }
 
-  public implementation all x ~~ coercion[vect[x],cons[x]->>void] => let{.
+  public implementation all x ~~ coercion[vect[x],cons[x]] => let{.
     co(.e,L) => L.
     co(.vct1(V),L) => co(V,L).
     co(.vct2(V1,V2),L) => co(V1,co(V2,L)).
@@ -518,7 +517,7 @@ star.vector{
   }
 
   public implementation all e ~~ folding[vect[e]->>e] => let{.
-    foldL:all x,a,xx ~~ (((x,a)=>a throws xx),a,vct[x])=>a throws xx.
+    foldL:all x,a ~~ (((x,a)=>a),a,vct[x])=>a.
     foldL(_,A,.e) => A.
     foldL(F,A,.lf1(L0)) => F(L0,A).
     foldL(F,A,.lf2(L0,L1)) => F(L1,F(L0,A)).
@@ -530,7 +529,7 @@ star.vector{
     foldL(F,A,.vct4(L0,L1,L2,L3)) =>
       foldL(F,foldL(F,foldL(F,foldL(F,A,L0),L1),L2),L3).
 
-    foldR:all x,a,xx ~~ (((x,a)=>a throws xx),a,vct[x])=>a throws xx.
+    foldR:all x,a ~~ (((x,a)=>a),a,vct[x])=>a.
     foldR(_,A,.e) => A.
     foldR(F,A,.lf1(E0)) => F(E0,A).
     foldR(F,A,.lf2(E0,E1)) => F(E0,F(E1,A)).
@@ -547,7 +546,7 @@ star.vector{
   }
 
   public implementation all e ~~ ixfold[vect[e]->>integer,e] => let{.
-    fold:all x,a,xx ~~ (((integer,x,a)=>a throws xx),integer,a,vct[x])=>(integer,a) throws xx.
+    fold:all x,a ~~ (((integer,x,a)=>a),integer,a,vct[x])=>(integer,a).
     fold(_,Ix,A,.e) => (Ix,A).
     fold(F,Ix,A,.lf1(L0)) => (Ix+1,F(Ix,L0,A)).
     fold(F,Ix,A,.lf2(L0,L1)) => (Ix+2,F(Ix+1,L1,F(Ix,L0,A))).
@@ -583,7 +582,7 @@ star.vector{
     conc:all b ~~ (vect[b],vect[b])=>vect[b].
     conc(V1,V2) =>
       foldLeft((E,T)=>appnd(T,E),V1,V2).
-    
+
     _cat:all x ~~ (cons[vect[x]])=>vect[x].
     _cat(.nil) => nullV().
     _cat(.cons(H,T)) => conc(H,_cat(T)).
@@ -600,7 +599,7 @@ star.vector{
   }
 
   public implementation all e,f ~~ mapping[vect->>e,f] => let{.
-    mpV:all xx ~~ (vct[e],((e)=>f throws xx))=>vct[f] throws xx.
+    mpV:(vct[e],((e)=>f))=>vct[f].
     mpV(.e,_) => .e.
     mpV(.lf1(x),F) => .lf1(F(x)).
     mpV(.lf2(x1,x2),F) => .lf2(F(x1),F(x2)).
@@ -611,7 +610,7 @@ star.vector{
     mpV(.vct3(V1,V2,V3),F) => .vct3(mpV(V1,F),mpV(V2,F),mpV(V3,F)).
     mpV(.vct4(V1,V2,V3,V4),F) => .vct4(mpV(V1,F),mpV(V2,F),mpV(V3,F),mpV(V4,F)).
 
-    plF:all xx ~~ ((integer,e)=>f throws xx)=>(e)=>f throws xx.
+    plF:((integer,e)=>f)=>(e)=>f.
     plF(F) => valof{
       Cx := 0;
       valis ((E) => valof{

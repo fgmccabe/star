@@ -41,6 +41,7 @@ vrRead(Vr,iTCall(_,As)) :-
 vrRead(Vr,iEscape(_,As)) :-
   is_member(Vr,As).
 % vrRead(Vr,iRSP(Vr)).
+vrRead(Vr,iRSX(Vr,_)).
 vrRead(Vr,iRSX(_,Vr)).
 vrRead(Vr,iOCall(Vr,_)).
 vrRead(Vr,iOCall(_,As)) :-
@@ -51,12 +52,17 @@ vrRead(Vr,iTOCall(_,As)) :-
 vrRead(Vr,iHalt(Vr)).
 vrRead(Vr,iAbort(_,Vr)).
 vrRead(Vr,iRet(Vr)).
-vrRead(Vr,iXRet(Vr)).
 
 vrRead(Vr,iLoop(I)) :- varRead(Vr,I).
 vrRead(Vr,iBlock(Vrs,_)) :- is_member(Vr,Vrs).
 vrRead(Vr,iBlock(_,I)) :- varRead(Vr,I).
 vrRead(Vr,iResult(_,Vrs)) :- is_member(Vr,Vrs).
+vrRead(Vr,iPopTry(Vr)).
+vrRead(Vr,iTry(Vr,_,_)).
+vrRead(Vr,iTry(_,Vr,_)).
+vrRead(Vr,iTry(_,_,I)) :- varRead(Vr,I).
+vrRead(Vr,iThrow(Vr,_)).
+vrRead(Vr,iThrow(_,Vr)).
 vrRead(Vr,iFiber(_,Vr)).
 vrRead(Vr,iSuspend(Vr,_)).
 vrRead(Vr,iSuspend(_,Vr)).
@@ -64,6 +70,9 @@ vrRead(Vr,iResume(Vr,_)).
 vrRead(Vr,iResume(_,Vr)).
 vrRead(Vr,iRetire(Vr,_)).
 vrRead(Vr,iRetire(_,Vr)).
+vrRead(Vr,iResumeThrow(Vr,_,_)).
+vrRead(Vr,iResumeThrow(_,Vr,_)).
+vrRead(Vr,iResumeThrow(_,_,Vr)).
 
 vrRead(Vr,iBind(_,_,Vr)).
 vrRead(Vr,iMv(_,Vr)).
@@ -104,8 +113,10 @@ vrRead(Vr,iIMul(_,_,Vr)).
 vrRead(Vr,iIMul(_,Vr,_)).
 vrRead(Vr,iIDiv(_,_,_,Vr)).
 vrRead(Vr,iIDiv(_,_,Vr,_)).
+vrRead(Vr,iIDiv(Vr,_,_,_)).  % the try token, not a label
 vrRead(Vr,iIMod(_,_,_,Vr)).
 vrRead(Vr,iIMod(_,_,Vr,_)).
+vrRead(Vr,iIMod(Vr,_,_,_)).
 vrRead(Vr,iAbs(_,Vr)).
 
 vrRead(Vr,iFAdd(_,_,Vr)).
@@ -116,8 +127,10 @@ vrRead(Vr,iFMul(_,_,Vr)).
 vrRead(Vr,iFMul(_,Vr,_)).
 vrRead(Vr,iFDiv(_,_,_,Vr)).
 vrRead(Vr,iFDiv(_,_,Vr,_)).
+vrRead(Vr,iFDiv(Vr,_,_,_)).
 vrRead(Vr,iFMod(_,_,_,Vr)).
 vrRead(Vr,iFMod(_,_,Vr,_)).
+vrRead(Vr,iFMod(Vr,_,_,_)).
 vrRead(Vr,iFAbs(_,Vr)).
 
 vrRead(Vr,iIEq(_,Vr,_)).
@@ -166,6 +179,7 @@ vrRead(Vr,iLbl(_,I)) :- vrRead(Vr,I).
 vrWrite(Vr,iRSP(Vr)).
 vrWrite(Vr,iRSX(_,Vr)).
 vrWrite(Vr,iBlock(Vrs,_)) :- is_member(Vr,Vrs).
+vrWrite(Vr,iTry(_,Vr,_)).
 vrWrite(Vr,iFiber(Vr,_)).
 
 vrWrite(Vr,iMv(Vr,_)).
@@ -226,6 +240,9 @@ dropVar(Vr,[iLoop(In)|Is],[iLoop(Inx)|Isx]) :-
 dropVar(Vr,[iBlock(Vx,VI)|Is],[iBlock(Vx,VnI)|Isx]) :-
   dropVar(Vr,VI,VnI),
   dropVar(Vr,Is,Isx).
+dropVar(Vr,[iTry(E,TkNm,VI)|Is],[iTry(E,TkNm,VnI)|Isx]) :-
+  dropVar(Vr,VI,VnI),
+  dropVar(Vr,Is,Isx).
 dropVar(Vr,[iLbl(Lb,I)|Ins],Inx) :-
   dropVar(Vr,[I],IRx),
   (IRx=[] ->
@@ -246,7 +263,7 @@ dropUnreachable([iCont(Lvl)|_],[iCont(Lvl)]) :-!.
 dropUnreachable([iResult(Lbl,Vrs)|_],[iResult(Lbl,Vrs)]) :-!.
 dropUnreachable([iRtn|_],[iRtn]) :-!.
 dropUnreachable([iRet(Vr)|_],[iRet(Vr)]) :-!.
-dropUnreachable([iXRet(Vr)|_],[iXRet(Vr)]) :-!.
+dropUnreachable([iThrow(Tok,Vr)|_],[iThrow(Tok,Vr)]) :-!.
 
 dropUnreachable([iTCall(Lb,As)|_],[iTCall(Lb,As)]) :-!.
 dropUnreachable([iTOCall(Lb,As)|_],[iTOCall(Lb,As)]) :-!.
@@ -275,6 +292,9 @@ peep([iLoop(IB)|Is],Lbls, [iLoop(IBs)|Ins]) :-!,
 peep([iBlock(Vrs,IB)|Is],Lbls, [iBlock(Vrs,IBs)|Ins]) :-!,
   peepCode(IB,Lbls,IBs),
   peep(Is,Lbls, Ins).
+peep([iTry(E,TkNm,IB)|Is],Lbls,[iTry(E,TkNm,IBs)|Ins]) :-!,
+  peepCode(IB,Lbls,IBs),
+  peep(Is,Lbls,Ins).
 peep([iIf(Lb,Vr)|In],Lbls,[iIf(LLb,Vr)|Inx]) :-
   resolveLblRef(Lb,Lbls,LLb),
   peep(In,Lbls,Inx).
@@ -311,7 +331,7 @@ peep([iCall(Lb,Args),iRSP(Rslt),iRet(Rslt)|_],_Lbls,[iTCall(Lb,Args)]).
 peep([iOCall(Vr,Args),iRSP(Rslt),iRet(Rslt)|_],_Lbls,[iTOCall(Vr,Args)]).
 peep([iCont(Lb)|_],_Lbls,[iCont(Lb)]) :-!.
 peep([iRet(L)|_],_Lbls,[iRet(L)]) :-!.
-peep([iXRet(L)|_],_Lbls,[iXRet(L)]) :-!.
+peep([iThrow(Tk,V)|_],_Lbls,[iThrow(Tk,V)]) :-!.
 peep([iRetire(V1,V2)|_],_,[iRetire(V1,V2)]) :-!.
 peep([iCase(Vr,Cs)|_],_Lbls,[iCase(Vr,Cs)]).
 peep([iICase(Vr,Cs)|_],_Lbls,[iICase(Vr,Cs)]).
@@ -329,11 +349,10 @@ lblReferenced(Lb,[iCInt(_,Lb,_)|_]).
 lblReferenced(Lb,[iCChar(_,Lb,_)|_]).
 lblReferenced(Lb,[iCFlt(_,Lb,_)|_]).
 lblReferenced(Lb,[iCLit(_,Lb,_)|_]).
-lblReferenced(Lb,[iIDiv(Lb,_,_,_)|_]).
-lblReferenced(Lb,[iIMod(Lb,_,_,_)|_]).
-lblReferenced(Lb,[iFDiv(Lb,_,_,_)|_]).
-lblReferenced(Lb,[iFMod(Lb,_,_,_)|_]).
-lblReferenced(Lb,[iRSX(Lb,_)|_]).
+% No iRSX or div/mod clauses: the first operand of each is a resolved
+% local-var try token now, not a block label - see vrRead above.
+lblReferenced(Lb,[iTry(_,_,I)|_]) :-
+  lblReferenced(Lb,I).
 lblReferenced(Lb,[iLbl(_,I)|_]) :-
   lblReferenced(Lb,[I]).
 lblReferenced(Lb,[iLoop(I)|_]) :-

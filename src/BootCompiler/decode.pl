@@ -93,11 +93,13 @@ decodeType(allType(TV,Tp)) --> [':'], decodeType(TV), decodeType(Tp).
 decodeType(existType(TV,Tp)) --> ['e'], decodeType(TV), decodeType(Tp).
 decodeType(constrained(Tp,Con)) --> ['|'], decodeType(Tp), decodeConstraint(Con).
 decodeType(faceType(Fields,Tps)) --> ['I'], decodeFields(Fields), decodeFields(Tps).
-decodeType(funType(A,T,voidType)) --> ['F'], decodeTypes(A), decodeType(T).
-decodeType(prcType(A,E)) --> ['P'], decodeTypes(A), decodeType(E).
+% funType/prcType carry no error-type slot any more - a throwing one is a
+% plain funType/prcType wrapped in `constrained(Tp,raises(ErTp))` instead
+% (see encode.pl); throwSig ('T') is accordingly never emitted any more.
+decodeType(funType(A,T)) --> ['F'], decodeTypes(A), decodeType(T).
+decodeType(prcType(A)) --> ['P'], decodeTypes(A).
 decodeType(consType(A,T)) --> ['C'], decodeTypes(A), decodeType(T).
 decodeType(structType(Face,T)) --> ['S'], decodeType(Face), decodeType(T).
-decodeType(funType(A,T,E)) --> ['T'], decodeTypes(A), decodeType(T), decodeType(E).
 decodeType(tplType(Tps)) --> decodeTypes(Tps).
 decodeType(typeExists(L,R)) --> ['Y'], decodeType(L), decodeType(R).
 decodeType(typeLambda(L,R)) --> ['y'], decodeType(L), decodeType(R).
@@ -123,6 +125,7 @@ decodeConstraint(constrained(Con,Extra)) --> ['|'], decodeConstraint(Con), decod
 decodeConstraint(conTract(Nm,Args,Deps)) --> ['c'], decodeText(Nm), decodeType(tplType(Args)), decodeType(tplType(Deps)).
 decodeConstraint(implicit(Nm,Tp)) --> ['d'], decodeText(Nm), decodeType(Tp).
 decodeConstraint(implementsFace(Tp,Face)) --> ['a'], decodeType(Tp), decodeType(faceType(Face,[])).
+decodeConstraint(raises(Tp)) --> ['r'], decodeType(Tp).
 decodeConstraint(allType(TV,Con)) --> [':'], decodeType(TV), decodeConstraint(Con).
 
 digits(SoFar,Ix) --> digit(D), { Nx is SoFar*10+D}, digits(Nx,Ix).

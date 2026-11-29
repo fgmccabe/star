@@ -194,6 +194,9 @@ collConstraint(C,All,Refs,[con(Nm)|Refs]) :-
 collConstraint(C,All,Refs,Rfx) :-
   isDynamic(C,_,_,Tp),
   collectTypeRefs(Tp,All,Refs,Rfx).
+collConstraint(C,All,Refs,Rfx) :-
+  isRaises(C,_,Tp),
+  collectTypeRefs(Tp,All,Refs,Rfx).
 collConstraint(_,_,Refs,Refs).
 
 locallyDefined([],All,All).
@@ -283,7 +286,10 @@ collectTermRefs(T,A,R0,Rx) :-
   collectTermRefs(O,A,R0,R1),
   collectTermListRefs(Args,A,R1,Rx).
 collectTermRefs(T,A,R0,Rx) :-
-  isTuple(T,Els),
+  isParen(T,I),
+  collectTermRefs(I,A,R0,Rx).
+collectTermRefs(T,A,R0,Rx) :-
+  isRndTpl(T,_,Els),
   collectTermListRefs(Els,A,R0,Rx).
 collectTermRefs(T,A,R0,Rx) :-
   isSquareTuple(T,_,Els),

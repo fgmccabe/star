@@ -15,10 +15,10 @@ star.location{
   showLocn(.none) => "unknown".
   showLocn(.some(Lc)) => disp(Lc).
 
-  public implementation coercion[locn,string->>void] => {
+  public implementation coercion[locn,string] => {
     _coerce(Lc) => disp(Lc)
   }
-    
+
   public implementation equality[locn] => {
     .locn(P1,_,_,St1,Ln1) == .locn(P2,_,_,St2,Ln2) => P1==P2 && St1==St2 && Ln1==Ln2.
   }

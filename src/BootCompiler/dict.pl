@@ -1,6 +1,6 @@
 :- module(dict,[declareType/4,isType/3,
 		declareTypeVars/4,isTypeVar/3,
-		declareVr/6,declareField/6,declareMtd/5,declareDyn/6,
+		declareVr/6,declareVrAs/6,declareField/6,declareMtd/5,declareDyn/6,
 		declareEnum/6,declareCns/6,
 		getVar/5,getNRVar/5,getVarTypeFace/4,varLoc/4,
 		currentVar/3,
@@ -55,6 +55,10 @@ declareVar(Nm,Lc,Tp,Face,Mk,
 
 declareVr(Lc,Nm,Tp,Face,Env,Ev) :-
   declareVar(Nm,Lc,Tp,Face,dict:mkVr(Nm),Env,Ev).
+
+% Declare a variable found under Key but referred to by Nm.
+declareVrAs(Lc,Key,Nm,Tp,Env,Ev) :-
+  declareVar(Key,Lc,Tp,none,dict:mkVr(Nm),Env,Ev).
 
 declareField(Lc,Rc,Nm,Tp,Env,Ev) :-
   declareVar(Nm,Lc,Tp,none,dict:mkFld(Nm,Rc),Env,Ev).

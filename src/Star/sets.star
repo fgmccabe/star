@@ -68,7 +68,7 @@ star.sets{
     foldLeft(F,A,.set(S)) => ixLeft((K,_,X)=>F(K,X),A,S).
   }
 
-  public implementation all e ~~ coercion[set[e],cons[e]->>void] => {
+  public implementation all e ~~ coercion[set[e],cons[e]] => {
     _coerce(.set(M)) => ixRight((K,_,X)=>[K,..X],[],M).
   }
 

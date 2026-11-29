@@ -23,9 +23,9 @@ freeVars(tple(_,Els),Ex,Q,F,FV) :- freeVarsList(Els,Ex,Q,F,FV).
 freeVars(apply(_,Op,A,_),Ex,Q,F,FV) :-
   freeVars(Op,Ex,Q,F,F0),
   freeVars(A,Ex,Q,F0,FV).
-freeVars(tapply(_,Op,A,_,_),Ex,Q,F,FV) :-
-  freeVars(Op,Ex,Q,F,F0),
-  freeVars(A,Ex,Q,F0,FV).
+freeVars(escapeCall(_,_,A,_,Tok),Ex,Q,F,FV) :-
+  freeVars(A,Ex,Q,F,F1),
+  freeVars(Tok,Ex,Q,F1,FV).
 freeVars(capply(_,_,A,_),Ex,Q,F,FV) :- freeVars(A,Ex,Q,F,FV).
 freeVars(dot(_,Rc,_,_),Ex,Q,F,FV) :- freeVars(Rc,Ex,Q,F,FV).
 freeVars(update(_,Rc,_,Vl),Ex,Q,F,FV) :- freeVars(Rc,Ex,Q,F,F0), freeVars(Vl,Ex,Q,F0,FV).
@@ -69,10 +69,16 @@ freeVars(case(_,Gov,Cses,_),Ex,Q,F,Fv) :-
   freeVarsInRules(Cses,Ex,Q,freevars:freeVars,F0,Fv).
 freeVars(valof(_,A,_),Ex,Q,F,Fv) :-!,
   freeVarsInAction(A,Ex,Q,F,Fv).
-freeVars(throw(_,E,_),Ex,Q,F,Fv) :-!,
-  freeVars(E,Ex,Q,F,Fv).
-freeVars(try(_,B,_ErTp,H),Ex,Q,F,Fv) :-!,
-  freeVars(B,Ex,Q,F,F1),
+freeVars(throw(_,X,E,_),Ex,Q,F,Fv) :-!,
+  freeVars(X,Ex,Q,F,F0),
+  freeVars(E,Ex,Q,F0,Fv).
+% The token is bound by the try, like a parameter of its body - not a use of
+% something outer. Counting it as free leaked it out of the enclosing function
+% and got it captured into an implementation's theta record. The handler keeps
+% the outer Ex: the token is not in scope there, matching resolve's own scoping.
+freeVars(try(_,B,Ix,H),Ex,Q,F,Fv) :-!,
+  ptnVars(Ix,Ex,Ex0),
+  freeVars(B,Ex0,Q,F,F1),
   freeVarsInRules(H,Ex,Q,freevars:freeVars,F1,Fv).
 freeVars(task(_,A,_),Ex,Q,F,Fv) :-
   freeVars(A,Ex,Q,F,Fv).
@@ -85,6 +91,10 @@ freeVars(retire(_,T,M,_),Ex,Q,F,Fv) :-
 freeVars(resume(_,T,M,_),Ex,Q,F,Fv) :-
   freeVars(T,Ex,Q,F,F0),
   freeVars(M,Ex,Q,F0,Fv).
+freeVars(resumeThrow(_,T,X,E,_),Ex,Q,F,Fv) :-
+  freeVars(T,Ex,Q,F,F0),
+  freeVars(X,Ex,Q,F0,F1),
+  freeVars(E,Ex,Q,F1,Fv).
 freeVars(T,_,_,F,F) :-
   locOfCanon(T,Lc),
   reportError("cannot find free vars in %s",[can(T)],Lc).
@@ -111,11 +121,13 @@ freeVarsInAction(doMatch(_,P,E),Ex,Ex1,Q,F,Fv) :-!,
 freeVarsInAction(doAssign(_,P,E),Ex,Ex,Q,F,Fv) :-!,
   freeVars(P,Ex,Q,F,F0),
   freeVars(E,Ex,Q,F0,Fv).
-freeVarsInAction(doTry(_,B,_ErTp,H),Ex,Exx,Q,F,Fv) :-!,
-  freeVarsInAction(B,Ex,Exx,Q,F,F1),
+freeVarsInAction(doTry(_,B,Ix,H),Ex,Exx,Q,F,Fv) :-!,
+  ptnVars(Ix,Ex,Ex0),
+  freeVarsInAction(B,Ex0,Exx,Q,F,F1),
   freeVarsInRules(H,Ex,Q,freevars:freeVarsInAct,F1,Fv).
-freeVarsInAction(doThrow(_,E),Ex,Ex,Q,F,Fv) :-!,
-  freeVars(E,Ex,Q,F,Fv).
+freeVarsInAction(doThrow(_,Ix,E),Ex,Ex,Q,F,Fv) :-!,
+  freeVars(Ix,Ex,Q,F,F0),
+  freeVars(E,Ex,Q,F0,Fv).
 freeVarsInAction(doIfThenElse(_,T,L,R),Ex,Exx,Q,F,Fv) :-!,
   ptnGoalVars(T,Ex,Ex1),
   freeVars(T,Ex1,Q,F,F0),

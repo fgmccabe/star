@@ -20,7 +20,7 @@ star.pkg{
     .pkg(P1,V1) == .pkg(P2,V2) => P1==P2 && V1==V2.
   }
 
-  public implementation coercion[string,pkg->>exception] => {
+  public implementation raises exception |= coercion[string,pkg] => {
     _coerce(Txt) => ? parsePkgName(Txt)
   }
 
@@ -44,12 +44,12 @@ star.pkg{
     hash(.pkg(P,V)) => hash(P)*37+hash(V).
   }
 
-  public implementation coercion[string,version->>_] => {
+  public implementation coercion[string,version] => {
     _coerce("*") => .defltVersion.
     _coerce(V) => .vers(V).
   }
 
-  public implementation coercion[version,string->>_] => {
+  public implementation coercion[version,string] => {
     _coerce(.defltVersion) => "*".
     _coerce(.vers(V)) => V.
   }

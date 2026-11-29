@@ -94,6 +94,7 @@
   ("let" ( (prefix 899 898)))
   ("private" ( (prefix 1700 1699)))
   ("public" ( (prefix 1700 1699)))
+  ("raises" ( (prefix 950 949)))
   ("ref" ( (prefix 899 898)))
   ("resume" ( (infix 898 899 898)))
   ("retire" ( (prefix 899 898) (infix 898 899 898)))
@@ -110,6 +111,7 @@
   ("where" ( (infix 910 911 910)))
   ("while" ( (prefix 1175 1174)))
   ("yield" ( (prefix 300 299)))
+  ("zeta" ( (prefix 1 0)))
   ("|" ( (prefix 1548 1547) (infix 1548 1548 1547)))
   ("|=" ( (infix 1234 1235 1234)))
   ("||" ( (infix 919 920 920)))
@@ -162,6 +164,7 @@
 "let"
 "private"
 "public"
+"raises"
 "ref"
 "resume"
 "retire"
@@ -177,6 +180,7 @@
 "where"
 "while"
 "yield"
+"zeta"
 "ζ"
 )
   "Table of standard keywords"

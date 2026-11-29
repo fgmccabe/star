@@ -3,6 +3,8 @@
 	      isStructTypeStmt/8,mkStructTypeStmt/8,
 	      isConstructorType/6,constructorType/6,
 	      isRoundCon/6,isBraceCon/6,
+	      isRndTpl/3,mkRndTpl/3,
+	      isParen/3,mkParen/3,
 	      isAnonBrace/3,mkAnonBrace/3,
 	      isUnreachable/2,
 	      isQuantified/3,isXQuantified/3,reUQuant/3,reXQuant/3,
@@ -64,8 +66,10 @@
 	      isThrow/3,mkThrow/3,
 	      isThrows/4,mkThrows/4,
 	      isResume/4,mkResume/4,isSuspend/4,mkSuspend/4,isRetire/4,mkRetire/4,
+	      isResumeThrow/4,mkResumeThrow/4,
 	      isThunk/3,mkThunk/3,isThunkRef/3,mkThunkRef/3,
 	      isDynamic/4,mkDynamic/4,
+	      isRaises/3,mkRaises/3,
 	      isBreak/3,mkBreak/3,isLbldAction/4,mkLbldAction/4,
 	      isIfThenElse/5,isIfThen/4,mkIfThenElse/5,mkIfThen/4,
 	      isWhileDo/4,isForDo/4,isForDo/5,
@@ -183,6 +187,18 @@ isConstructor(C,Lc,Op,Args) :-
   isEnum(C,Lc,I),
   isRound(I,_,Op,Args),
   isIden(Op,_,_).
+
+isParen(tuple(Lc,"()",[El]),Lc,El) :-
+  \+isTuple(El,_,_),!.
+
+mkParen(Lc,El,tuple(Lc,"()",[El])).
+
+isRndTpl(tuple(Lc,"()",Args),Lc,Args) :-!.
+isRndTpl(tuple(Lc,"⟨⟩",Args),Lc,Args) :-!.
+isRndTpl(A,Lc,Args) :-
+  isUnary(A,Lc,".",tuple(_,"()",Args)).
+
+mkRndTpl(Lc,Els,tuple(Lc,"⟨⟩",Els)).
 
 isRoundCon(C,XQ,XC,Lc,Nm,Els) :-
   isCon(C,wff:isConstructor,XQ,XC,Lc,N,Els),
@@ -364,6 +380,12 @@ isDynamic(A,Lc,Nm,Tp) :-
 mkDynamic(Lc,Nm,Tp,D) :-
   binary(Lc,":",name(Lc,Nm),Tp,D).
 
+isRaises(A,Lc,Tp) :-
+  isUnary(A,Lc,"raises",Tp).
+
+mkRaises(Lc,Tp,D) :-
+  unary(Lc,"raises",Tp,D).
+
 isConstrainedTp(T,C,R) :-
   isConstrained(T,R,C),!.
 isConstrainedTp(T,[],T).
@@ -454,7 +476,7 @@ reConstrain(Cx,T,CT) :-
   binary(Lc,"|=",C,T,CT).
 
 isSuppress(A,Lc,I) :-
-  isUnary(A,Lc,"ζ",I).
+  (isUnary(A,Lc,"ζ",I) ; isUnary(A,Lc,"zeta",I)).
 
 mkSuppress(Lc,I,A) :-
   unary(Lc,"ζ",I,A).
@@ -1009,6 +1031,16 @@ isResume(A,Lc,T,M) :-
 
 mkResume(Lc,T,M,A) :-
   binary(Lc,"resume",T,M,A).
+
+% throw V resume F parses as resume(throw(V),F): throw binds tighter.
+% Must be tried before isResume, which it also matches.
+isResumeThrow(A,Lc,F,V) :-
+  isBinary(A,Lc,"resume",L,F),
+  isThrow(L,_,V).
+
+mkResumeThrow(Lc,F,V,A) :-
+  mkThrow(Lc,V,L),
+  binary(Lc,"resume",L,F,A).
 
 isSuspend(A,Lc,T,M) :-
   isBinary(A,Lc,"suspend",T,M), !.

@@ -102,19 +102,19 @@ star.skew{
     _empty = .rl(.nil).
   }
 
-  foldDLeft:all e,x,xx ~~ (((e,x)=>x throws xx),x,rlist[e]) => x throws xx.
+  foldDLeft:all e,x ~~ (((e,x)=>x),x,rlist[e]) => x.
   foldDLeft(_,X,.nil) => X.
   foldDLeft(F,X,.cons((_,T),R)) => foldDLeft(F,foldTLeft(F,X,T),R).
 
-  foldTLeft:all e,x,xx ~~ (((e,x)=>x throws xx),x,tree[e]) => x throws xx.
+  foldTLeft:all e,x,xx ~~ (((e,x)=>x),x,tree[e]) => x.
   foldTLeft(F,X,.eTree) => X.
   foldTLeft(F,X,.node(W,L,R)) => foldTLeft(F,foldTLeft(F,F(W,X),L),R).
 
-  foldDRight:all e,x,xx ~~ (((e,x)=>x throws xx),x,rlist[e])=>x throws xx.
+  foldDRight:all e,x,xx ~~ (((e,x)=>x),x,rlist[e])=>x.
   foldDRight(_,X,.nil) => X.
   foldDRight(F,X,.cons((_,T),R)) => foldTRight(F,foldDRight(F,X,R),T).
 
-  foldTRight:all e,x,xx ~~ (((e,x)=>x throws xx),x,tree[e])=>x throws xx.
+  foldTRight:all e,x,xx ~~ (((e,x)=>x),x,tree[e])=>x.
   foldTRight(F,A,.eTree) => A.
   foldTRight(F,A,.node(X,L,R)) => F(X,foldTRight(F,foldTRight(F,A,R),L)).
 
@@ -152,7 +152,7 @@ star.skew{
   .} in {
     fmap = fmp.
   }
-  
+
   public implementation all e ~~ display[e] |= display[sk[e]] => let{.
     dispList:all a ~~ display[a] |= (rlist[a],cons[string]) => cons[string].
     dispList(.nil,L) => L.
@@ -195,12 +195,12 @@ star.skew{
  .}
 
   public implementation all t ~~ iter[sk[t]->>t] => let{.
-    iterList:all x,xx ~~ (rlist[t],x,(t,x)=>x throws xx)=>x throws xx.
+    iterList:all x ~~ (rlist[t],x,(t,x)=>x)=>x.
     iterList(.nil,St,_) => St.
     iterList(.cons((_,T),R),St,Fn) =>
       iterList(R,iterTree(T,St,Fn),Fn).
 
-    iterTree:all x,xx ~~ (tree[t],x,(t,x)=>x throws xx)=>x throws xx.
+    iterTree:all x ~~ (tree[t],x,(t,x)=>x)=>x.
     iterTree(.eTree,St,Fn) => St.
     iterTree(.node(X,T1,T2),St,Fn) =>
       iterTree(T2,
@@ -214,8 +214,7 @@ star.skew{
     _generate(T) => iterGenerator(T)
   }
 
-  public implementation all t ~~ coercion[sk[t],cons[t] ->> void] => {
+  public implementation all t ~~ coercion[sk[t],cons[t]] => {
     _coerce(S) => foldLeft((e,L) => .cons(e,L),.nil,S).
   }
-    
 }

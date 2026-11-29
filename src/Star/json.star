@@ -37,7 +37,7 @@ star.json{
   dispSeq([],_) => .nil.
   dispSeq([e,..l],Sp) => .cons(dispJson(e,Sp),dispSeq(l,Sp)).
 
-  public implementation coercion[json,string->>void] => {
+  public implementation coercion[json,string] => {
     _coerce(J) => disp(J).
   }
 
@@ -56,7 +56,7 @@ star.json{
     | .jSeq(L1) => .jSeq(L2).=J2 && {?(E1,E2) in zip(L1,L2) *> equalJson(E1,E2)?}
   }
 
-  public implementation coercion[string,json->>exception] => {
+  public implementation raises exception |= coercion[string,json] => {
     _coerce(T) where (J,_)?=pJ(skpBlnks(T::cons[char])) => J.
     _coerce(Txt) default => throw .exception("Could not parse json").
   }
@@ -194,7 +194,7 @@ star.json{
   }
 
   public implementation iter[json->>json] => let{.
-    iterJ:all x,xx ~~ (json,x,(json,x)=>x throws xx)=>x throws xx.
+    iterJ:all x ~~ (json,x,(json,x)=>x)=>x.
     iterJ(.jColl(C),X,F) =>
       _iter(C,X,(((_->V),XX) => iterJ(V,XX,F))).
     iterJ(.jSeq(C),X,F) =>

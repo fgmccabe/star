@@ -286,11 +286,11 @@ star.uri{
   getUriPath(.absUri(_,Pth,_)) => dispRsrc(Pth)::string.
   getUriPath(.relUri(Pth,_)) => dispRsrc(Pth)::string.
 
-  public implementation coercion[uri,string->>void] => {
+  public implementation coercion[uri,string] => {
     _coerce(U) => disp(U).
   }
 
-  public implementation coercion[string,uri->>exception] =>
+  public implementation raises exception |= coercion[string,uri] =>
     let{
     coerce:(string) => uri throws exception.
     coerce(S) => valof {

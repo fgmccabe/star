@@ -4,11 +4,10 @@
 	   netEnumType/2,
 	   newTypeVar/2,skolemVar/2,newTypeFun/3,skolemFun/3,deRef/2,
 	   progTypeArity/2,progArgTypes/2,realArgTypes/2,
-	   funResType/2,funExType/2,
+	   funResType/2,
 	   isTypeLam/1,isTypeLam/2,isTypeExp/3,mkTypeExp/3,typeArity/2,
 	   isFunctionType/1,isFunctionType/2,isCnsType/3,isProcedureType/1,
 	   isProgramType/1,isRefTp/2,mkRefTp/2,fiberType/3,
-	   isThrowingType/3,
 	   isIntegerType/1,
 	   ssConstraint/4,ssType/4,dispType/1,dispConstraint/1,
 	   ssTipe/2,
@@ -34,8 +33,8 @@ isType(tFun(_,_,_,_,_,_)).
 isType(type(_)).
 isType(tpExp(_,_)).
 isType(tplType(_)).
-isType(funType(_,_,_)).
-isType(prcType(_,_)).
+isType(funType(_,_)).
+isType(prcType(_)).
 isType(consType(_,_)).
 isType(structType(_,_)).
 isType(allType(_,_)).
@@ -47,6 +46,8 @@ isType(valType(_)).
 
 isConstraint(conTract(_,_,_)).
 isConstraint(implementsFace(_,_)).
+isConstraint(implicit(_,_)).
+isConstraint(raises(_)).
 
 isConType(Tp,A) :-
   deRef(Tp,T),!,isCnType(T,A).
@@ -182,8 +183,8 @@ ssType(tplType(A),ShCon,Dp,sq([lp,iv(ss(","),AA),rp])) :-
 ssType(A,ShCon,Dp,sq([lp,iv(ss(","),AA),rp])) :-
   is_list(A),!,
   ssTypeEls(A,ShCon,Dp,AA).
-ssType(funType(A,R,E),ShCon,Dp,SS) :- !, ssFunType(A,R,E,ShCon,Dp,SS).
-ssType(prcType(A,E),ShCon,Dp,SS) :- !, ssPrcType(A,E,ShCon,Dp,SS).
+ssType(funType(A,R),ShCon,Dp,SS) :- !, ssFunType(A,R,ShCon,Dp,SS).
+ssType(prcType(A),ShCon,Dp,SS) :- !, ssPrcType(A,ShCon,Dp,SS).
 ssType(consType(A,R),ShCon,Dp,sq([lp,iv(ss(","),AA),rp,ss("<=>"),RR])) :-
   ssTypeEls(A,ShCon,Dp,AA),
   ssType(R,ShCon,Dp,RR).
@@ -215,20 +216,12 @@ ssType(constrained(Tp,Con),_ShCon,Dp,sq([CC,ss("|="),TT])) :-
   ssConstraint(false,Dp,Con,CC),
   ssType(Tp,false,Dp,TT).
 
-ssFunType(A,R,E,ShCon,Dp,sq([lp,iv(ss(","),AA),rp,ss("=>"),RR,TE])) :-
+ssFunType(A,R,ShCon,Dp,sq([lp,iv(ss(","),AA),rp,ss("=>"),RR])) :-
   ssTypeEls(A,ShCon,Dp,AA),
-  ssType(R,ShCon,Dp,RR),
-  (deRef(E,voidType) ->
-   TE = ss("");
-   ssType(E,ShCon,Dp,EE),
-   TE = sq([ss(" throws "),EE])).
+  ssType(R,ShCon,Dp,RR).
 
-ssPrcType(A,E,ShCon,Dp,sq([lp,iv(ss(","),AA),rp,ss("{}"),TE])) :-
-  ssTypeEls(A,ShCon,Dp,AA),
-  (deRef(E,voidType) ->
-   TE = ss("");
-   ssType(E,ShCon,Dp,EE),
-   TE = sq([ss(" throws "),EE])).
+ssPrcType(A,ShCon,Dp,sq([lp,iv(ss(","),AA),rp,ss("{}")])) :-
+  ssTypeEls(A,ShCon,Dp,AA).
 
 ssABound(allType(V,T),ShCon,Dp,[types:tvr(V)|Vs],TT) :-
   deRef(T,T0),
@@ -279,6 +272,8 @@ ssConstraint(ShCon,Dp,implementsFace(Tp,Face),sq([TT,ss("<~"),FF])) :-
   ssType(Face,ShCon,Dp,FF).
 ssConstraint(ShCon,Dp,implicit(Nm,Tp),sq([ss("("),ss(Nm),ss(" : "),TT,ss(")")])) :-
   ssType(Tp,ShCon,Dp,TT).
+ssConstraint(ShCon,Dp,raises(Tp),sq([ss("raises["),TT,ss("]")])) :-
+  ssType(Tp,ShCon,Dp,TT).
 
 ssVarConstraints(C,_,[]) :- var(C),!.
 ssVarConstraints([C1|Cx],Dp,[CC,ss(",")|Cs]) :-
@@ -312,9 +307,9 @@ tpArity(existType(_,Tp),Ar) :- !, progTypeArity(Tp,Ar).
 tpArity(constrained(Tp,Constraint),Ar) :- !,
   extraArity(Constraint,Extra),
   progTypeArity(Tp,A), Ar is A+Extra.
-tpArity(funType(A,_,_),Ar) :- !,
+tpArity(funType(A,_),Ar) :- !,
   is_list(A), length(A,Ar).
-tpArity(prcType(A,_),Ar) :- !,
+tpArity(prcType(A),Ar) :- !,
   is_list(A), length(A,Ar).
 tpArity(consType(A,_),Ar) :- !,
   is_list(A), length(A,Ar).
@@ -327,6 +322,7 @@ tpArity(_,0).
 extraArity(conTract(_,_,_),1).
 extraArity(implementsFace(_,_),1).
 extraArity(implicit(_,_),1).
+extraArity(raises(_),1).
 
 realArgTypes(Tp,ArTps) :- deRef(Tp,TT), rlArgTypes(TT,ArTps).
 
@@ -335,8 +331,8 @@ rlArgTypes(existType(_,Tp),As) :- !, realArgTypes(Tp,As).
 rlArgTypes(constrained(Tp,C),As) :- !,
   constraintArgType(C,As,Ax),
   realArgTypes(Tp,Ax).
-rlArgTypes(funType(A,_,_),A) :- !.
-rlArgTypes(prcType(A,_),A) :- !.
+rlArgTypes(funType(A,_),A) :- !.
+rlArgTypes(prcType(A),A) :- !.
 rlArgTypes(consType(A,_),A) :- !.
 rlArgTypes(structType(Face,_),As) :- !,
   realArgTypes(Face,As).
@@ -350,14 +346,18 @@ constraintArgType(conTract(Nm,A,D),[CC|Cx],Cx) :-
   contractType(conTract(Nm,A,D),CC).
 constraintArgType(implicit(_,Tp),[Tp|Cx],Cx).
 constraintArgType(implementsFace(_,Tp),[Tp|Cx],Cx).
+% The dictionary value's own type is the token's type (plain integer),
+% matching contractType(raises(_),type("integer")) - not the exception
+% payload type.
+constraintArgType(raises(_),[type("integer")|Cx],Cx).
 
 progArgTypes(Tp,ArTps) :- deRef(Tp,TT), tpArgTypes(TT,ArTps).
 
 tpArgTypes(allType(_,Tp),ArTps) :- progArgTypes(Tp,ArTps).
 tpArgTypes(existType(_,Tp),ArTps) :- tpArgTypes(Tp,ArTps).
 tpArgTypes(constrained(Tp,_),ArTps) :- progArgTypes(Tp,ArTps).
-tpArgTypes(funType(A,_,_),A).
-tpArgTypes(prcType(A,_),A).
+tpArgTypes(funType(A,_),A).
+tpArgTypes(prcType(A),A).
 tpArgTypes(consType(A,_),A).
 tpArgTypes(structType(Face,_),As) :- realArgTypes(Face,As).
 tpArgTypes(tplType(ArTps),ArTps).
@@ -366,26 +366,19 @@ funResType(Tp,ResTp) :- deRef(Tp,TT), resType(TT,ResTp).
 
 resType(allType(_,Tp),ResTp) :- resType(Tp,ResTp).
 resType(existType(_,Tp),ResTp) :- resType(Tp,ResTp).
-resType(constrained(_,Tp),ResTp) :- resType(Tp,ResTp).
-resType(funType(_,R,_),R) :- !.
+resType(constrained(Tp,_),ResTp) :- resType(Tp,ResTp).
+resType(funType(_,R),R) :- !.
 resType(R,R) :- !.
-
-funExType(Tp,ResTp) :- deRef(Tp,TT), exType(TT,ResTp).
-
-exType(allType(_,Tp),ResTp) :- deRef(Tp,DTp),exType(DTp,ResTp).
-exType(existType(_,Tp),ResTp) :- deRef(Tp,DTp),exType(DTp,ResTp).
-exType(constrained(_,Tp),ResTp) :- deRef(Tp,DTp),exType(DTp,ResTp).
-exType(funType(_,_,ErTp),ErTp) :- !.
 
 isFunctionType(T) :- deRef(T,Tp), isFunctionType(Tp,_).
 
 isFunctionType(allType(_,T),Ar) :- deRef(T,Tp),isFunctionType(Tp,Ar).
-isFunctionType(funType(A,_,_),Ar) :- is_list(A), length(A,Ar).
+isFunctionType(funType(A,_),Ar) :- is_list(A), length(A,Ar).
 
 isProcedureType(T) :- deRef(T,Tp), isProcedureType(Tp,_).
 
 isProcedureType(allType(_,T),Ar) :- deRef(T,Tp),isProcedureType(Tp,Ar).
-isProcedureType(prcType(A,_),Ar) :- is_list(A), length(A,Ar).
+isProcedureType(prcType(A),Ar) :- is_list(A), length(A,Ar).
 
 isCnsType(Tp,Arg,Rep) :- deRef(Tp,T), isCnsTp(T,Arg,Rep).
 
@@ -401,17 +394,6 @@ isProgType(constrained(Tp,_)) :- isProgType(Tp).
 isProgType(Tp) :- isFunctionType(Tp),!.
 isProgType(Tp) :- isProcedureType(Tp),!.
 isProgType(Tp) :- isCnsType(Tp,_,_),!.
-
-isThrowingType(Tp,ResTp,ErTp) :- deRef(Tp,TT), isThrowsType(TT,ResTp,ErTp).
-
-isThrowsType(allType(_,Tp),RsTp,ErTp) :- !,
-  isThrowingType(Tp,RsTp,ErTp).
-isThrowsType(existType(_,Tp),RsTp,ErTp) :- !,
-  isThrowingType(Tp,RsTp,ErTp).
-isThrowsType(constrained(Tp,_),RsTp,ErTp) :- !,
-  isThrowingType(Tp,RsTp,ErTp).
-isThrowsType(funType(_,RsTp,ErTp),RsTp,ErTp) :- \+deRef(ErTp,voidType),!.
-isThrowsType(prcType(_,ErTp),voidType,ErTp) :- \+deRef(ErTp,voidType),!.
 
 isIntegerType(Tp) :- deRef(Tp,type("integer")),!.
 
@@ -491,6 +473,11 @@ implementationName(conTract(Nm,Args,_),INm) :-!,
   marker(over,M),
   surfaceNames(Args,M,S1,[]),
   string_chars(INm,S0).
+implementationName(raises(Tp),INm) :-!,
+  appStr("raises",S0,S1),
+  marker(over,M),
+  surfaceNames([Tp],M,S1,[]),
+  string_chars(INm,S0).
 implementationName(allType(_,T),Nm) :- implementationName(T,Nm).
 implementationName(existType(_,T),Nm) :- implementationName(T,Nm).
 implementationName(constrained(T,_),Nm) :- implementationName(T,Nm).
@@ -535,8 +522,8 @@ tpNm(typeLambda(_,R),Nm) :-
 tpNm(tplType(Els),Nm) :-
   length(Els,Ar),
   swritef(Nm,"()%d",[Ar]).
-tpNm(prcType(_,_),"{}").
-tpNm(funType(_,_,_),"=>").
+tpNm(prcType(_),"{}").
+tpNm(funType(_,_),"=>").
 tpNm(faceType(Flds,_),Nm) :-
   sort(Flds,types:cmpFld,SFlds),
   project0(SFlds,Fns),
@@ -554,7 +541,10 @@ contractType(conTract(Nm,A,D),Tp) :-
   mkTypeExp(tpFun(Nm,Ar),Args,Tp).
 contractType(implicit(_,Tp),Tp).
 contractType(implementsFace(_,Tp),Tp).
-contractType(throws(Tp),Tp).
+% The dictionary value's own type is the token's type (plain integer, an
+% unboxed immediate - see the exception-handling refactor plan's Risk #3),
+% NOT the exception payload type Tp itself.
+contractType(raises(_Tp),type("integer")).
 contractType(allType(V,CT),allType(V,T)) :-
   contractType(CT,T).
 contractType(constrained(_,Cn),Tp) :-
@@ -651,21 +641,33 @@ toLtipe(Tp,LTp) :-
 toLtp(type("integer"),i64Tipe) :- !.
 toLtp(type("float"),f64Tipe) :- !.
 toLtp(type("boolean"),blTipe) :- !.
-toLtp(funType(Args,Res,_),fnTipe(tplTipe(As),R)) :-!,
+toLtp(funType(Args,Res),fnTipe(tplTipe(As),R)) :-!,
   map(Args,types:toLtipe,As),
   toLtipe(Res,R).
 toLtp(conType(Args,Res),cnTipe(As,R)) :-!,
   toLtipe(Args,As),
   toLtipe(Res,R).
-toLtp(prcType(Args,E),prTipe(tplTipe(As),EE)) :-!,
-  map(Args,types:toLtipe,As),
-  toLtipe(E,EE).
+toLtp(prcType(Args),prTipe(tplTipe(As))) :-!,
+  map(Args,types:toLtipe,As).
 toLtp(tplType(Args),tplTipe(As)) :-!,
   map(Args,types:toLtipe,As).
 toLtp(voidType,vdTipe) :-!.
 toLtp(allType(_,Tp),LTp) :-
   toLtipe(Tp,LTp).
+% The hidden parameter a constraint adds. The cuts matter: without them a
+% failure anywhere after this point backtracks into toLtp(_,ptrTipe) and the
+% whole function type silently degrades to a pointer.
+toLtp(constrained(Tp,Con),fnTipe(tplTipe([CTp|As]),R)) :-
+  toLtipe(Tp,fnTipe(tplTipe(As),R)),!,
+  conArgLtipe(Con,CTp).
+toLtp(constrained(Tp,Con),prTipe(tplTipe([CTp|As]))) :-
+  toLtipe(Tp,prTipe(tplTipe(As))),!,
+  conArgLtipe(Con,CTp).
 toLtp(_,ptrTipe).
+
+% Keep in step with conArg in src/Compiler/ltipe.star.
+conArgLtipe(raises(_),i64Tipe) :-!.
+conArgLtipe(_,ptrTipe).
 
 mkTplTipe(Cnt,tplTipe(As)) :-
   mkPtrs(Cnt,As),!.
@@ -686,9 +688,8 @@ ssTipe(tplTipe(Tps),sq([ss("("),iv(ss(","),SS),ss(")")])) :-
 ssTipe(fnTipe(A,R),sq([AA,ss(" => "),RR])) :-
   ssTipe(A,AA),
   ssTipe(R,RR).
-ssTipe(prTipe(A,E),sq([AA,ss("{}"),ss("throws"),EE])) :-
-  ssTipe(A,AA),
-  ssTipe(E,EE).
+ssTipe(prTipe(A),sq([AA,ss("{}")])) :-
+  ssTipe(A,AA).
 ssTipe(cnTipe(A,R),sq([AA,ss(" <=> "),RR])) :-
   ssTipe(A,AA),
   ssTipe(R,RR).
@@ -714,15 +715,13 @@ occIn(V,VV) :- isIdenticalVar(V,VV),!.
 occIn(V,tpExp(O,_)) :- deRef(O,OO),occIn(V,OO),!.
 occIn(V,tpExp(_,A)) :- deRef(A,AA),occIn(V,AA),!.
 occIn(V,tplType(L)) :- occInList(V,L).
-occIn(V,funType(A,_,_)) :- occInList(V,A).
-occIn(V,funType(_,R,_)) :- deRef(R,RR),occIn(V,RR).
-occIn(V,funType(_,_,E)) :- deRef(E,EE),occIn(V,EE).
+occIn(V,funType(A,_)) :- occInList(V,A).
+occIn(V,funType(_,R)) :- deRef(R,RR),occIn(V,RR).
 occIn(V,consType(A,_)) :- occInList(V,A).
 occIn(V,consType(_,R)) :- deRef(R,RR),occIn(V,RR).
 occIn(V,structType(Face,_)) :- deRef(Face,FF),occIn(V,FF).
 occIn(V,structType(_,R)) :- deRef(R,RR),occIn(V,RR).
-occIn(V,prcType(A,_)) :- occInList(V,A).
-occIn(V,prcType(_,E)) :- deRef(E,EE),occIn(V,EE).
+occIn(V,prcType(A)) :- occInList(V,A).
 occIn(V,constrained(_,C)) :- deRef(C,CC),occIn(V,CC),!.
 occIn(V,constrained(T,_)) :- deRef(T,TT),occIn(V,TT),!.
 occIn(V,typeLambda(A,_)) :- deRef(A,AA),occIn(V,AA).
@@ -740,7 +739,7 @@ occIn(V,conTract(_,_,D)) :- is_member(A,D), deRef(A,AA),occIn(V,AA).
 occIn(V,implementsFace(T,_)) :- deRef(T,TT),occIn(V,TT),!.
 occIn(V,implementsFace(_,F)) :- deRef(F,FF),occIn(V,FF),!.
 occIn(V,implicit(_,T)) :- deRef(T,TT),occIn(V,TT),!.
-occIn(V,throws(T)) :- deRef(T,TT),occIn(V,TT),!.
+occIn(V,raises(T)) :- deRef(T,TT),occIn(V,TT),!.
 
 occInList(V,L) :- is_member(A,L), deRef(A,AA),occIn(V,AA).
 

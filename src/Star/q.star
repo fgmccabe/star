@@ -62,7 +62,7 @@ star.q{
   public implementation all e ~~ measured[qc[e]->>integer] => {
     [|L|] => size(L)
   }
-  
+
   public implementation all x ~~ glue[qc[x]->>x] => {
     prepend(X,.qc(F,T)) => .qc(.cons(X,F),T).
     append(.qc(F,T),X) => .qc(F,.cons(X,T)).
@@ -73,7 +73,7 @@ star.q{
     foldRight(F,U,.qc(.nil,B)) => foldLeftR(F,U,B).
     foldRight(F,U,.qc(.cons(H,T),B)) => F(H,foldRight(F,U,.qc(T,B))).
 
-    private foldLeftR:all x,xx ~~ (((e,x)=>x throws xx),x,cons[e]) => x throws xx.
+    private foldLeftR:all x ~~ (((e,x)=>x),x,cons[e]) => x.
     foldLeftR(F,U,.nil) => U.
     foldLeftR(F,U,.cons(H,T)) => foldLeftR(F,F(H,U),T).
 
@@ -81,16 +81,16 @@ star.q{
     foldLeft(F,U,.qc(.nil,B)) => foldRightR(F,U,B).
     foldLeft(F,U,.qc(.cons(H,T),B)) => foldLeft(F,F(H,U),.qc(T,B)).
 
-    private foldRightR:all x,xx ~~ (((e,x)=>x throws xx),x,cons[e]) => x throws xx.
+    private foldRightR:all x ~~ (((e,x)=>x),x,cons[e]) => x.
     foldRightR(F,U,.nil) => U.
     foldRightR(F,U,.cons(H,T)) => F(H,foldRightR(F,U,T)).
  .}
 
-  public implementation all e ~~ coercion[cons[e],qc[e]->>void] => {
+  public implementation all e ~~ coercion[cons[e],qc[e]] => {
     _coerce(L) => .qc(L,.nil).
   }
 
-  public implementation all e ~~ coercion[qc[e],cons[e]->>void] => {
+  public implementation all e ~~ coercion[qc[e],cons[e]] => {
     _coerce(.qc(F,B)) => F++reverse(B).
   }
 

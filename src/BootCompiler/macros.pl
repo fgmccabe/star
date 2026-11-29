@@ -169,7 +169,7 @@ examineType(T,Tx) :- isThrows(T,Lc,L,R),!,
 examineType(T,Tx) :- isTaskType(T,Lc,L),!,
   macroType(L,Lx),
   mkTaskType(Lc,Lx,Tx).
-examineType(T,Tx) :- isRoundTuple(T,Lc,Els),!,
+examineType(T,Tx) :- isRndTpl(T,Lc,Els),!,
   map(Els,macros:macroType,Elx),
   roundTuple(Lc,Elx,Tx).
 examineType(T,Tx) :- isGeneratorType(T,Lc,Y),!,
@@ -210,7 +210,7 @@ examineType(T,Tx) :-
   macroType(L,Lx),
   mkRef(Lc,Lx,Tx).
 examineType(T,Tx) :-
-  isRoundTuple(T,Lc,Els),!,
+  isRndTpl(T,Lc,Els),!,
   map(Els,macros:macroType,Elx),
   roundTuple(Lc,Elx,Tx).
 examineType(T,Tx) :-
@@ -269,12 +269,16 @@ examineConstraint(T,Tx) :-
   macroType(Tp,TTp),
   mkDynamic(Lc,Nm,TTp,Tx).
 examineConstraint(T,Tx) :-
+  isRaises(T,Lc,Tp),
+  macroType(Tp,TTp),
+  mkRaises(Lc,TTp,Tx).
+examineConstraint(T,Tx) :-
   isTypeExists(T,Lc,L,R),!,
   macroType(L,Lx),
   macroType(R,Rx),
   typeExists(Lc,Lx,Rx,Tx).
 examineConstraint(T,Tx) :-
-  isRoundTuple(T,Lc,[El]),!,
+  isRndTpl(T,Lc,[El]),!,
   macroConstraint(El,Elx),
   roundTuple(Lc,[Elx],Tx).
 examineConstraint(T,T) :-
@@ -341,9 +345,13 @@ examineTerm(T,Tx) :-
   macroTerm(B,Bx),
   mkLetRec(Lc,Dx,Bx,Tx).
 examineTerm(T,Tx) :-
-  isTuple(T,Lc,E),!,
+  isParen(T,Lc,O),!,
+  macroTerm(O,Ox),
+  mkParen(Lc,Ox,Tx).
+examineTerm(T,Tx) :-
+  isRndTpl(T,Lc,E),!,
   map(E,macros:macroTerm,Ex),
-  roundTuple(Lc,Ex,Tx).
+  mkRndTpl(Lc,Ex,Tx).
 examineTerm(T,Tx) :-
   isConApply(T,Lc,O,As),!,
   map(As,macros:macroTerm,Ax),
@@ -385,7 +393,7 @@ examineTerm(T,Tx) :-
   macroTerm(O,Ox),
   squareTerm(Lc,Ox,Dx,Tx).
 examineTerm(T,Tx) :-
-  isRoundTuple(T,Lc,D),!,
+  isRndTpl(T,Lc,D),!,
   map(D,macros:macroTerm,Dx),
   roundTuple(Lc,Dx,Tx).
 examineTerm(T,Tx) :-
@@ -653,7 +661,11 @@ examinePtn(T,Tx) :-
   macroTerm(O,Ox),
   squareTerm(Lc,Ox,Dx,Tx).
 examinePtn(T,Tx) :-
-  isRoundTuple(T,Lc,D),!,
+  isParen(T,Lc,O),!,
+  macroPtn(O,Ox),
+  mkParen(Lc,Ox,Tx).
+examinePtn(T,Tx) :-
+  isRndTpl(T,Lc,D),!,
   map(D,macros:macroPtn,Dx),
   roundTuple(Lc,Dx,Tx).
 examinePtn(T,Tx) :-

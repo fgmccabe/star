@@ -78,13 +78,11 @@ frshn(kFun(TV,Ar),E,B,Ex,Tp) :-
 frshn(V,_,_,_,V) :- isUnbound(V),!.
 frshn(type(Nm),_,_,_,type(Nm)).
 frshn(tpFun(Nm,Ar),_,_,_,tpFun(Nm,Ar)).
-frshn(funType(A,R,Er),E,B,Ex,funType(FA,FR,FEr)) :-
+frshn(funType(A,R),E,B,Ex,funType(FA,FR)) :-
   rewriteTypes(A,E,B,Ex,FA),
-  rewriteType(R,E,B,Ex,FR),
-  rewriteType(Er,E,B,Ex,FEr).
-frshn(prcType(A,Er),E,B,Ex,prcType(FA,FEr)) :-
-  rewriteTypes(A,E,B,Ex,FA),
-  rewriteType(Er,E,B,Ex,FEr).
+  rewriteType(R,E,B,Ex,FR).
+frshn(prcType(A),E,B,Ex,prcType(FA)) :-
+  rewriteTypes(A,E,B,Ex,FA).
 frshn(consType(A,R),E,B,Ex,consType(FA,FR)) :-
   rewriteTypes(A,E,B,Ex,FA),
   rewriteType(R,E,B,Ex,FR).
@@ -133,6 +131,8 @@ frshnConstraint(implementsFace(Tp,Face),Bnd,E,B,Ex,implementsFace(FTp,FFace)) :-
 frshnConstraint(constrained(C1,C2),Bnd,E,B,Ex,constrained(FC1,FC2)) :-
   frshnConstraint(C1,Bnd,E,B,Ex,FC1),
   frshnConstraint(C2,Bnd,E,B,Ex,FC2).
+frshnConstraint(raises(Tp),_,E,B,Ex,raises(FTp)) :-
+  rewriteType(Tp,E,B,Ex,FTp).
 
 bindConstraints([],_) :-!.
 bindConstraints([V|A],C) :- isUnbound(V),!,

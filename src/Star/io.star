@@ -100,7 +100,7 @@ star.io{
       try{
 	_close(I)
       } catch {
-	_ do throw .ioError
+	(_:errorCode) do throw .ioError
       }
     }
   }
@@ -110,7 +110,7 @@ star.io{
       try{
 	_close(O)
       } catch {
-	_ do throw .ioError
+	(_:errorCode) do throw .ioError
       }
     }
   }
@@ -120,7 +120,7 @@ star.io{
     try{
       valis .inHandle(_openInFile(Fn,pickEncoding(Enc)))
     } catch {
-      _ do throw .notFound
+      (_:errorCode) do throw .notFound
     }
   }
 
@@ -141,7 +141,7 @@ star.io{
     try{
       _outchar(O,C)
     } catch {
-      | _ do throw .ioError
+      | (_:errorCode) do throw .ioError
     }
   }
 
@@ -150,7 +150,7 @@ star.io{
     try{
       waitforIO(O,_outchar_async(O,C))
     } catch {
-      | _ do throw .ioError
+      | (_:errorCode) do throw .ioError
     }
   }
 
@@ -159,7 +159,7 @@ star.io{
     try{
       _outtext(O,S)
     } catch {
-      | _ do throw .ioError
+      | (_:errorCode) do throw .ioError
     }
   }
 
@@ -168,7 +168,7 @@ star.io{
     try{
       waitforIO(O,_outtext_async(O,S))
     } catch {
-      | _ do throw .ioError
+      | (_:errorCode) do throw .ioError
     }
   }
 
@@ -186,7 +186,7 @@ star.io{
   openOutFile(Fl,E) => (try
     .outHandle(_openOutFile(Fl,pickEncoding(E)))
     catch {
-      _ => throw .ioError
+      (_:errorCode) => throw .ioError
     }).
 
   public wrFileAsync:async (string,string){} throws ioException.

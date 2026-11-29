@@ -109,14 +109,15 @@ ssTrm(bigx(Ix),_,ss(Ix)) :-!.
 ssTrm(flot(Dx),_,fx(Dx)) :-!.
 ssTrm(chr(Cp),_,sq([ss("`"),cp(Cp),ss("`")])) :-!.
 ssTrm(strg(Str),_,qt(Str,'\"')) :-!.
-ssTrm(thrw(_,E),Dp,sq([ss("throw "),EE])) :-
+ssTrm(thrw(_,Tk,E),Dp,sq([ss("throw ["),KK,ss("] "),EE])) :-
+  ssTrm(Tk,Dp,KK),
   ssTrm(E,Dp,EE).
 ssTrm(cll(_,Op,Args,_Tp),Dp,sq([OO,lp,AA,rp])) :- !,
   ssTrm(Op,Dp,OO),
   Dp1 is Dp+2,
   showArgs(Args,Dp1,AA).
-ssTrm(xcll(_,Op,Args,_Tp,ErTp),Dp,sq([OO,lp,AA,rp,ss(" throws "),EE])) :- !,
-  ssType(ErTp,false,Dp,EE),
+ssTrm(xcll(_,Op,Args,_Tp,Tk),Dp,sq([OO,lp,AA,rp,ss(" throws via "),KK])) :- !,
+  ssTrm(Tk,false,Dp,KK),
   ssTrm(Op,Dp,OO),
   Dp1 is Dp+2,
   showArgs(Args,Dp1,AA).
@@ -124,16 +125,11 @@ ssTrm(ocall(_,Op,Args,_),Dp,sq([OO,ss("°"),lp,AA,rp])) :-!,
   ssTrm(Op,Dp,OO),
   Dp1 is Dp+2,
   showArgs(Args,Dp1,AA).
-ssTrm(xocall(_,Op,Args,_,ErTp),Dp,sq([OO,ss("°°"),lp,AA,rp, ss(" throws "),EE])) :-!,
-  ssType(ErTp,false,Dp,EE),
-  ssTrm(Op,Dp,OO),
-  Dp1 is Dp+2,
-  showArgs(Args,Dp1,AA).
 ssTrm(ecll(_,Es,Args,_),Dp,sq([ss("ε"),ss(Es),ss("("),AA,ss(")")])) :-!,
   Dp1 is Dp+2,
   showArgs(Args,Dp1,AA).
-ssTrm(xecll(_,Es,Args,_,ErTp),Dp,sq([ss("ε"),ss(Es),ss("("),AA,ss(")"),ss(" throws "),EE])) :-!,
-  ssType(ErTp,false,Dp,EE),
+ssTrm(xecll(_,Es,Args,_,Tk),Dp,sq([ss("ε"),ss(Es),ss("("),AA,ss(")"),ss(" via "),KK])) :-!,
+  ssTrm(Tk,Dp,KK),
   Dp1 is Dp+2,
   showArgs(Args,Dp1,AA).
 ssTrm(ctpl(Op,A),Dp,sq([ss("."),OO,lp,AA,rp])) :-!,
@@ -207,8 +203,9 @@ ssTrm(tsk(_,A),Dp,sq([ss("task "),AA])) :-
   ssTrm(A,Dp,AA).
 ssTrm(vlof(_,A,_),Dp,sq([ss("valof "),AA])) :-
   ssAct(A,Dp,AA).
-ssTrm(tryX(_,B,_E,H),Dp,sq([ss("try "),BB,ss(" catch "),HH])) :-
+ssTrm(tryX(_,B,Tk,_E,H),Dp,sq([ss("try ["),KK,ss("] "),BB,ss(" catch "),HH])) :-
   Dp2 is Dp+2,
+  ssTrm(Tk,Dp,KK),
   ssTrm(B,Dp2,BB),
   ssTrm(H,Dp,HH).
 ssTrm(susp(_,T,E,_),Dp,sq([TT,ss(" suspend "),EE])) :-
@@ -220,6 +217,10 @@ ssTrm(rtire(_,T,E,_),Dp,sq([TT,ss(" retire "),EE])) :-
 ssTrm(resme(_,T,E,_),Dp,sq([TT,ss(" resume "),EE])) :-
   ssTrm(T,Dp,TT),
   ssTrm(E,Dp,EE).
+ssTrm(rsmThrw(_,F,Tk,E,_),Dp,sq([ss("throw ["),KK,ss("] "),EE,ss(" resume "),FF])) :-
+  ssTrm(Tk,Dp,KK),
+  ssTrm(E,Dp,EE),
+  ssTrm(F,Dp,FF).
 
 dispAct(A) :-
   display:display(lterms:ssAct(A,0)).
@@ -233,7 +234,8 @@ ssAct(lbld(_,Lb,A),Dp,sq([ss(Lb),ss(":"),AA])) :-!,
 ssAct(brk(_,Lb),_,sq([ss("break "),ss(Lb)])) :-!.
 ssAct(vls(_,E),Dp,sq([ss("valis "),EE])) :-!,
   ssTrm(E,Dp,EE).
-ssAct(aThrow(_,E),Dp,sq([ss("throw "),EE])) :-!,
+ssAct(aThrow(_,Tk,E),Dp,sq([ss("throw ["),KK,ss("] "),EE])) :-!,
+  ssTrm(Tk,Dp,KK),
   ssTrm(E,Dp,EE).
 ssAct(mtch(_,P,E),Dp,sq([PP,ss(" .= "),EE])) :-!,
   ssTrm(P,Dp,PP),
@@ -286,8 +288,9 @@ ssAct(ltt(_,Vr,B,A),Dp,sq([ss("let "),VV,ss("="),BB,ss(" in "),AA])) :-!,
   ssAct(A,Dp1,AA).
 ssAct(error(_,M),Dp,sq([ss(" error "),MM])) :-
   ssTrm(M,Dp,MM).
-ssAct(aTry(_,B,_E,H),Dp,sq([ss("try "),BB,ss(" catch "),HH])) :-
+ssAct(aTry(_,B,Tk,_E,H),Dp,sq([ss("try ["),KK,ss("] "),BB,ss(" catch "),HH])) :-
   Dp2 is Dp+2,
+  ssTrm(Tk,Dp,KK),
   ssAct(B,Dp2,BB),
   ssAct(H,Dp2,HH).
 ssAct(perf(_,E),Dp,sq([ss("do "),EE])) :-
@@ -382,11 +385,13 @@ rewriteTerm(AQ,EX,ltt(Lc,V,Val,Exp),ltt(Lc,NV,Val1,Exp1)) :-
   rewriteTerm(NQ,EX,V,NV),
   rewriteTerm(NQ,EX,Val,Val1),
   rewriteTerm(NQ,EX,Exp,Exp1).
-rewriteTerm(AQ,EX,thrw(Lc,E),thrw(Lc,EE)) :-!,
+rewriteTerm(AQ,EX,thrw(Lc,Tk,E),thrw(Lc,KK,EE)) :-!,
+  rewriteTerm(AQ,EX,Tk,KK),
   rewriteTerm(AQ,EX,E,EE).
 rewriteTerm(AQ,EX,ecll(Lc,Call,Args,Tp),ecll(Lc,Call,NArgs,Tp)) :-
   rewriteTerms(AQ,EX,Args,NArgs).
-rewriteTerm(AQ,EX,xecll(Lc,Call,Args,Tp,ErTp),xecll(Lc,Call,NArgs,Tp,ErTp)) :-
+rewriteTerm(AQ,EX,xecll(Lc,Call,Args,Tp,Tk),xecll(Lc,Call,NArgs,Tp,KK)) :-
+  rewriteTerm(AQ,EX,Tk,KK),
   rewriteTerms(AQ,EX,Args,NArgs).
 rewriteTerm(AQ,EX,cll(Lc,Op,Args,Tp),cll(Lc,NOp,NArgs,Tp)) :-
   rewriteTerm(AQ,EX,Op,NOp),
@@ -395,9 +400,6 @@ rewriteTerm(AQ,EX,xcll(Lc,Op,Args,Tp,ErTp),xcll(Lc,NOp,NArgs,Tp,ErTp)) :-
   rewriteTerm(AQ,EX,Op,NOp),
   rewriteTerms(AQ,EX,Args,NArgs).
 rewriteTerm(AQ,EX,ocall(Lc,Op,Args,Tp),ocall(Lc,NOp,NArgs,Tp)) :-
-  rewriteTerm(AQ,EX,Op,NOp),
-  rewriteTerms(AQ,EX,Args,NArgs).
-rewriteTerm(AQ,EX,xocall(Lc,Op,Args,Tp,ErTp),xocall(Lc,NOp,NArgs,Tp,ErTp)) :-
   rewriteTerm(AQ,EX,Op,NOp),
   rewriteTerms(AQ,EX,Args,NArgs).
 rewriteTerm(AQ,EX,nth(Lc,Op,Off,Tp),nth(Lc,NOp,Off,Tp)) :-
@@ -452,6 +454,10 @@ rewriteTerm(AQ,EX,tsk(Lc,F),tsk(Lc,FF)) :-
 rewriteTerm(AQ,EX,resme(Lc,T,E,Tp),resme(Lc,TT,EE,Tp)) :-
   rewriteTerm(AQ,EX,T,TT),
   rewriteTerm(AQ,EX,E,EE).
+rewriteTerm(AQ,EX,rsmThrw(Lc,F,Tk,E,Tp),rsmThrw(Lc,FF,KK,EE,Tp)) :-!,
+  rewriteTerm(AQ,EX,F,FF),
+  rewriteTerm(AQ,EX,Tk,KK),
+  rewriteTerm(AQ,EX,E,EE).
 rewriteTerm(AQ,EX,susp(Lc,T,E,Tp),susp(Lc,TT,EE,Tp)) :-
   rewriteTerm(AQ,EX,T,TT),
   rewriteTerm(AQ,EX,E,EE).
@@ -460,8 +466,12 @@ rewriteTerm(AQ,EX,rtire(Lc,T,E,Tp),rtire(Lc,TT,EE,Tp)) :-
   rewriteTerm(AQ,EX,E,EE).
 rewriteTerm(AQ,EX,error(Lc,M),error(Lc,MM)) :-!,
   rewriteTerm(AQ,EX,M,MM).
-rewriteTerm(AQ,EX,tryX(Lc,B,E,H),tryX(Lc,BB,EE,HH)) :-!,
-  call(EX,AQ,ltt,E,NQ),
+% The token is bound by the try as well as the error variable; both need a
+% fresh name when a copy is made, or two copies share one local slot.
+rewriteTerm(AQ,EX,tryX(Lc,B,Tk,E,H),tryX(Lc,BB,KK,EE,HH)) :-!,
+  call(EX,AQ,ltt,Tk,TQ),
+  call(EX,TQ,ltt,E,NQ),
+  rewriteTerm(NQ,EX,Tk,KK),
   rewriteTerm(NQ,EX,E,EE),
   rewriteTerm(NQ,EX,B,BB),
   rewriteTerm(NQ,EX,H,HH).
@@ -565,7 +575,8 @@ rewriteAction(AQ,EX,lbld(Lc,Lb,A),lbld(Lc,Lb,AA)) :- !,
 rewriteAction(_,_,brk(Lc,Lb),brk(Lc,Lb)) :-!.
 rewriteAction(AQ,EX,vls(Lc,E),vls(Lc,EE)) :- !,
   rewriteTerm(AQ,EX,E,EE).
-rewriteAction(AQ,EX,aThrow(Lc,E),aThrow(Lc,EE)) :- !,
+rewriteAction(AQ,EX,aThrow(Lc,Tk,E),aThrow(Lc,KK,EE)) :- !,
+  rewriteTerm(AQ,EX,Tk,KK),
   rewriteTerm(AQ,EX,E,EE).
 rewriteAction(AQ,EX,perf(Lc,E),perf(Lc,EE)) :- !,
   rewriteTerm(AQ,EX,E,EE).
@@ -607,8 +618,10 @@ rewriteAction(AQ,EX,ltt(Lc,V,E,B),ltt(Lc,VV,EE,BB)) :-!,
   rewriteAction(NQ,EX,B,BB).
 rewriteAction(AQ,EX,error(Lc,M),error(Lc,MM)) :-!,
   rewriteTerm(AQ,EX,M,MM).
-rewriteAction(AQ,EX,aTry(Lc,B,E,H),aTry(Lc,BB,EE,HH)) :-!,
-  call(EX,AQ,ltt,E,NQ),
+rewriteAction(AQ,EX,aTry(Lc,B,Tk,E,H),aTry(Lc,BB,KK,EE,HH)) :-!,
+  call(EX,AQ,ltt,Tk,TQ),
+  call(EX,TQ,ltt,E,NQ),
+  rewriteTerm(NQ,EX,Tk,KK),
   rewriteTerm(NQ,EX,E,EE),
   rewriteAction(NQ,EX,B,BB),
   rewriteAction(NQ,EX,H,HH).
@@ -678,14 +691,14 @@ inTerm(xcll(_,_,Args,_,_),Nm) :-
   inTerm(Arg,Nm).
 inTerm(ocall(_,Op,Args,_),Nm) :-
   (is_member(Arg,Args), inTerm(Arg,Nm) ; inTerm(Op,Nm)),!.
-inTerm(xocall(_,Op,Args,_,_),Nm) :-
-  (is_member(Arg,Args), inTerm(Arg,Nm) ; inTerm(Op,Nm)),!.
 inTerm(ecll(_,_,Args,_),Nm) :-
   is_member(Arg,Args),
   inTerm(Arg,Nm),!.
 inTerm(xecll(_,_,Args,_,_),Nm) :-
   is_member(Arg,Args),
   inTerm(Arg,Nm),!.
+inTerm(xecll(_,_,_,_,Tk),Nm) :-
+  inTerm(Tk,Nm),!.
 inTerm(clos(_,_,Fr,_),Nm) :-
   inTerm(Fr,Nm).
 inTerm(nth(_,Op,_,_),Nm) :-
@@ -700,6 +713,8 @@ inTerm(setix(_,_,_,Vl),Nm) :-
   inTerm(Vl,Nm).
 inTerm(ctpl(_,Args),Nm) :-
   is_member(Arg,Args), inTerm(Arg,Nm),!.
+inTerm(rsmThrw(_,F,Tk,E,_),Nm) :-
+  (is_member(F,Nm) ; inTerm(Tk,Nm) ; inTerm(E,Nm)),!.
 inTerm(resme(_,T,_M,_),Nm) :-
   is_member(T,Nm).
 inTerm(resme(_,_T,M,_),Nm) :-
@@ -747,9 +762,9 @@ inTerm(savGet(_,Th,_),Nm) :-!,
   inTerm(Th,Nm).
 inTerm(savSet(_,Th,Vl),Nm) :-!,
   (inTerm(Th,Nm) ; inTerm(Vl,Nm)).
-inTerm(tryX(_,B,E,H),Nm) :-
-  (inTerm(B,Nm) ; inTerm(E,Nm); inTerm(H,Nm)),!.
-inTerm(thrw(_,E),Nm) :-
+inTerm(tryX(_,B,Tk,E,H),Nm) :-
+  (inTerm(B,Nm) ; inTerm(Tk,Nm); inTerm(E,Nm); inTerm(H,Nm)),!.
+inTerm(thrw(_,_,E),Nm) :-
   inTerm(E,Nm),!.
 
 inAction(nop(_),_) :- !,fail.
@@ -759,7 +774,9 @@ inAction(lbld(_,_,E),Nm) :- !,
   inAction(E,Nm).
 inAction(vls(_,E),Nm) :- !,
   inTerm(E,Nm).
-inAction(aThrow(_,E),Nm) :- !,
+inAction(aThrow(_,K,_),Nm) :- !,
+  inTerm(K,Nm),!.
+inAction(aThrow(_,_,E),Nm) :- !,
   inTerm(E,Nm),!.
 inAction(perf(_,E),Nm) :- !,
   inTerm(E,Nm).
@@ -787,8 +804,8 @@ inAction(ltt(_,_,E,B),Nm) :-!,
   (inTerm(E,Nm) ; inAction(B,Nm)).
 inAction(error(_,M),Nm) :-!,
   inTerm(M,Nm).
-inAction(aTry(_,B,E,H),Nm) :-!,
-  (inAction(B,Nm) ;  inTerm(E,Nm) ; inAction(H,Nm)).
+inAction(aTry(_,B,Tk,E,H),Nm) :-!,
+  (inAction(B,Nm) ;  inTerm(E,Nm) ; inTerm(Tk,Nm) ; inAction(H,Nm)).
 
 isCnd(cnj(_,_,_)).
 isCnd(dsj(_,_,_)).
@@ -805,11 +822,10 @@ tipeOf(intgr(_),type("integer")).
 tipeOf(bigx(_),type("bigint")).
 tipeOf(strg(_),type("string")).
 tipeOf(flot(_),type("float")).
-tipeOf(thrw(_,_),voidType).
+tipeOf(thrw(_,_,_),voidType).
 tipeOf(cll(_,_,_,T),T).
 tipeOf(xcll(_,_,_,T,_),T).
 tipeOf(ocall(_,_,_,T),T).
-tipeOf(xocall(_,_,_,T,_),T).
 tipeOf(ecll(_,_,_,T),T).
 tipeOf(xecll(_,_,_,T,_),T).
 tipeOf(nth(_,_,_,T),T).
@@ -818,8 +834,9 @@ tipeOf(get(_,_,T),T).
 tipeOf(setix(_,_,_,_),voidType).
 tipeOf(enum(_),voidType).
 tipeOf(ctpl(_,Args),tplType(AA)) :-
-  map(Args,lterms:tipeOf,AA).
+  map(Args,lterms:tipeOf,AA),!.
 tipeOf(resme(_,_,_,T),T).
+tipeOf(rsmThrw(_,_,_,_,T),T).
 tipeOf(susp(_,_,_,T),T).
 tipeOf(rtire(_,_,_,T),T).
 tipeOf(whr(_,E,_),T) :-
@@ -833,8 +850,8 @@ tipeOf(cnd(_,_,L,_),T) :- tipeOf(L,T).
 tipeOf(mtch(_,_,_),type("boolean")).
 tipeOf(ng(_,_),type("boolean")).
 tipeOf(ltt(_,_,_,E),T) :- tipeOf(E,T).
-tipeOf(tryX(_,B,_,_),T) :- tipeOf(B,T).
-tipeOf(thrw(_,_),voidType).
+tipeOf(tryX(_,B,_,_,_),T) :- tipeOf(B,T).
+tipeOf(thrw(_,_,_),voidType).
 tipeOf(sav(_,T),T).
 tipeOf(savIsSet(_,_),type("boolean")).
 tipeOf(savGet(_,_,Tp),Tp).
@@ -913,8 +930,9 @@ validTerm(lbl(_,_),_,_).
 validTerm(ecll(Lc,Es,Args,_),_,D) :-
   isEscape(Es),!,
   validTerms(Args,Lc,D).
-validTerm(xecll(Lc,Es,Args,_,_),_,D) :-
+validTerm(xecll(Lc,Es,Args,_,Tk),_,D) :-
   isEscape(Es),!,
+  validTerm(Tk,Lc,D),
   validTerms(Args,Lc,D).
 validTerm(cll(Lc,lbl(_,_),Args,_),_,D) :-
   validTerms(Args,Lc,D).
@@ -923,12 +941,9 @@ validTerm(xcll(Lc,lbl(_,_),Args,_,_),_,D) :-
 validTerm(ocall(Lc,Op,Args,_),_,D) :-
   validTerm(Op,Lc,D),
   validTerms(Args,Lc,D).
-validTerm(xocall(Lc,Op,Args,_,_),_,D) :-
-  validTerm(Op,Lc,D),
-  validTerms(Args,Lc,D).
 validTerm(clos(_,_,Free,_Tp),Lc,D) :-
   validTerm(Free,Lc,D).
-validTerm(thrw(Lc,E),_,D) :-
+validTerm(thrw(Lc,_TkNm,E),_,D) :-
   validTerm(E,Lc,D).
 validTerm(ctpl(lbl(_,_),Args),Lc,D) :-
   validTerms(Args,Lc,D).
@@ -969,9 +984,10 @@ validTerm(unpack(Lc,G,Cases,Deflt,_),_,D) :-
   validTerm(G,Lc,D),
   validCases(Cases,lterms:validTerm,D),
   validTerm(Deflt,Lc,D).
-validTerm(tryX(Lc,B,E,H),_,D) :-
-  validTerm(B,Lc,D),
-  ptnVars(E,D,D0),
+validTerm(tryX(Lc,B,Tk,E,H),_,D) :-
+  ptnVars(Tk,D,D0a),
+  validTerm(B,Lc,D0a),
+  ptnVars(E,D0a,D0),
   validTerm(H,Lc,D0).
 validTerm(seqD(Lc,L,R),_,D) :-
   validTerm(L,Lc,D),
@@ -1001,6 +1017,9 @@ validTerm(tsk(Lc,F),_,D) :-
   validTerm(F,Lc,D).
 validTerm(resme(Lc,T,E,_),_,D) :-
   validTerm(T,Lc,D),
+  validTerm(E,Lc,D).
+validTerm(rsmThrw(Lc,F,_TkNm,E,_),_,D) :-
+  validTerm(F,Lc,D),
   validTerm(E,Lc,D).
 validTerm(susp(Lc,T,E,_),_,D) :-
   validTerm(T,Lc,D),
@@ -1068,7 +1087,8 @@ validAction(lbld(Lc,_,A),_,D,Dx) :-!,
 validAction(brk(_,_),_,D,D) :- !.
 validAction(vls(Lc,E),_,D,D) :- !,
   validTerm(E,Lc,D).
-validAction(aThrow(Lc,E),_,D,D) :- !,
+validAction(aThrow(Lc,Tk,E),_,D,D) :- !,
+  validTerm(Tk,Lc,D),
   validTerm(E,Lc,D).
 validAction(perf(Lc,E),_,D,D) :- !,
   validTerm(E,Lc,D).
@@ -1117,9 +1137,10 @@ validAction(ltt(Lc,V,E,B),_,D,D) :-!,
   validAction(B,Lc,D1,_).
 validAction(error(Lc,M),_,D,D) :-
   validTerm(M,Lc,D).
-validAction(aTry(Lc,B,E,H),_,D,D) :-
-  validAction(B,Lc,D,_),
-  ptnVars(E,D,D0),
+validAction(aTry(Lc,B,Tk,E,H),_,D,D) :-
+  ptnVars(Tk,D,D0a),
+  validAction(B,Lc,D0a,_),
+  ptnVars(E,D0a,D0),
   validAction(H,Lc,D0,_).
 validAction(T,Lc,D,D) :-
   reportError("(internal) Invalid action %s",[lact(T)],Lc).

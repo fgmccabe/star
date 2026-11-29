@@ -3,7 +3,7 @@ star.statistics{
   import star.heap.
   import star.sort.
 
-  public average:all c,e ~~ arith[e], total[e], generate[c->>e], sizeable[c], coercion[integer,e ->> exception] |= (c) => e throws exception.
+  public average:all c,e ~~ arith[e], total[e], generate[c->>e], sizeable[c], coercion[integer,e] |= (c) => e throws exception.
   average(S) => total(S)/(size(S)::e).
 
   public contract all e ~~ total[e] ::= {
@@ -52,7 +52,7 @@ star.statistics{
   public maximum:all c,e ~~ comp[e], reducing[c->>e] |= (c) => e.
   maximum(S) => reduceLeft((A,B)=>(A>B??A||B),S).
 
-  public median:all c,e ~~ comp[e], arith[e], stream[c->>e], sequence[c->>e], indexed[c->>integer,e],coercion[integer,e ->> exception], sizeable[c] |= (c) => e throws exception.
+  public median:all c,e ~~ comp[e], arith[e], stream[c->>e], sequence[c->>e], indexed[c->>integer,e],coercion[integer,e], sizeable[c], raises exception |= (c) => e.
   median(S) => valof{
     SS = sort(S, (<));
     Sz = size(S);

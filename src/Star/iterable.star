@@ -5,7 +5,7 @@ star.iterable{
   -- The _iter function iterates over the collection composing it
 
   public contract all s,t ~~ iter[s->>t] ::= {
-    _iter:all x,xx ~~ (s,x,(t,x)=>x throws xx) => x throws xx
+    _iter:all x ~~ (s,x,(t,x)=>x) => x
   }
 
   public contract all coll/1, m/2, k,v ~~ grouping[coll ->> m,k,v] ::=  {

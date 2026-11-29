@@ -112,6 +112,7 @@
   operator("let", [prefixOp(899, 898)]).
   operator("private", [prefixOp(1700, 1699)]).
   operator("public", [prefixOp(1700, 1699)]).
+  operator("raises", [prefixOp(950, 949)]).
   operator("ref", [prefixOp(899, 898)]).
   operator("resume", [infixOp(898, 899, 898)]).
   operator("retire", [prefixOp(899, 898), infixOp(898, 899, 898)]).
@@ -128,6 +129,7 @@
   operator("where", [infixOp(910, 911, 910)]).
   operator("while", [prefixOp(1175, 1174)]).
   operator("yield", [prefixOp(300, 299)]).
+  operator("zeta", [prefixOp(1, 0)]).
   operator("|", [prefixOp(1548, 1547), infixOp(1548, 1548, 1547)]).
   operator("|=", [infixOp(1234, 1235, 1234)]).
   operator("||", [infixOp(919, 920, 920)]).
@@ -437,6 +439,7 @@
   keyword("let").
   keyword("private").
   keyword("public").
+  keyword("raises").
   keyword("ref").
   keyword("resume").
   keyword("retire").
@@ -452,6 +455,7 @@
   keyword("where").
   keyword("while").
   keyword("yield").
+  keyword("zeta").
   keyword("{").
   keyword("{!").
   keyword("{.").

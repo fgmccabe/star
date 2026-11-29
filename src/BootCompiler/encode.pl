@@ -102,13 +102,14 @@ encodeT(type(Nm),['t'|O],Ox) :- encodeText(Nm,O,Ox).
 encodeT(tpFun(Nm,Ar),['z'|O],Ox) :- encodeInt(Ar,O,O1),encodeText(Nm,O1,Ox).
 encodeT(tpExp(tpFun("ref",1),Arg),['r'|O],Ox) :- !, encodeType(Arg,O,Ox).
 encodeT(tpExp(T,Arg),['U'|O],Ox) :- deRef(T,Tp),encodeType(Tp,O,O1), encodeType(Arg,O1,Ox).
-encodeT(funType(AT,Tp,ETp),['F'|O],Ox) :-
-  deRef(ETp,voidType),!,
+% funType/prcType carry no error-type slot at all any more - a throwing
+% function/procedure is marked entirely by an outer `constrained(Tp,raises(ErTp))`
+% wrapper (its own 'r'-tagged constraint encoding), never by the funType/
+% prcType signature itself. throwSig ('T') is accordingly unused here now.
+encodeT(funType(AT,Tp),['F'|O],Ox) :-
   encodeTypeList(AT,O,O1), encodeType(Tp,O1,Ox).
-encodeT(funType(AT,Tp,ErTp),['T'|O],Ox) :-
-  encodeTypeList(AT,O,O1), encodeType(Tp,O1,O2), encodeType(ErTp,O2,Ox).
-encodeT(prcType(AT,ETp),['P'|O],Ox) :-
-  encodeTypeList(AT,O,O1), encodeType(ETp,O1,Ox).
+encodeT(prcType(AT),['P'|O],Ox) :-
+  encodeTypeList(AT,O,Ox).
 encodeT(consType(Args,Tp),['C'|O],Ox) :- encodeTypeList(Args,O,O1), encodeType(Tp,O1,Ox).
 encodeT(structType(Face,Tp),['S'|O],Ox) :- encodeType(Face,O,O1), encodeType(Tp,O1,Ox).
 encodeT(tplType(Args),['('|O],Ox) :- encodeTypes(Args,O,[')'|Ox]).
@@ -146,6 +147,8 @@ encodeConstraint(implementsFace(V,Face),['a'|O],Ox) :-
 encodeConstraint(implicit(Nm,Tp),['d'|O],Ox) :-
   encodeText(Nm,O,O1),
   encodeType(Tp,O1,Ox).
+encodeConstraint(raises(Tp),['r'|O],Ox) :-
+  encodeType(Tp,O,Ox).
 
 encLtp(Tp,Sig) :-
   encodeLtipe(Tp,Chrs,[]),
@@ -159,9 +162,8 @@ encodeLtipe(vdTipe,['v'|O],O).
 encodeLtipe(fnTipe(As,R),['F'|O],Ox) :-
   encodeLtipe(As,O,O1),
   encodeLtipe(R,O1,Ox).
-encodeLtipe(prTipe(As,E),['P'|O],Ox) :-
-  encodeLtipe(As,O,O1),
-  encodeLtipe(E,O1,Ox).
+encodeLtipe(prTipe(As),['P'|O],Ox) :-
+  encodeLtipe(As,O,Ox).
 encodeLtipe(cnTipe(As,R),['C'|O],Ox) :-
   encodeLtipe(As,O,O1),
   encodeLtipe(R,O1,Ox).

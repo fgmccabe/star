@@ -10,6 +10,7 @@
 :- use_module(canon).
 :- use_module(unify).
 :- use_module(location).
+:- use_module(escapes).
 
 overload(Defs,Dict,Opts,RDefs) :-
   map(Defs,resolve:overloadDef(Dict,Opts),RDefs).
@@ -87,13 +88,17 @@ makeContractFunType(allType(V,T),Cx,allType(V,CT)) :-
   makeContractFunType(T,Cx,CT).
 makeContractFunType(constrained(T,_C),Cx,CT) :-
   makeContractFunType(T,Cx,CT).
-makeContractFunType(T,Cx,funType(Cx,T,voidType)).
+makeContractFunType(T,Cx,funType(Cx,T)).
 
 defineCVars(_,[],Dict,[],Dict).
 defineCVars(Lc,[implementsFace(X,faceType(Flds,_))|Cx],Dict,CVars,FDict) :-
   fieldVars(Lc,X,Flds,CVars,CVrs,Dict,CDict),
   defineCVars(Lc,Cx,CDict,CVrs,FDict).
 defineCVars(Lc,[implicit(Nm,Tp)|Cx],Dict,[v(Lc,Nm,Tp)|CVars],FDict) :-
+  declareVr(Lc,Nm,Tp,none,Dict,DDict),
+  defineCVars(Lc,Cx,DDict,CVars,FDict).
+defineCVars(Lc,[raises(Tp)|Cx],Dict,[v(Lc,Nm,Tp)|CVars],FDict) :-
+  implementationName(raises(Tp),Nm),
   declareVr(Lc,Nm,Tp,none,Dict,DDict),
   defineCVars(Lc,Cx,DDict,CVars,FDict).
 defineCVars(Lc,[Con|Cx],Dict,[v(Lc,CVarNm,ConTp)|CVars],FDict) :-
@@ -105,11 +110,11 @@ defineCVars(Lc,[Con|Cx],Dict,[v(Lc,CVarNm,ConTp)|CVars],FDict) :-
   defineCVars(Lc,Cx,D1,CVars,FDict).
 
 fieldVars(_,_,[],CVars,CVars,Dict,Dict).
-fieldVars(Lc,Tp,[(FldNm,FldTp)|Flds],[NV|CVrs],XVrs,Dict,CDict) :-
-    genVar(FldNm,Lc,funType([Tp],FldTp,voidType),NV),
-    tpName(Tp,TpNm),
-    makeKey(TpNm,Key),
-    fieldVars(Lc,Tp,Flds,CVrs,XVrs,[access(Key,FldNm,NV)|Dict],CDict).
+fieldVars(Lc,Tp,[(FldNm,FldTp)|Flds],[v(Lc,NVNm,FTp)|CVrs],XVrs,Dict,CDict) :-
+    FTp = funType([Tp],FldTp),
+    genstr(FldNm,NVNm),
+    declareFieldAccess(Tp,FldNm,NVNm,FTp,Dict,D0),
+    fieldVars(Lc,Tp,Flds,CVrs,XVrs,D0,CDict).
 
 defineArgVars(tple(_,Args),Dict,RDict) :-
   rfold(Args,resolve:defineArg,Dict,RDict).
@@ -239,22 +244,20 @@ overloadTerm(apply(Lc,Op,Args,Tp),Dict,Opts,St,Stx,apply(Lc,ROp,RArgs,Tp)) :-
 overloadTerm(capply(Lc,Op,Args,Tp),Dict,Opts,St,Stx,capply(Lc,ROp,RArgs,Tp)) :-
   overloadTerm(Op,Dict,Opts,St,St0,ROp),
   overloadTerm(Args,Dict,Opts,St0,Stx,RArgs).
-overloadTerm(tapply(ALc,over(Lc,T,Cx),Args,Tp,ErTp),Dict,Opts,St,Stx,Term) :-
-  overloadMethod(ALc,Lc,T,Cx,Args,Tp,makeTApply(ErTp),Dict,Opts,St,Stx,Term).
-overloadTerm(tapply(Lc,Op,Args,Tp,ErTp),Dict,Opts,St,Stx,Call) :-
-  overloadTerm(Op,Dict,Opts,St,St0,ROp),
-  overloadTerm(Args,Dict,Opts,St0,Stx,tple(_,RArgs)),
-  makeTApply(ErTp,Lc,ROp,RArgs,Tp,Call).
+overloadTerm(escapeCall(Lc,Op,Args,Tp,Tk),Dict,Opts,St,Stx,Reslvd) :-
+  overloadEscape(Lc,Op,Args,Tp,Tk,Dict,Opts,St,Stx,Reslvd).
 overloadTerm(over(Lc,mtd(MLc,Nm,Tp),Cx),Dict,Opts,St,Stx,Term) :-
   checkOpt(Opts,traceCheck,meta:showMsg(Lc,"overload %s",[can(over(Lc,mtd(MLc,Nm,Tp),Cx))])),
   overloadField(Lc,MLc,Nm,Tp,Cx,Tp,makeApply,Dict,Opts,St,Stx,Term).
+overloadTerm(over(Lc,anon(_VLc,_ExTp),[raises(ExTp)]),Dict,Opts,St,Stx,Term) :-
+  resolveRaise(Lc,ExTp,Dict,Opts,St,Stx,Term).
 overloadTerm(over(Lc,T,Cx),Dict,Opts,St,Stx,Over) :-
   checkOpt(Opts,traceCheck,meta:showMsg(Lc,"overload %s",[can(over(Lc,T,Cx))])),
   overloadOver(Lc,T,Cx,Dict,Opts,St,Stx,makeApply,Over).
 overloadTerm(overaccess(Lc,T,RcTp,Fld,FTp),Dict,Opts,St,Stx,Over) :-
   resolveAccess(Lc,RcTp,Fld,FTp,Dict,Opts,St,St1,AccessOp),
   resolveRef(T,[AccessOp],[],Dict,Opts,St1,St2,OverOp,NArgs),
-  curryOver(Lc,OverOp,NArgs,funType([RcTp],FTp,voidType),makeApply,Over),
+  curryOver(Lc,OverOp,NArgs,funType([RcTp],FTp),makeApply,Over),
   markResolved(St2,Stx);
   genMsg("cannot find accessor for %s of type %s",[ss(Fld),tpe(RcTp)],Msg),
   markFatal(St,Lc,Msg,Stx),
@@ -285,11 +288,26 @@ overloadTerm(svGet(Lc,A,T),Dict,Opts,St,Stx,svGet(Lc,AA,T)) :-!,
 overloadTerm(svSet(Lc,Th,Vl),Dict,Opts,St,Stx,svSet(Lc,TT,VV)) :-!,
   overloadTerm(Th,Dict,Opts,St,St0,TT),
   overloadTerm(Vl,Dict,Opts,St0,Stx,VV).
-overloadTerm(try(Lc,E,ErTp,H),Dict,Opts,St,Stx,try(Lc,EE,ErTp,HH)) :-
-  overloadTerm(E,Dict,Opts,St,St1,EE),
+overloadTerm(try(Lc,E,anon(TLc,ExTp),H),Dict,Opts,St,Stx,
+	     try(Lc,EE,v(TLc,TkVr,ExTp),HH)) :-
+  tokenVar(raises(ExTp),TkNm,TkVr),
+  declareVrAs(TLc,TkNm,TkVr,ExTp,Dict,DDict),
+  checkOpt(Opts,traceCheck,meta:showMsg(Lc,"raise token var %s:%s",[ss(TkVr),tpe(ExTp)])),
+  overloadTerm(E,DDict,Opts,St,St1,EE),
   overloadCases(H,resolve:overloadTerm,Dict,Opts,St1,Stx,HH).
-overloadTerm(throw(Lc,E,ErTp),Dict,Opts,St,Stx,throw(Lc,EE,ErTp)) :-
-  overloadTerm(E,Dict,Opts,St,Stx,EE).
+overloadTerm(try(Lc,E,TkV,H),Dict,Opts,St,Stx,try(Lc,EE,TkV,HH)) :-
+  v(TLc,TkVr,TkTp) = TkV,
+  implementationName(raises(TkTp),TkNm),
+  declareVrAs(TLc,TkNm,TkVr,TkTp,Dict,DDict),
+  overloadTerm(E,DDict,Opts,St,St1,EE),
+  overloadCases(H,resolve:overloadTerm,Dict,Opts,St1,Stx,HH).
+overloadTerm(throw(Lc,Tk,E,ErTp),Dict,Opts,St,Stx,throw(Lc,KK,EE,ErTp)) :-
+  overloadTerm(Tk,Dict,Opts,St,St0,KK),
+  overloadTerm(E,Dict,Opts,St0,Stx,EE).
+overloadTerm(resumeThrow(Lc,F,Tk,E,Tp),Dict,Opts,St,Stx,resumeThrow(Lc,FF,KK,EE,Tp)) :-!,
+  overloadTerm(F,Dict,Opts,St,St0,FF),
+  overloadTerm(Tk,Dict,Opts,St0,St1,KK),
+  overloadTerm(E,Dict,Opts,St1,Stx,EE).
 overloadTerm(T,_,_,St,St,T) :-
   locOfCanon(T,Lc),
   reportError("invalid term to resolve %s",[can(T)],Lc).
@@ -324,6 +342,13 @@ overloadLetRec(Lc,Decls,Defs,Bound,RR,Dict,Opts,St,Stx,RDefs,RBound) :-
   call(RR,Bound,RDict,Opts,St,Stx,RBound),
   overload(Defs,RDict,Opts,RDefs).
 
+overloadEscape(Lc,Op,Args,Tp,Tk,Dict,Opts,St,Stx,
+	       escapeCall(Lc,Op,RArgs,Tp,Tkx)) :-
+  checkOpt(Opts,traceCheck,meta:showMsg(Lc,"overload %s",
+					[can(escapeCall(Lc,Op,Args,Tp,Tk))])),
+  overloadTerm(Tk,Dict,Opts,St,St0,Tkx),
+  overloadTerm(Args,Dict,Opts,St0,Stx,RArgs).
+
 overloadAction(doNop(Lc),_,_,St,St,doNop(Lc)) :-!.
 overloadAction(doSeq(Lc,A,B),Dict,Opts,St,Stx,doSeq(Lc,AA,BB)) :-
   overloadAction(A,Dict,Opts,St,St1,AA),
@@ -341,11 +366,22 @@ overloadAction(doMatch(Lc,P,A),Dict,Opts,St,Stx,doMatch(Lc,PP,AA)) :-
 overloadAction(doAssign(Lc,P,A),Dict,Opts,St,Stx,doAssign(Lc,PP,AA)) :-
   overloadTerm(P,Dict,Opts,St,St1,PP),
   overloadTerm(A,Dict,Opts,St1,Stx,AA).
-overloadAction(doTry(Lc,A,ErTp,H),Dict,Opts,St,Stx,doTry(Lc,AA,ErTp,HH)) :-
-  overloadAction(A,Dict,Opts,St,St1,AA),
+overloadAction(doTry(Lc,A,anon(TLc,ExTp),H),Dict,Opts,St,Stx,
+	       doTry(Lc,AA,v(TLc,TkVr,ExTp),HH)) :-
+  tokenVar(raises(ExTp),TkNm,TkVr),
+  checkOpt(Opts,traceCheck,meta:showMsg(Lc,"raise token var %s:%s",[ss(TkVr),tpe(ExTp)])),
+  declareVrAs(TLc,TkNm,TkVr,ExTp,Dict,DDict),
+  overloadAction(A,DDict,Opts,St,St1,AA),
   overloadCases(H,resolve:overloadAction,Dict,Opts,St1,Stx,HH).
-overloadAction(doThrow(Lc,E),Dict,Opts,St,Stx,doThrow(Lc,EE)) :-
-  overloadTerm(E,Dict,Opts,St,Stx,EE).
+overloadAction(doTry(Lc,A,v(TLc,TkVr,ExTp),H),Dict,Opts,St,Stx,
+	       doTry(Lc,AA,v(TLc,TkVr,ExTp),HH)) :-
+  implementationName(raises(ExTp),TkNm),
+  declareVrAs(TLc,TkNm,TkVr,ExTp,Dict,DDict),
+  overloadAction(A,DDict,Opts,St,St1,AA),
+  overloadCases(H,resolve:overloadAction,Dict,Opts,St1,Stx,HH).
+overloadAction(doThrow(Lc,Tk,E),Dict,Opts,St,Stx,doThrow(Lc,KK,EE)) :-
+  overloadTerm(E,Dict,Opts,St,St0,EE),
+  overloadTerm(Tk,Dict,Opts,St0,Stx,KK).
 overloadAction(doIfThenElse(Lc,T,A,B),Dict,Opts,St,Stx,doIfThenElse(Lc,TT,AA,BB)) :-
   overloadTerm(T,Dict,Opts,St,St1,TT),
   overloadAction(A,Dict,Opts,St1,St2,AA),
@@ -369,6 +405,19 @@ overloadAction(A,_,_,St,St,A) :-
   locOfCanon(A,Lc),
   reportError("cannot resolve action %s",[cnact(A)],Lc).
 
+%% overloadOver(_,T,[],_,_,St,St,_,T) :-!.
+%% overloadOver(Lc,T,[C|Cx],Dict,Opts,St,Stx,Make,Over) :-
+%%   overloadOvr(Lc,T,C,Dict,Opts,St,St0,Make,Ov),
+%%   overloadOver(Lc,Ov,Cx,Dict,Opts,St0,Stx,Make,Over).
+
+%% overloadOvr(Lc,T,Con,Dict,Opts,St,Stx,Make,Over) :-
+%%   resolveConstraint(Lc,Con,Dict,Opts,St,St0,Ovr),!,
+%%   resolveRf(T,Ovr,Make,Dict,Opts,St0,Stx,Over).
+
+%% resolveRf(mtd(Lc,Nm,Tp),Ov,_,Dict,Opts,St,Stx,Over) :-
+%%   resolveDot(Lc,Ov,Nm,Tp,Dict,Opts,St,Stx,Over),!.
+%% resolveRf(anon(_,_),Ov,_,_Dict,_Opts,Stx,Stx,Ov).
+
 overloadOver(Lc,T,Cx,Dict,Opts,St,Stx,Make,Over) :-
   resolveConstraints(Lc,Cx,Dict,Opts,St,St1,DTerms),!,
   resolveRef(T,DTerms,[],Dict,Opts,St1,St2,OverOp,NArgs),
@@ -380,14 +429,35 @@ overloadOver(Lc,T,Cx,_Dict,_Opts,St,Stx,_,over(Lc,T,Cx)) :-
   genMsg("cannot resolve constraint(s) %s",[cons(Cx)],Msg),
   markActive(St,Lc,Msg,Stx).
 
+overloadMethod(MLc,_Lc,T,_Cx,Args,Tp,Make,Dict,Opts,St,Stx,Reslvd) :-
+  T = v(_,Nm,_), isEscape(Nm),!,
+  overloadTerm(Args,Dict,Opts,St,St1,tple(_,RArgs)),
+  call(Make,MLc,T,RArgs,Tp,Reslvd),
+  markResolved(St1,Stx).
 overloadMethod(MLc,Lc,T,Cx,Args,Tp,Make,Dict,Opts,St,Stx,Reslvd) :-
-  checkOpt(Opts,traceCheck,meta:showMsg(Lc,"overload method: %s:%s",[can(apply(Lc,over(Lc,T,Cx),Args,Tp)),tpe(Tp)])),
+  checkOpt(Opts,traceCheck,
+	   meta:showMsg(Lc,"overload method: %s:%s",
+			[can(apply(Lc,over(Lc,T,Cx),Args,Tp)),tpe(Tp)])),
+  (methodParts(Lc,Cx,Args,Dict,Opts,St,St1,DTerms,RArgs) ->
+     resolveRef(T,DTerms,RArgs,Dict,Opts,St1,St2,OverOp,NArgs),
+     call(Make,MLc,OverOp,NArgs,Tp,Reslvd),
+     markResolved(St2,Stx),
+     checkOpt(Opts,traceCheck,meta:showMsg(Lc,"resolved method: %s",[can(Reslvd)]))
+   ; Reslvd = apply(MLc,over(Lc,T,Cx),Args,Tp),
+     genMsg("cannot resolve constraint(s) %s",[cons(Cx)],Msg),
+     markActive(St,Lc,Msg,Stx)).
+
+% A constraint's type may be pinned by the arguments -- a field access, say --
+% or the arguments' types by the constraint; neither order serves both, so try
+% the constraints first and fall back to the arguments first. overloadTerm is
+% wrapped in once/1: its catch-all error clause must not be reached by
+% backtracking out of a constraint that is simply not resolvable yet.
+methodParts(Lc,Cx,Args,Dict,Opts,St,Stx,DTerms,RArgs) :-
   resolveConstraints(Lc,Cx,Dict,Opts,St,St0,DTerms),
-  overloadTerm(Args,Dict,Opts,St0,St1,tple(_,RArgs)),
-  resolveRef(T,DTerms,RArgs,Dict,Opts,St1,St2,OverOp,NArgs),
-  call(Make,MLc,OverOp,NArgs,Tp,Reslvd),
-  markResolved(St2,Stx),
-  checkOpt(Opts,traceCheck,meta:showMsg(Lc,"resolved method: %s",[can(Reslvd)])).
+  once(overloadTerm(Args,Dict,Opts,St0,Stx,tple(_,RArgs))),!.
+methodParts(Lc,Cx,Args,Dict,Opts,St,Stx,DTerms,RArgs) :-
+  once(overloadTerm(Args,Dict,Opts,St,St0,tple(_,RArgs))),
+  resolveConstraints(Lc,Cx,Dict,Opts,St0,Stx,DTerms).
 
 overloadField(Lc,MLc,Nm,Tp,Cx,Tp,Make,Dict,Opts,St,Stx,Term) :-
   resolveConstraints(Lc,Cx,Dict,Opts,St,St1,DArgs),
@@ -413,12 +483,9 @@ overApply(Lc,OverOp,Args,Tp,Make,Lam) :-
 
 makeApply(Lc,Op,Args,Tp,apply(Lc,Op,tple(Lc,Args),Tp)).
 
-makeTApply(ErTp,Lc,Op,Args,Tp,apply(Lc,Op,tple(Lc,Args),Tp)) :- deRef(ErTp,voidType).
-makeTApply(ErTp,Lc,Op,Args,Tp,tapply(Lc,Op,tple(Lc,Args),Tp,ErTp)).
-
 curryOver(Lc,OverOp,Cx,Tp,Make,
     lambda(Lc,Lbl,[],rule(Lc,tple(Lc,Args),none,
-			  Call),funType(ArTps,Tp,voidType))) :-
+			  Call),funType(ArTps,Tp))) :-
   progArgTypes(Tp,ArTps),
   genVrs(ArTps,Lc,Args),
   concat(Cx,Args,NArgs),
@@ -443,33 +510,42 @@ overloadList([T|L],C,D,O,[RT|RL]) :-
 
 resolveRef(mtd(Lc,Nm,Tp),[DT|Ds],RArgs,Dict,Opts,St,Stx,Mtd,Args) :-
   concat(Ds,RArgs,Args),
-  resolveDot(Lc,DT,Nm,Tp,Dict,Opts,St,Stx,Mtd),!.
+  resolveDot(mtd,Lc,DT,Nm,Tp,Dict,Opts,St,Stx,Mtd),!.
 resolveRef(C,DT,RArgs,_Dict,_Opts,Stx,Stx,C,Args) :-
   concat(DT,RArgs,Args).
 
 resolveDot(Lc,Rc,Fld,Tp,Dict,Opts,St,Stx,Reslvd) :-
+  resolveDot(fld,Lc,Rc,Fld,Tp,Dict,Opts,St,Stx,Reslvd).
+
+resolveDot(Mde,Lc,Rc,Fld,Tp,Dict,Opts,St,Stx,Reslvd) :-
   typeOfCanon(Rc,RcTp),
   findAccess(RcTp,Fld,Dict,AccTp,FunNm),
   freshen(AccTp,Dict,_,FAccTp),
   newTypeVar("FF",RTp),
-  newTypeVar("E",ErTp),
-  (sameType(funType([RcTp],RTp,ErTp),FAccTp,Lc,Dict),
+  (sameType(funType([RcTp],RTp),FAccTp,Lc,Dict),
    freshen(RTp,Dict,_,CFTp),
    getConstraints(CFTp,Cx,FTp),
    sameType(FTp,Tp,Lc,Dict),
-   V = v(Lc,FunNm,funType([RcTp],Tp,ErTp)),
-   manageConstraints(Cx,Lc,apply(Lc,V,tple(Lc,[Rc]),Tp),Reslvd),
+   V = v(Lc,FunNm,funType([RcTp],Tp)),
+   fldConstraints(Mde,Cx,Lc,apply(Lc,V,tple(Lc,[Rc]),Tp),Reslvd),
    traceCheck(Opts,Lc,"dot resolved term %s",[can(Reslvd)]),
    markResolved(St,Stx);
    genMsg("accessor defined for %s:%s in %s\nnot consistent with\n%s",
 	  [Fld,tpe(FAccTp),can(dot(Lc,Rc,Fld,Tp)),tpe(Tp)],Msg),
    markFatal(St,Lc,Msg,Stx),
    Reslvd = dot(Lc,Rc,Fld,Tp)).
-resolveDot(Lc,Rc,Fld,Tp,_Dict,_,St,Stx,dot(Lc,Rc,Fld,Tp)) :-
+resolveDot(_,Lc,Rc,Fld,Tp,_Dict,_,St,Stx,dot(Lc,Rc,Fld,Tp)) :-
   typeOfCanon(Rc,RcTp),
   genMsg("no accessor defined for %s for type %s in %s",
 	 [Fld,tpe(RcTp),can(dot(Lc,Rc,Fld,Tp))],Msg),
   markActive(St,Lc,Msg,Stx).
+
+% A contract member's own constraints are already in the method's own
+% constraint set, resolved by the caller into its dictionary arguments;
+% wrapping them here too would pass each one twice.
+fldConstraints(mtd,_,_,Acc,Acc) :-!.
+fldConstraints(fld,Cx,Lc,Acc,Reslvd) :-
+  manageConstraints(Cx,Lc,Acc,Reslvd).
 
 resolveTDot(Lc,Rc,Ix,Tp,Dict,_Opts,St,Stx,tdot(Lc,Rc,Ix,Tp)) :-
   typeOfCanon(Rc,RcTp),
@@ -493,30 +569,28 @@ resolveAccess(Lc,RcTp,Fld,Tp,Dict,_Opts,St,Stx,Reslvd) :-
   findAccess(RcTp,Fld,Dict,AccTp,FunNm),
   freshen(AccTp,Dict,_,FAccTp),
   newTypeVar("FF",RTp),
-  newTypeVar("E",ETp),
-  (sameType(funType([RcTp],RTp,ETp),FAccTp,Lc,Dict),
+  (sameType(funType([RcTp],RTp),FAccTp,Lc,Dict),
    freshen(RTp,Dict,_,CFTp),
    getConstraints(CFTp,Cx,FTp),
    sameType(FTp,Tp,Lc,Dict),
-   V = v(Lc,FunNm,funType([RcTp],FTp,ETp)),
+   V = v(Lc,FunNm,funType([RcTp],FTp)),
    manageConstraints(Cx,Lc,V,Reslvd),
    markResolved(St,Stx);
    genMsg("no accessor for %s defined for type %s",[ss(Fld),tpe(RcTp)],Msg),
    Reslvd=void,
    markFatal(St,Lc,Msg,Stx)).
-   
+
 resolveUpdate(Lc,Rc,Fld,Vl,Dict,Opts,St,Stx,Reslvd) :-
   typeOfCanon(Rc,RcTp),
   typeOfCanon(Vl,VlTp),
   findUpdate(RcTp,Fld,Dict,AccTp,FunNm),
   freshen(AccTp,Dict,_,FAccTp),
   newTypeVar("FF",VTp),
-  newTypeVar("E",ETp),
-  (sameType(funType([RcTp,VTp],RcTp,ETp),FAccTp,Lc,Dict),
+  (sameType(funType([RcTp,VTp],RcTp),FAccTp,Lc,Dict),
    freshen(VTp,Dict,_,CVTp),
    getConstraints(CVTp,Cx,FTp),
    sameType(FTp,VlTp,Lc,Dict),
-   V = v(Lc,FunNm,funType([RcTp,VlTp],RcTp,ETp)),
+   V = v(Lc,FunNm,funType([RcTp,VlTp],RcTp)),
    Acc = apply(Lc,V,tple(Lc,[Rc,Vl]),RcTp),
    resolveConstraints(Lc,Cx,Dict,Opts,St,St0,DTerms),
    resolveRef(Acc,DTerms,[],Dict,Opts,St0,St1,OverOp,NArgs),
@@ -539,6 +613,8 @@ resolveConstraints(Lc,[Con|C],Dict,Opts,St,Stx,[Over|Exs]) :-
 
 resolveConstraint(Lc,implicit(Nm,Tp),Dict,Opts,St,Stx,Over) :-
   resolveImplicit(Lc,Nm,Tp,Dict,Opts,St,Stx,Over).
+resolveConstraint(Lc,raises(Tp),Dict,Opts,St,Stx,Over) :-
+  resolveRaise(Lc,Tp,Dict,Opts,St,Stx,Over).
 resolveConstraint(Lc,C,Dict,Opts,St,Stx,Over) :-
   resolveContract(Lc,C,Dict,Opts,St,Stx,Over).
 
@@ -551,7 +627,10 @@ resolveContract(Lc,C,Dict,Opts,St,Stx,Over) :-
   sameType(ITp,CTp,Lc,Dict),
   checkOpt(Opts,traceCheck,showMsg(Lc,"found implementation %s:%s",[can(Impl),tpe(CTp)])),
   markResolved(St,St1),
-  overloadTerm(Impl,Dict,Opts,St1,Stx,Over).
+  (over(_,Vr,Cx) = Impl ->
+     resolveConstraints(Lc,Cx,Dict,Opts,St1,Stx,Args),!,
+     overApply(Lc,Vr,Args,ITp,makeApply,Over)
+  ; Stx=St1,Over=Impl).
 
 resolveImplicit(Lc,Nm,Tp,Dict,Opts,St,Stx,Over) :-
   checkOpt(Opts,traceCheck,meta:showConstraint(Lc,"resolve %s",implicit(Nm,Tp))),
@@ -564,6 +643,26 @@ resolveImplicit(Lc,Nm,Tp,Dict,Opts,St,Stx,Over) :-
    genMsg("implicit %s:%s not defined",[Nm,tpe(Tp)],Msg),
    markFatal(St,Lc,Msg,Stx),
    Over=void).
+
+resolveRaise(Lc,Tp,Dict,Opts,St,Stx,Over) :-
+  checkOpt(Opts,traceCheck,meta:showConstraint(Lc,"resolve %s",raises(Tp))),
+  implementationName(raises(Tp),TkNm),
+  (getVar(Lc,TkNm,Dict,Tk,ITp),
+   (sameType(ITp,Tp,Lc,Dict),
+    (Tk = v(VLc,VrNm,_) -> Over = v(VLc,VrNm,type("integer")) ; Over = Tk),
+    markResolved(St,Stx);
+    genMsg("raises %s not consistent with %s",[tpe(ITp),tpe(Tp)],Msg),
+    markFatal(St,Lc,Msg,Stx),
+    Over=void);
+   genMsg("raises %s:%s not defined",[TkNm,tpe(Tp)],Msg),
+   markActive(St,Lc,Msg,Stx),
+   Over=over(Lc,anon(Lc,Tp),[raises(Tp)])).
+
+% A try's token is looked up by the mangled constraint name, but each try
+% needs its own variable: two in one scope would otherwise share a slot.
+tokenVar(Con,TkNm,TkVr) :-
+  implementationName(Con,TkNm),
+  genstr(TkNm,TkVr).
 
 genVar(Nm,Lc,Tp,v(Lc,NV,Tp)) :-
   genstr(Nm,NV).
