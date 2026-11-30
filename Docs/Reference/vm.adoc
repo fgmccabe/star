@@ -1,327 +1,797 @@
 [appendix]
-=  The Star Virtual Machine
+[#starVM]
+= The Star Virtual Machine
 
-In this appendix, we introduce the virtual machine used to define the execution
-model of Star.
+In this appendix, we define the Star virtual machine by means of a small-step
+operational semantics over a fixed set of abstract machine registers.
 
-== A Structured Machine
+== Abstract Machine Architecture
 
-Overall, the Star virtual machine combines Structured control flow and Single
-assignment variables.
+The Star virtual machine combines _structured control flow_ with
+_single-assignment variables_:
 
-Structured control flow is manifest by the use of `Block` instructions and the
-lack of a generalized goto or jump instruction: all control flow is relative to
-the beginning or end of a block. In fact, control flow instructions occur within
-a nested sequence of Block instructions, and the only permitted control flow
-action is to leave a block. (The only exception to this is the `Cont`
-instruction which is used to go back to the beginning of a block -- enabling the
-implementation of loops.)
+* Control flow within a method is structured by nested `Block` instructions
+  rather than arbitrary jumps: branches either exit an enclosing `Block`
+  (`Break`, `Result`, or conditional guard failure) or restart it (`Cont`).
+* Every activation frame holds single-assignment variable slots: non-negative
+  indices (`0, 1, ..`) refer to argument variables supplied on entry, and
+  negative indices (`-1, -2, ..`) refer to local variables and block phi
+  variables. Once assigned in an activation, a variable slot is never
+  overwritten. Mutable state is represented explicitly by heap-allocated
+  reference cells (`Cell`, `Get`, `Assign`).
 
-Variables in the Star VM are one of three types: argument variables, local
-variables or phi variables.
+=== Abstract Registers and Configurations
 
-Argument variables derive their value on entry to the function, and may not be
-re-assigned to.
+A running machine configuration `σ` is a tuple of abstract registers:
 
-Local variables may only be assigned to once: each local variable has exactly
-one instruction that gives it a value.
+[source,subs="quotes"]
+----
+σ = ‹α, P, PC, V, F, T, R, K, G, H, κ›
+----
 
-Phi variables are the 'output' of a `Block` instruction. Phi variables only get
-a variable when the `Block` that they are defined by is exited. There are two
-principal instructions that can give Phi variables a value: the `Result`
-instruction -- which simultaneously exits a `Block` and gives values to the
-associated Phi variables.
+[cols="1,5",options="header"]
+|===
+|Register |Meaning
 
-Once assigned, no variable may be re-assigned to. This mirrors the structure of
-Star itself, which is a (mostly) single assignment language. Assignment of
-re-assignable variables is achieved with a combination of reference values and
-the the `Assign` and `Get` instructions. Reference values are not variables
-within the Star VM.
+|`α`
+|Handle (heap address) of the currently executing fiber or stack segment.
 
-The combination of structured control flow and ssa means that it is
-straightfoward to analyse code sequences and to generate reasonable code on real
-architectures.
+|`P`
+|Current method: an indexed sequence of instructions `P[0], P[1], ..`.
 
-== Individual Instructions
+|`PC`
+|Program counter: index of the next instruction `P[PC]` to execute.
 
-In the descriptions of instructions that follow, references to variables are
-always references to local variable of a function. Variables may be numbered
-positively or negatively. Positive variables refer to arguments of the function
-and negative variables refer to so-called local variables of the function.
+|`V`
+|Current activation's variable map from integer slots to values (`0, 1, ..` for
+arguments; `-1, -2, ..` for locals and phi variables).
 
-=== Control Flow
+|`F`
+|Call stack of saved caller frames `‹P~c~, PC~c~, V~c~› :: F'`, with the
+immediate caller at the head.
 
-==== `Halt V0`
-Terminates the current execution, returning the value in `V0` as the result.
+|`T`
+|Try-frame stack on the active fiber: a list of entries
+`‹tok, catchPc, P~t~, F~t~, V~t~›`, innermost first.
 
-==== `Abort lit, V0`
-Aborts execution with an error code `lit` and a message or value in `V0`.
+|`R`
+|Result register holding `‹status, val›`, where
+`status ∈ {Normal, Abnormal}`.
 
-==== `Call sym, V*`
-Invokes the program labeled `sym` with the arguments in the variable list
-`V*`. `sym` is a literal label of a function.
+|`K`
+|Attachment stack of active parent fiber handles beneath `α`.
 
-==== `OCall V0, V*`
-Performs an "object call" (closure invocation) on the closure in `V0` with
-arguments `V*`.
+|`G`
+|Global variable store mapping global names `glb` to values (or `⊥` when
+uninitialized).
 
-==== `Escape esc, V*`
-Invokes a system escape (intrinsic) identified by `esc` with arguments `V*`.
+|`H`
+|Heap mapping addresses `addr` to cells `cell(v)`, single-assignment variables
+`sav(v)` or `sav(⊥)`, structures `struct(sym, v~0~, .., v~n-1~)`, closures
+`clos(sym, env)`, and fibers
+`fiber(state, P, PC, V, F, T, sub)` with
+`state ∈ {active, suspended, moribund}`.
 
-==== `TCall sym, V*`
-Performs a tail-recursive call to the program labeled `sym` with arguments `V*`.
+|`κ`
+|Monotonic integer counter allocating fresh opaque try-tokens (`token[E]`).
+|===
 
-==== `TOCall V0, V*`
-Performs a tail-recursive object call on the closure in `V0` with arguments `V*`.
+In addition to running configurations `σ`, execution may reach a terminal
+configuration:
 
-==== `RSP Vx`
-Responds to a previous call or escape, storing the result in `Vx`. This
-effectively splits some instructions which would otherwise be difficult to
-execute in an interpreter.
+* `Halt(v)` -- normal termination returning value `v`.
+* `Abort(lit, v)` -- explicit program abort with error code `lit` and payload `v`.
+* `Error(msg)` -- runtime trap (such as an uncaught exception or invalid state).
 
-==== `RSX level, Vx`
-Responds to a call or escape, storing the result in `Vx`. If an exception
-occurred, it breaks out of the block at `level` -- which should have exactly one
-phi variable.
+=== Notation and Helper Functions
 
-==== `Entry Ar, Lcnt`
-The entry point of a method; sets up the stack frame for `Ar` arguments and
-`Lcnt` local variables.
+A single execution step is written `σ → σ'` (or `σ → Terminal`). To keep rules
+concise, `σ[X := e, ..]` denotes the configuration identical to `σ` except that
+each listed register is updated to the given value.
+
+* `V[x := v]` updates variable map `V` at slot `x`; by the single-assignment
+  invariant, `x` is unassigned prior to the update.
+* `code(sym)` is the method sequence bound to label `sym`; `const(lit)` is the
+  constant value denoted by literal `lit`.
+* Instructions within `P` are indexed sequentially so the fall-through
+  instruction after `PC` is `PC + 1`.
+* For an enclosing `Block [p~0~, .., p~m-1~], len` at index `b`:
+** `blockOf(P, PC, level)` returns the index `b` of the enclosing `Block` at
+   nesting depth `level` (`level = 0` is the innermost enclosing `Block`).
+** `entry(P, b) = b + 1` is the first instruction inside the block.
+** `exit(P, b) = b + len` is the instruction immediately following the block.
+** `phis(P, b) = [p~0~, .., p~m-1~]` is the block's list of phi variable slots.
+
+== Small-Step Semantics of Instructions
+
+=== Control Flow and Function Calls
+
+==== `Halt v`
+[source,subs="quotes"]
+----
+P[PC] = Halt v
+⇒ σ → Halt(V[v])
+----
+
+==== `Abort lit, v`
+[source,subs="quotes"]
+----
+P[PC] = Abort lit, v
+⇒ σ → Abort(const(lit), V[v])
+----
+
+==== `Call sym, a~0~, .., a~n-1~`
+Pushes the caller's activation frame onto `F` and invokes `sym` with argument
+slots `0 .. n-1`:
+
+[source,subs="quotes"]
+----
+P[PC] = Call sym, a~0~, .., a~n-1~
+⇒ σ → σ[ P  := code(sym),
+         PC := 0,
+         V  := { 0 := V[a~0~], .., n-1 := V[a~n-1~] },
+         F  := ‹P, PC + 1, V› :: F ]
+----
+
+==== `OCall c, a~0~, .., a~n-1~`
+Invokes the closure at `V[c]`, passing its captured free-variable environment
+in slot `0` and explicit arguments in slots `1 .. n`:
+
+[source,subs="quotes"]
+----
+P[PC] = OCall c, a~0~, .., a~n-1~    H[V[c]] = clos(sym, env)
+⇒ σ → σ[ P  := code(sym),
+         PC := 0,
+         V  := { 0 := env, 1 := V[a~0~], .., n := V[a~n-1~] },
+         F  := ‹P, PC + 1, V› :: F ]
+----
+
+==== `TCall sym, a~0~, .., a~n-1~`
+Tail-calls `sym`, reusing the current activation frame (`F` is unchanged):
+
+[source,subs="quotes"]
+----
+P[PC] = TCall sym, a~0~, .., a~n-1~
+⇒ σ → σ[ P  := code(sym),
+         PC := 0,
+         V  := { 0 := V[a~0~], .., n-1 := V[a~n-1~] } ]
+----
+
+==== `TOCall c, a~0~, .., a~n-1~`
+Tail-calls the closure at `V[c]` (`F` is unchanged):
+
+[source,subs="quotes"]
+----
+P[PC] = TOCall c, a~0~, .., a~n-1~    H[V[c]] = clos(sym, env)
+⇒ σ → σ[ P  := code(sym),
+         PC := 0,
+         V  := { 0 := env, 1 := V[a~0~], .., n := V[a~n-1~] } ]
+----
+
+==== `Escape esc, a~0~, .., a~n-1~`
+Invokes system intrinsic `esc` directly without pushing a Star activation
+frame, placing its outcome in `R`:
+
+[source,subs="quotes"]
+----
+P[PC] = Escape esc, a~0~, .., a~n-1~
+(R', H', G') = evalEscape(esc, V[a~0~], .., V[a~n-1~], H, G)
+⇒ σ → σ[ PC := PC + 1, R := R', H := H', G := G' ]
+----
+
+==== `RSP x`
+Binds the normal return value in `R` to local slot `x`:
+
+[source,subs="quotes"]
+----
+P[PC] = RSP x    R = ‹Normal, val›
+⇒ σ → σ[ PC := PC + 1, V := V[x := val] ]
+
+P[PC] = RSP x    R = ‹Abnormal, val›
+⇒ σ → Error("uncaught exception")
+----
+
+==== `RSX tok, x`
+Responds to a throwing `Escape`, unwinding to try-token `V[tok]` if `R` is
+abnormal (where `unwind` is defined in <<vmExceptions>>):
+
+[source,subs="quotes"]
+----
+P[PC] = RSX tok, x    R = ‹Normal, val›
+⇒ σ → σ[ PC := PC + 1, V := V[x := val] ]
+
+P[PC] = RSX tok, x    R = ‹Abnormal, val›
+⇒ σ → unwind(σ, V[tok], val)
+----
+
+==== `Entry ar, lcnt`
+Initializes a method activation frame with `ar` arguments and `lcnt` local
+slots (extending the fiber's stack with a linked segment transparently if
+needed):
+
+[source,subs="quotes"]
+----
+P[PC] = Entry ar, lcnt
+⇒ σ → σ[ PC := PC + 1, V := V[-1 := void, .., -lcnt := void] ]
+----
 
 ==== `Rtn`
-Returns from the current method without a result value.
+Returns from a procedure without a result value, popping the caller's frame
+from `F`:
 
-==== `Ret V0`
-Returns from the current method with the value in `V0`.
+[source,subs="quotes"]
+----
+P[PC] = Rtn    F = ‹P~c~, PC~c~, V~c~› :: F'
+⇒ σ → σ[ P  := P~c~,
+         PC := PC~c~,
+         V  := V~c~,
+         F  := F',
+         R  := ‹Normal, void› ]
+----
 
-==== `XRet V0`
-Returns from the current method with the value in `V0`. It also marks the call
-as returning with an exception.
+==== `Ret v`
+Returns value `V[v]` from a function, popping the caller's frame from `F`:
+
+[source,subs="quotes"]
+----
+P[PC] = Ret v    F = ‹P~c~, PC~c~, V~c~› :: F'
+⇒ σ → σ[ P  := P~c~,
+         PC := PC~c~,
+         V  := V~c~,
+         F  := F',
+         R  := ‹Normal, V[v]› ]
+----
 
 === Blocks and Loops
 
-==== `Block V*, length`
-Begins an execution block that expects to return values into `V*` and is
-followed by length instructions which considered to be part of the block. If the
-block is exited, then execution continues with the instruction immediately after
-the enclosed instructions.
+==== `Block [p~0~, .., p~m-1~], len`
+Declares a structured block spanning `PC + 1 .. PC + len - 1` with output phi
+variables `p~0~, .., p~m-1~` and exit at `PC + len`:
+
+[source,subs="quotes"]
+----
+P[PC] = Block [p~0~, .., p~m-1~], len
+⇒ σ → σ[ PC := PC + 1 ]
+----
 
 ==== `Break level`
-Exits the current block or loop. `level` is an integer that indicates the number
-of nested blocks to break out of: a level of 0 will break out of the innermost
-`Block`.
+Exits the enclosing block at depth `level`:
 
-==== `Result level, V*`
-Returns the values in `V*` from the current block and breaks out of the block at `level`.
+[source,subs="quotes"]
+----
+P[PC] = Break level    b = blockOf(P, PC, level)
+⇒ σ → σ[ PC := exit(P, b) ]
+----
+
+==== `Result level, a~0~, .., a~m-1~`
+Assigns `V[a~0~], .., V[a~m-1~]` to the phi variables of the enclosing block at
+depth `level` and exits that block:
+
+[source,subs="quotes"]
+----
+P[PC] = Result level, a~0~, .., a~m-1~
+b = blockOf(P, PC, level)    phis(P, b) = [p~0~, .., p~m-1~]
+⇒ σ → σ[ PC := exit(P, b),
+         V  := V[p~0~ := V[a~0~], .., p~m-1~ := V[a~m-1~]] ]
+----
 
 ==== `Cont level`
-Continues the next iteration of the loop, restarting execution at the beginning
-of the block identified by `level`.
+Restarts execution at the beginning of the enclosing block at depth `level`:
+
+[source,subs="quotes"]
+----
+P[PC] = Cont level    b = blockOf(P, PC, level)
+⇒ σ → σ[ PC := entry(P, b) ]
+----
+
+[#vmExceptions]
+=== Exception Handling
+
+Exceptions use dynamic _try-tokens_ (opaque `token[E]` at the language level;
+fresh integers allocated from `κ` at runtime) and the per-fiber try-frame stack
+`T`.
+
+Unwinding to a target token `tok` with exception value `val` is defined by the
+auxiliary function `unwind(σ, tok, val)`:
+
+[source,subs="quotes"]
+----
+T = T~1~ ++ [‹tok, catchPc, P~t~, F~t~, V~t~›] ++ T~2~    tok ∉ tokens(T~1~)
+⇒ unwind(σ, tok, val) =
+    σ[ P  := P~t~,
+       PC := catchPc,
+       V  := V~t~,
+       F  := F~t~,
+       T  := T~2~,
+       R  := ‹Normal, val› ]
+
+tok ∉ tokens(T)    K = p :: K'
+H[p] = fiber(active, P~p~, PC~p~, V~p~, F~p~, T~p~, •)
+⇒ unwind(σ, tok, val) =
+    unwind(σ[ α  := p,
+              P  := P~p~,
+              PC := PC~p~,
+              V  := V~p~,
+              F  := F~p~,
+              T  := T~p~,
+              K  := K',
+              H  := H[α := moribund] ],
+           tok, val)
+
+tok ∉ tokens(T)    K = []
+⇒ unwind(σ, tok, val) = Error("uncaught exception")
+----
+
+Notice that `unwind` delivers `val` in the result register `R`; the catch
+handler at `catchPc` begins with an ordinary `RSP err` instruction to bind
+`val` into its error slot.
+
+==== `Try err, tok, len`
+Allocates a fresh token from `κ`, pushes a try-frame targeting `PC + len`,
+binds the token in `tok`, and enters the protected region. (`err` names the
+handler's error slot for static verification; it is initialized by `RSP err` at
+`PC + len`.)
+
+[source,subs="quotes"]
+----
+P[PC] = Try err, tok, len
+⇒ σ → σ[ PC := PC + 1,
+         V  := V[tok := κ],
+         T  := ‹κ, PC + len, P, F, V› :: T,
+         κ  := κ + 1 ]
+----
+
+==== `PopTry tok`
+Pops try-frames on the active fiber down to and including the frame carrying
+`V[tok]` (so a jump leaving several nested `Try` scopes needs only one `PopTry`
+for the outermost exited scope):
+
+[source,subs="quotes"]
+----
+P[PC] = PopTry tok
+T = T~1~ ++ [‹V[tok], •, •, •, •›] ++ T~2~    V[tok] ∉ tokens(T~1~)
+⇒ σ → σ[ PC := PC + 1, T := T~2~ ]
+----
+
+==== `Throw tok, val`
+Unwinds to the live try-frame matching `V[tok]` with exception value `V[val]`:
+
+[source,subs="quotes"]
+----
+P[PC] = Throw tok, val
+⇒ σ → unwind(σ, V[tok], V[val])
+----
 
 === Conditionals and Pattern Matching
 
-==== `ICase V0, length`
-Performs a jump to the ``V0``th instruction within the next `length`
-instructions. It is required that these instructions are all either `Break`
-instructions or `Cont` instructions.
+==== `ICase v, len`
+Dispatches into a jump table of `len` `Break`/`Cont` instructions immediately
+following `ICase` by hashing integer `V[v]`:
 
-==== `Case V0, level`
-Performs a term-based hash jump on `V0` within a block of length `level`.
+[source,subs="quotes"]
+----
+P[PC] = ICase v, len    h = hashInt(V[v]) mod len
+⇒ σ → σ[ PC := PC + 1 + h ]
+----
 
-==== `IxCase V0, level`
-Performs a constructor index-based jump on `V0` within a block of length `level`.
+==== `Case v, len`
+Dispatches into a jump table of `len` `Break`/`Cont` instructions by hashing
+arbitrary term `V[v]`:
 
-==== `CLbl sym, level, V0`
-Compares the label of the term in `V0` with `sym`. If they do not match, it breaks out of the block at `level`.
+[source,subs="quotes"]
+----
+P[PC] = Case v, len    h = hashTerm(V[v]) mod len
+⇒ σ → σ[ PC := PC + 1 + h ]
+----
 
-==== `CInt lit, level, V0`
-Compares the integer in `V0` with the literal `lit`. If they do not match, it
-breaks out of the block at `level`.
+==== `IxCase v, len`
+Dispatches into a jump table of `len` `Break`/`Cont` instructions by the
+constructor index of structure `V[v]`:
 
-==== `CChar lit, level, V0`
-Compares the character in `V0` with the literal `lit`. If they do not match, it breaks out of the block at `level`.
+[source,subs="quotes"]
+----
+P[PC] = IxCase v, len    H[V[v]] = struct(sym, ..)
+h = ctorIndex(sym) mod len
+⇒ σ → σ[ PC := PC + 1 + h ]
+----
 
-==== `CFlt lit, level, V0`
-Compares the float in `V0` with the literal `lit`. If they do not match, it breaks out of the block at `level`.
+==== `CLbl sym, level, v`
+Tests whether `V[v]` is a structure with constructor label `sym`, exiting the
+block at `level` on mismatch:
 
-==== `CLit lit, level, V0`
-Compares the term in `V0` with the literal constant `lit`. If they do not match, it breaks out of the block at `level`.
+[source,subs="quotes"]
+----
+P[PC] = CLbl sym, level, v    H[V[v]] = struct(sym, ..)
+⇒ σ → σ[ PC := PC + 1 ]
 
-=== Data Movement
+P[PC] = CLbl sym, level, v    H[V[v]] ≠ struct(sym, ..)
+⇒ σ → σ[ PC := exit(P, blockOf(P, PC, level)) ]
+----
 
-==== `MC Vx, lit`
-Moves the literal constant `lit` into variable `Vx`.
+==== `CInt lit, level, v` / `CChar lit, level, v` / `CFlt lit, level, v` / `CLit lit, level, v`
+Tests whether `V[v]` equals constant `const(lit)` (integer, character,
+floating-point, or general term equality respectively), exiting the block at
+`level` on mismatch:
 
-==== `Mv Vx, V0`
-Moves the value from variable `V0` into variable `Vx`.
+[source,subs="quotes"]
+----
+P[PC] = CmpOp lit, level, v    V[v] = const(lit)
+⇒ σ → σ[ PC := PC + 1 ]
+
+P[PC] = CmpOp lit, level, v    V[v] ≠ const(lit)
+⇒ σ → σ[ PC := exit(P, blockOf(P, PC, level)) ]
+----
+
+=== Data Movement and Globals
+
+==== `MC x, lit`
+[source,subs="quotes"]
+----
+P[PC] = MC x, lit
+⇒ σ → σ[ PC := PC + 1, V := V[x := const(lit)] ]
+----
+
+==== `Mv x, v`
+[source,subs="quotes"]
+----
+P[PC] = Mv x, v
+⇒ σ → σ[ PC := PC + 1, V := V[x := V[v]] ]
+----
 
 ==== `LG glb`
-Loads the value of global variable `glb` into the result register (or prepares
-for a call if it's a thunk).
+Loads global `glb` into `R` if initialized, or invokes its zero-arity
+initializer thunk (which computes the value, stores it with `SG`, and returns
+it in `R`):
 
-==== `SG glb, V0`
-Stores the value from `V0` into the global variable `glb`.
+[source,subs="quotes"]
+----
+P[PC] = LG glb    G[glb] = val ≠ ⊥
+⇒ σ → σ[ PC := PC + 1, R := ‹Normal, val› ]
+
+P[PC] = LG glb    G[glb] = ⊥
+⇒ σ → σ[ P  := code(glb),
+         PC := 0,
+         V  := ∅,
+         F  := ‹P, PC + 1, V› :: F ]
+----
+
+==== `SG glb, v`
+[source,subs="quotes"]
+----
+P[PC] = SG glb, v
+⇒ σ → σ[ PC := PC + 1, G := G[glb := V[v]] ]
+----
 
 === Variables and Memory
 
-==== `Sav Vx`
-Creates a new single-assignment variable (SAV) and stores it in `Vx`.
+==== `Sav x`
+Allocates an unset single-assignment variable on the heap:
 
-==== `LdSav Vx, level, V0`
-Loads the value from SAV `V0` into `Vx`. If the SAV is not set, it breaks out of the block at `level`.
+[source,subs="quotes"]
+----
+P[PC] = Sav x    addr ∉ dom(H)
+⇒ σ → σ[ PC := PC + 1, H := H[addr := sav(⊥)], V := V[x := addr] ]
+----
 
-==== `TstSav Vx, V0`
-Tests if SAV `V0` is set, storing a boolean result in `Vx`.
+==== `LdSav x, level, s`
+Loads the value of SAV `V[s]`, or exits the block at `level` if unset:
 
-==== `StSav Vx, V0, V1`
-Stores the value from `V1` into SAV `V0`. The result is also stored in `Vx`.
+[source,subs="quotes"]
+----
+P[PC] = LdSav x, level, s    H[V[s]] = sav(val)    val ≠ ⊥
+⇒ σ → σ[ PC := PC + 1, V := V[x := val] ]
 
-==== `Cell Vx, V0`
-Creates a new mutable cell initialized with the value in `V0` and stores it in `Vx`.
+P[PC] = LdSav x, level, s    H[V[s]] = sav(⊥)
+⇒ σ → σ[ PC := exit(P, blockOf(P, PC, level)) ]
+----
 
-==== `Get Vx, V0`
-Loads the current value from mutable cell `V0` into `Vx`.
+==== `TstSav x, s`
+[source,subs="quotes"]
+----
+P[PC] = TstSav x, s    b = (H[V[s]] ≠ sav(⊥))
+⇒ σ → σ[ PC := PC + 1, V := V[x := b] ]
+----
 
-==== `Assign V0, V1`
-Updates the mutable cell in `V0` with the value in `V1`.
+==== `StSav x, s, v`
+Binds an unset SAV to `V[v]` and also stores `V[v]` in `x`:
 
-==== `Nth Vx, i32, V0`
-Loads the `i32`-th element of the structure in `V0` into `Vx`.
+[source,subs="quotes"]
+----
+P[PC] = StSav x, s, v    H[V[s]] = sav(⊥)
+⇒ σ → σ[ PC := PC + 1, H := H[V[s] := sav(V[v])], V := V[x := V[v]] ]
 
-==== `StNth V0, i32, V1`
-Updates the `i32`-th element of the structure in `V0` with the value in `V1`.
+P[PC] = StSav x, s, v    H[V[s]] = sav(val)    val ≠ ⊥
+⇒ σ → Error("single already set")
+----
+
+==== `Cell x, v`
+Allocates a mutable reference cell initialized to `V[v]`:
+
+[source,subs="quotes"]
+----
+P[PC] = Cell x, v    addr ∉ dom(H)
+⇒ σ → σ[ PC := PC + 1, H := H[addr := cell(V[v])], V := V[x := addr] ]
+----
+
+==== `Get x, c`
+[source,subs="quotes"]
+----
+P[PC] = Get x, c    H[V[c]] = cell(val)
+⇒ σ → σ[ PC := PC + 1, V := V[x := val] ]
+----
+
+==== `Assign c, v`
+[source,subs="quotes"]
+----
+P[PC] = Assign c, v
+⇒ σ → σ[ PC := PC + 1, H := H[V[c] := cell(V[v])] ]
+----
+
+==== `Nth x, i, s`
+[source,subs="quotes"]
+----
+P[PC] = Nth x, i, s    H[V[s]] = struct(sym, v~0~, .., v~n-1~)
+⇒ σ → σ[ PC := PC + 1, V := V[x := v~i~] ]
+----
+
+==== `StNth s, i, v`
+[source,subs="quotes"]
+----
+P[PC] = StNth s, i, v    H[V[s]] = struct(sym, v~0~, .., v~i~, .., v~n-1~)
+⇒ σ → σ[ PC := PC + 1, H := H[V[s] := struct(sym, v~0~, .., V[v], .., v~n-1~)] ]
+----
 
 === Integer Arithmetic
 
-==== `IAdd Vx, V0, V1`
-Adds integers `V0` and `V1`, storing the result in `Vx`.
+==== `IAdd` / `ISub` / `IMul` / `IEq` / `ILt` / `IGe`
+For binary integer operator `op ∈ {+, -, ×, =, <, ≥}`:
 
-==== `ISub Vx, V0, V1`
-Subtracts `V1` from `V0`, storing the result in `Vx`.
+[source,subs="quotes"]
+----
+P[PC] = IOp x, a, b
+⇒ σ → σ[ PC := PC + 1, V := V[x := V[a] op V[b]] ]
+----
 
-==== `IMul Vx, V0, V1`
-Multiplies integers `V0` and `V1`, storing the result in `Vx`.
+==== `IAbs x, a`
+[source,subs="quotes"]
+----
+P[PC] = IAbs x, a
+⇒ σ → σ[ PC := PC + 1, V := V[x := |V[a]|] ]
+----
 
-==== `IDiv level, Vx, V0, V1`
-Divides `V0` by `V1`, storing the result in `Vx`. If `V1` is zero, it breaks out
-of the block at `level`.
+==== `IDiv tok, x, a, b` / `IMod tok, x, a, b`
+For `op ∈ {÷, mod}`, unwinds to `V[tok]` with `divZero` when `V[b] = 0`:
 
-==== `IMod level, Vx, V0, V1`
-Computes the remainder of `V0` divided by `V1`, storing it in `Vx`. If `V1` is
-zero, it breaks out of the block at `level`.
+[source,subs="quotes"]
+----
+P[PC] = IOp tok, x, a, b    V[b] ≠ 0
+⇒ σ → σ[ PC := PC + 1, V := V[x := V[a] op V[b]] ]
 
-==== `IAbs Vx, V0`
-Stores the absolute value of integer `V0` in `Vx`.
-
-==== `IEq Vx, V0, V1`
-Sets `Vx` to true if integers `V0` and `V1` are equal, false otherwise.
-
-==== `ILt Vx, V0, V1`
-Sets `Vx` to true if `V0` is less than `V1`, false otherwise.
-
-==== `IGe Vx, V0, V1`
-Sets `Vx` to true if `V0` is greater than or equal to `V1`, false otherwise.
+P[PC] = IOp tok, x, a, b    V[b] = 0
+⇒ σ → unwind(σ, V[tok], divZero)
+----
 
 === Character Comparisons
 
-==== `CEq Vx, V0, V1`
-Sets `Vx` to true if characters `V0` and `V1` are equal.
+==== `CEq` / `CLt` / `CGe`
+For `op ∈ {=, <, ≥}` over characters:
 
-==== `CLt Vx, V0, V1`
-Sets `Vx` to true if character `V0` is less than `V1`.
-
-==== `CGe Vx, V0, V1`
-Sets `Vx` to true if character `V0` is greater than or equal to `V1`.
+[source,subs="quotes"]
+----
+P[PC] = COp x, a, b
+⇒ σ → σ[ PC := PC + 1, V := V[x := V[a] op V[b]] ]
+----
 
 === Bitwise Operations
 
-==== `BAnd Vx, V0, V1`
-Bitwise AND of `V0` and `V1`, stored in `Vx`.
+==== `BAnd` / `BOr` / `BXor` / `BLsl` / `BLsr` / `BAsr`
+For binary bitwise operator `op ∈ {&, |, ^, <<, >>>, >>}`:
 
-==== `BOr Vx, V0, V1`
-Bitwise OR of `V0` and `V1`, stored in `Vx`.
+[source,subs="quotes"]
+----
+P[PC] = BOp x, a, b
+⇒ σ → σ[ PC := PC + 1, V := V[x := V[a] op V[b]] ]
+----
 
-==== `BXor Vx, V0, V1`
-Bitwise XOR of `V0` and `V1`, stored in `Vx`.
+==== `BNot x, a`
+[source,subs="quotes"]
+----
+P[PC] = BNot x, a
+⇒ σ → σ[ PC := PC + 1, V := V[x := ~V[a]] ]
+----
 
-==== `BLsl Vx, V0, V1`
-Bitwise logical shift left of `V0` by `V1` bits, stored in `Vx`.
+=== Floating-Point Arithmetic
 
-==== `BLsr Vx, V0, V1`
-Bitwise logical shift right of `V0` by `V1` bits, stored in `Vx`.
+==== `FAdd` / `FSub` / `FMul` / `FEq` / `FLt` / `FGe`
+For binary floating-point operator `op ∈ {+, -, ×, =, <, ≥}`:
 
-==== `BAsr Vx, V0, V1`
-Bitwise arithmetic shift right of `V0` by `V1` bits, stored in `Vx`.
+[source,subs="quotes"]
+----
+P[PC] = FOp x, a, b
+⇒ σ → σ[ PC := PC + 1, V := V[x := V[a] op V[b]] ]
+----
 
-==== `BNot Vx, V0`
-Bitwise NOT of `V0`, stored in `Vx`.
+==== `FAbs x, a`
+[source,subs="quotes"]
+----
+P[PC] = FAbs x, a
+⇒ σ → σ[ PC := PC + 1, V := V[x := |V[a]|] ]
+----
 
-=== Floating Point Arithmetic
+==== `FDiv tok, x, a, b` / `FMod tok, x, a, b`
+For `op ∈ {/, fmod}`, unwinds to `V[tok]` with `divZero` when `V[b] = 0.0`:
 
-==== `FAdd Vx, V0, V1`
-Adds floats `V0` and `V1`, storing the result in `Vx`.
+[source,subs="quotes"]
+----
+P[PC] = FOp tok, x, a, b    V[b] ≠ 0.0
+⇒ σ → σ[ PC := PC + 1, V := V[x := V[a] op V[b]] ]
 
-==== `FSub Vx, V0, V1`
-Subtracts float `V1` from `V0`, storing the result in `Vx`.
-
-==== `FMul Vx, V0, V1`
-Multiplies floats `V0` and `V1`, storing the result in `Vx`.
-
-==== `FDiv level, Vx, V0, V1`
-Divides float `V0` by `V1`, storing the result in `Vx`. If `V1` is zero, it breaks out of the block at `level`.
-
-==== `FMod level, Vx, V0, V1`
-Computes the remainder of `V0` divided by `V1`, storing it in `Vx`. If `V1` is zero, it breaks out of the block at `level`.
-
-==== `FAbs Vx, V0`
-Stores the absolute value of float `V0` in `Vx`.
-
-==== `FEq Vx, V0, V1`
-Sets `Vx` to true if floats `V0` and `V1` are equal.
-
-==== `FLt Vx, V0, V1`
-Sets `Vx` to true if float `V0` is less than `V1`.
-
-==== `FGe Vx, V0, V1`
-Sets `Vx` to true if float `V0` is greater than or equal to `V1`.
+P[PC] = FOp tok, x, a, b    V[b] = 0.0
+⇒ σ → unwind(σ, V[tok], divZero)
+----
 
 === Data Values and Closures
 
-==== `Alloc sym, Vx, V*`
-Allocates a new structure with label `sym` and elements `V*`, storing it in `Vx`.
+==== `Alloc sym, x, a~0~, .., a~n-1~`
+[source,subs="quotes"]
+----
+P[PC] = Alloc sym, x, a~0~, .., a~n-1~    addr ∉ dom(H)
+⇒ σ → σ[ PC := PC + 1,
+         H  := H[addr := struct(sym, V[a~0~], .., V[a~n-1~])],
+         V  := V[x := addr] ]
+----
 
-==== `Closure sym, Vx, V0`
-Allocates a new closure for the program `sym` with free variables in `V0`, storing it in `Vx`.
+==== `Closure sym, x, env`
+[source,subs="quotes"]
+----
+P[PC] = Closure sym, x, env    addr ∉ dom(H)
+⇒ σ → σ[ PC := PC + 1,
+         H  := H[addr := clos(sym, V[env])],
+         V  := V[x := addr] ]
+----
 
 === Concurrency and Fibers
 
-==== `Fiber Vx, V0`
-Creates a new fiber from the lambda in `V0` and stores the fiber handle in `Vx`.
+==== `Fiber x, lam`
+Allocates a new suspended fiber `f` initialized to run the runtime task wrapper
+`taskProg` with arguments `{ 0 := f, 1 := V[lam] }` above a base `underflowProg`
+frame:
 
-==== `Suspend V0, V1`
-Suspends the execution of fiber `V0`, passing the event `V1` to the scheduler.
+[source,subs="quotes"]
+----
+P[PC] = Fiber x, lam    f ∉ dom(H)
+⇒ σ → σ[ PC := PC + 1,
+         H  := H[f := fiber(suspended, taskProg, 0, { 0 := f, 1 := V[lam] },
+                          [‹underflowProg, 0, ∅›], [], [f])],
+         V  := V[x := f] ]
+----
 
-==== `Resume V0, V1`
-Resumes the execution of fiber `V0`, passing the event `V1` into the fiber.
+==== `Suspend f, e`
+Detaches the active sub-chain `S ++ [V[f]]` from `α :: K` (marking every fiber
+in it `suspended` and recording `S ++ [V[f]]` on `V[f]`) and resumes `V[f]`'s
+parent `p` with event `V[e]` in `R`:
 
-==== `Retire V0, V1`
-Terminates the fiber `V0` and returns the event `V1`.
+[source,subs="quotes"]
+----
+P[PC] = Suspend f, e    α :: K = S ++ [V[f]] ++ (p :: K')
+H[p] = fiber(active, P~p~, PC~p~, V~p~, F~p~, T~p~, •)
+H' = suspendChain(H[α := fiber(active, P, PC + 1, V, F, T, •)], S ++ [V[f]])
+⇒ σ → σ[ α  := p,
+         P  := P~p~,
+         PC := PC~p~,
+         V  := V~p~,
+         F  := F~p~,
+         T  := T~p~,
+         K  := K',
+         R  := ‹Normal, V[e]›,
+         H  := H' ]
+----
 
-=== Miscellaneous
+==== `Resume f, e`
+Attaches the suspended fiber chain `S = b :: S'` rooted at `V[f]` onto `α :: K`
+(marking every fiber in `S` `active`) and transfers execution to its tip `b`
+with event `V[e]` in `R`:
+
+[source,subs="quotes"]
+----
+P[PC] = Resume f, e    H[V[f]] = fiber(suspended, •, •, •, •, •, b :: S')
+H[b] = fiber(suspended, P~b~, PC~b~, V~b~, F~b~, T~b~, •)
+H' = activateChain(H[α := fiber(active, P, PC + 1, V, F, T, •)], b :: S')
+⇒ σ → σ[ α  := b,
+         P  := P~b~,
+         PC := PC~b~,
+         V  := V~b~,
+         F  := F~b~,
+         T  := T~b~,
+         K  := S' ++ (α :: K),
+         R  := ‹Normal, V[e]›,
+         H  := H' ]
+----
+
+==== `ResumeThrow f, tok, val`
+Attaches suspended fiber `V[f]` as in `Resume` and immediately unwinds for
+try-token `V[tok]` with exception `V[val]`, giving `V[f]`'s own try-frames
+first refusal before unwinding outward into the caller:
+
+[source,subs="quotes"]
+----
+P[PC] = ResumeThrow f, tok, val
+H[V[f]] = fiber(suspended, •, •, •, •, •, b :: S')
+H[b] = fiber(suspended, P~b~, PC~b~, V~b~, F~b~, T~b~, •)
+H' = activateChain(H[α := fiber(active, P, PC + 1, V, F, T, •)], b :: S')
+σ~1~ = σ[ α := b, P := P~b~, PC := PC~b~, V := V~b~, F := F~b~, T := T~b~,
+          K := S' ++ (α :: K), H := H' ]
+⇒ σ → unwind(σ~1~, V[tok], V[val])
+----
+
+==== `Retire f, e`
+Detaches active fiber `V[f]` as in `Suspend`, marks the retired fiber chain
+`moribund`, and resumes parent `p` with event `V[e]` in `R`:
+
+[source,subs="quotes"]
+----
+P[PC] = Retire f, e    α :: K = S ++ [V[f]] ++ (p :: K')
+H[p] = fiber(active, P~p~, PC~p~, V~p~, F~p~, T~p~, •)
+H' = markMoribund(H, S ++ [V[f]])
+⇒ σ → σ[ α  := p,
+         P  := P~p~,
+         PC := PC~p~,
+         V  := V~p~,
+         F  := F~p~,
+         T  := T~p~,
+         K  := K',
+         R  := ‹Normal, V[e]›,
+         H  := H' ]
+----
 
 ==== `Underflow`
-Handles stack underflow by dropping the current stack and returning to the
-parent stack.
+Drops the current stack segment (marking `α` `moribund`) and restores the
+parent segment `p`, preserving `R`:
+
+[source,subs="quotes"]
+----
+P[PC] = Underflow    K = p :: K'
+H[p] = fiber(active, P~p~, PC~p~, V~p~, F~p~, T~p~, •)
+⇒ σ → σ[ α  := p,
+         P  := P~p~,
+         PC := PC~p~,
+         V  := V~p~,
+         F  := F~p~,
+         T  := T~p~,
+         K  := K',
+         H  := H[α := moribund] ]
+----
 
 === Debugging
 
-==== `Line lit`
-Source line mapping; used for debugging to associate the current PC with source location `lit`.
+Debugging instructions do not alter semantic machine state (other than
+advancing `PC`), and act as instrumentation hooks when debugging is enabled.
 
-==== `Bind lit, V0`
-Variable binding information; associates the name `lit` with the value in `V0` for debugging.
+==== `Line lit`
+Associates `PC` with source location `const(lit)`:
+
+[source,subs="quotes"]
+----
+P[PC] = Line lit
+⇒ σ → σ[ PC := PC + 1 ]
+----
+
+==== `Bind name, loc, v`
+Associates source variable `const(name)` at `const(loc)` with `V[v]`:
+
+[source,subs="quotes"]
+----
+P[PC] = Bind name, loc, v
+⇒ σ → σ[ PC := PC + 1 ]
+----
 
 ==== `dBug loc`
-Enter the debugger with location `loc`. The next instruction should be one of
-`Abort`, `Call`, `TCall`, `OCall`, `TOCall`, `Ret`, `XRet`, `Rtn`, `Assign`,
-`LG`, `Fiber`, `Suspend`, `Resume`, or `Retire`.
+Invokes the debugger at `const(loc)` prior to executing `P[PC + 1]` (which must
+be one of `Abort`, `Call`, `TCall`, `OCall`, `TOCall`, `Entry`, `Ret`, `Rtn`,
+`Assign`, `LG`, `Fiber`, `Suspend`, `Resume`, or `Retire`):
+
+[source,subs="quotes"]
+----
+P[PC] = dBug loc
+⇒ σ → σ[ PC := PC + 1 ]
+----

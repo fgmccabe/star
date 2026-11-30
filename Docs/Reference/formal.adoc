@@ -1,0 +1,415 @@
+[appendix]
+[#formalSpecification]
+= Formal Specification
+
+This appendix collects formal specifications of aspects of the Star language.
+It is intended to be expanded over time into a complete formal specification of
+Star.
+
+[#formalConstraintResolution]
+== Constraint Resolution
+
+Expressions involving constrained types must be _resolved_ as part of the type
+checking process. Constraint resolution is defined logically by _entailment_:
+given a type environment `E`, a constraint `C` is valid when `E` entails `C`,
+written:
+
+[source,subs="quotes"]
+----
+E ⊢ C
+----
+
+Operationally, every proof of `E ⊢ C` corresponds to a runtime _evidence_ value
+(a generalization of dictionary passing) supplied where a constraint is
+discharged and received where a constraint is assumed. Defining resolution by
+logical entailment specifies what must hold and what evidence is produced
+without prescribing a particular search algorithm.
+
+=== Constraint Entailment and Evidence
+
+Constraint resolution operates symmetrically on the definition side (introducing
+assumptions into `E`) and the use side (discharging obligations from `E`):
+
+* **Definition side (introducing assumptions):** Checking an expression under a
+  constrained type adds its constraints to the environment `E`:
++
+[source,subs="quotes"]
+----
+E, C~1~, .., C~k~ ⊢ X : T ⇒ E ⊢ X : (C~1~, .., C~k~ |= T)
+----
++
+Operationally, a function, procedure, lambda, or contract implementation with
+type `C~1~, .., C~k~ |= T` accepts `k` additional hidden parameters, one for
+each constraint's evidence value, bound in its local environment.
+
+* **Use side (discharging obligations):** Using an expression of constrained
+  type requires every constraint to be entailed by the current environment `E`:
++
+[source,subs="quotes"]
+----
+E ⊢ X : (C~1~, .., C~k~ |= T) ∧ E ⊢ C~1~ ∧ .. ∧ E ⊢ C~k~ ⇒ E ⊢ X : T
+----
++
+Operationally, the proofs of `E ⊢ C~1~, .., E ⊢ C~k~` yield evidence values
+`e~1~, .., e~k~` that are passed ahead of the ordinary arguments:
+** A direct call `F(A~1~,..,A~n~)` passes `F(e~1~,..,e~k~,A~1~,..,A~n~)`.
+** A contract method call `m(A~1~,..,A~n~)` selects `m` from the resolved
+   dictionary `D`: `D.m(A~1~,..,A~n~)`.
+** A first-class reference to a constrained function `F` (not immediately
+   applied) is curried into `(X~1~,..,X~n~) => F(e~1~,..,e~k~,X~1~,..,X~n~)`.
+
+Every constraint arising within a package-level definition must be satisfied; it
+is a type error for a package-level definition to retain unsatisfied
+constraints. Because constraints interact with type inference -- for example,
+through argument types, field types, and contract functional dependencies
+(`->>`) -- entailment is defined with respect to the complete type assignment
+of the expression, independent of the order in which constraints are solved.
+
+Each of the five constraint kinds has a correspondence between its
+lookup key and its runtime evidence value:
+
+[cols="2,2,3",options="header"]
+|===
+|Constraint |Lookup Key |Evidence Value
+
+|Contract (`C[T~1~,..,T~n~ ->> D]`)
+|`C!s(T~1~)!..!s(T~n~)`
+|Dictionary record implementing `C`
+
+|Implicit (`(v : T)`)
+|Variable name `v`
+|Value of `v` with type `T`
+
+|Raises (`raises E`)
+|`raises!s(E)`
+|Opaque dynamic try-token (`token[E]`)
+
+|Field (`R <~ { f : T }`)
+|Record surface name `s(R)` and field `f`
+|Unary accessor function `(R)=>T`
+
+|Constrained (`(P~1~,..,P~k~ {vbar}= C)`)
+|Base contract key of `C`
+|Dictionary-transformer closure `(E~1~,..,E~k~)=>Dict(C)`
+|===
+
+==== Surface Type Names and Scope Hiding
+
+Contract, `raises`, and field constraints index entries in `E` by the _surface
+name_ `s(T)` of a type `T`:
+
+* For a nominal type `T`, `s(T)` is its type name (e.g., `integer`, `string`,
+  `exception`).
+* For a type application `F[A~1~,..,A~n~]`, `s(T)` is the head constructor
+  name `s(F)` (e.g., `cons` for `cons[integer]`).
+* For a skolemized (bound) type variable `t` inside a generic definition,
+  `s(t)` is the variable's name `t`.
+* For structural types (tuples, functions, procedures, records), `s(T)` is a
+  canonical tag determined by the structural shape.
+
+NOTE: This implies some restrictions on the kinds of constraints that can be
+expressed and resolved. However, it also simplifies and makes more predictable
+what it means to satisfy constraints.
+
+As noted in <<typeSemantics>>, the environment `E` is an ordered sequence from
+outer to inner scopes. We write `A ∈~inner~ E` to denote that `A` is the
+_innermost_ entry in `E` matching the lookup key of the constraint being
+proved. Local constraint assumptions, local `try` blocks, and local `let`
+implementations therefore shadow outer or imported entries with the same key.
+If that innermost entry does not match the required type, entailment fails;
+resolution does not backtrack past a shadowed entry.
+
+=== Contract Constraints
+
+A contract constraint `C[T~1~,..,T~n~ ->> D~1~,..,D~m~]` is indexed by the key
+`C!s(T~1~)!..!s(T~n~)`, formed exclusively from its _non-dependent_ type
+arguments (arguments after `->>` are excluded from the key and are instead
+determined by matching the candidate's type).
+
+For example, in the expression:
+
+[source,star]
+----
+X+34
+----
+
+the `+` operator is a member of the `arith` contract:
+
+[source,star]
+----
+public contract all x ~~ arith[x] ::= {
+  (+): (x,x)=>x.
+  ...
+}
+----
+
+so `+` has type `all x ~~ arith[x] |= (x,x)=>x`. At this occurrence, freshening
+produces `arith[N~t~] |= (N~t~,N~t~)=>N~t~`, and the literal `34` fixes `N~t~`
+to `integer`, yielding the obligation `E ⊢ arith[integer]`.
+
+A contract constraint is satisfied by either a local assumption or a contract
+implementation in `E`:
+
+* **From a local assumption:** If the innermost entry in `E` for
+  `C!s(T~1~)!..!s(T~n~)` is a contract assumption `C[T~1~',..,T~n~' ->> D~1~',..,D~m~']`:
++
+[source,subs="quotes"]
+----
+C[T~1~',..,T~n~' ->> D~1~',..,D~m~'] ∈~inner~ E ∧ T~i~' = T~i~ ∧ D~j~' = D~j~
+  ⇒ E ⊢ C[T~1~,..,T~n~ ->> D~1~,..,D~m~]
+----
++
+The evidence is the dictionary parameter bound to that assumption.
+
+* **From a contract implementation (modus ponens):** If the innermost entry in
+  `E` for `C!s(T~1~)!..!s(T~n~)` is an `implementation` whose freshened type is
+  `P~1~, .., P~k~ |= C[T~1~',..,T~n~' ->> D~1~',..,D~m~']`:
++
+[source,subs="quotes"]
+----
+(P~1~, .., P~k~ |= C[T~1~',..,T~n~' ->> D~1~',..,D~m~']) ∈~inner~ E
+  ∧ T~i~' = T~i~ ∧ D~j~' = D~j~
+  ∧ E ⊢ P~1~ ∧ .. ∧ E ⊢ P~k~
+  ⇒ E ⊢ C[T~1~,..,T~n~ ->> D~1~,..,D~m~]
+----
++
+Matching `D~j~' = D~j~` determines any functional-dependency type arguments
+from the implementation's type.
+** **Unconstrained implementation (`k = 0`):** An unconstrained implementation
+   such as `implementation arith[integer] => ...` directly provides a
+   dictionary record `arith!integer`, so `X+34` becomes
+   `arith!integer.'+'(X,34)`.
+** **Constrained implementation (`k > 0`):** A constrained implementation such
+   as `implementation all e ~~ equality[e] |= equality[cons[e]]` or
+   `implementation raises exception |= coercion[string,float]` is realized as a
+   function from evidence for `P~1~, .., P~k~` to a dictionary record. Applying
+   it to the evidence for each entailed prerequisite yields the dictionary --
+   for example, `equality!cons(equality!integer)` or
+   `coercion!string!float(tk)`.
+
+==== Generic Functions and Local Assumptions
+
+Inside a generic function constrained by a contract, such as:
+
+[source,star]
+----
+addSq : all t ~~ arith[t] |= (t,t)=>t.
+addSq(X,Y) => X+X*Y.
+----
+
+the quantified variable `t` is skolemized when checking the body, and the
+constraint `arith[t]` enters `E` as a local assumption under key `arith!t`
+(backed by a hidden dictionary parameter). Uses of `+` and `*` inside `addSq`
+are entailed directly by that local assumption, while each call to `addSq` must
+entail `arith[T]` for its instantiated argument type `T` and pass the resulting
+dictionary.
+
+==== Coherence and Restrictions
+
+Indexing contract entries solely by the head surface names `s(T~1~), .., s(T~n~)`
+of non-dependent arguments enforces coherent, unambiguous resolution:
+
+* Overlapping implementations with the same head constructor are not permitted
+  in the same scope (for example, `arith[cons[integer]]` and
+  `arith[cons[float]]` both map to key `arith!cons`).
+* Bare type variables cannot serve as the head of a top-level implementation
+  (implementations must be indexed by a concrete type constructor).
+
+=== Implicit Binding Constraints
+
+An implicit binding constraint `(V : T)` requires a variable named `V` of type
+`T` to be in lexical scope at every use site. Given:
+
+[source,star]
+----
+needsI : (I : integer) |= (integer)=>integer.
+needsI(X) => X+I.
+----
+
+the definition checks its body under `E, I : integer` (receiving `I` as a
+hidden parameter). At a use site, `(V : T)` is entailed by the innermost
+lexical binding of `V` in `E`:
+
+[source,subs="quotes"]
+----
+(V : T') ∈~inner~ E ∧ T' = T ⇒ E ⊢ (V : T)
+----
+
+The evidence is the value of that variable `V`, so `needsI(34)` passes the
+in-scope `I` as `needsI(I,34)`. Unlike untyped dynamic scoping, the type
+equality `T' = T` is verified statically at every use site.
+
+=== Raises Constraints
+
+A `raises E~t~` constraint requires an enclosing exception handler for `E~t~`
+-- either a `try` block catching `E~t~`, or an enclosing function, procedure,
+lambda, or contract implementation that itself declares `raises E~t~`.
+Exceptions and `try`/`catch` semantics are described further in <<tryCatch>>
+and <<tryCatchAction>>.
+
+Assumptions for `raises` enter `E` in two ways:
+
+* In a `try B catch H` expression or action whose handler `H` catches exception
+  type `E~t~`, the body `B` is checked in `E, raises E~t~` while `H` is checked
+  in `E`.
+* In a function, procedure, lambda, or `implementation` carrying `raises E~t~`,
+  its body is checked in `E, raises E~t~`.
+
+A `raises E~t~` obligation is keyed by `raises!s(E~t~)` and entailed by the
+innermost matching `raises` assumption in `E`:
+
+[source,subs="quotes"]
+----
+raises E~t~' ∈~inner~ E ∧ E~t~' = E~t~ ⇒ E ⊢ raises E~t~
+----
+
+At runtime, each `try` block allocates a fresh dynamic _try-token_ identifying
+its live try-frame on the current fiber stack. Semantically, this token has an
+opaque internal nominal type `token[E~t~]`, parameterized by the associated
+exception type `E~t~`. The `token` type is strictly internal to the type system
+and runtime -- no valid Star program can name, construct, or inspect a token
+value directly. A `raises E~t~` assumption carries a `token[E~t~]` evidence
+value, and discharging `raises E~t~` passes the innermost matching token;
+`throw` and throwing escapes unwind dynamically to the try-frame identified by
+that token.
+
+Three consequences follow directly from these rules:
+
+* **Shadowing:** An inner `try` handling `exception` shadows an outer `try` (or
+  enclosing `raises exception`) under key `raises!exception`, so throws inside
+  the inner `try` unwind to the inner handler.
+* **Distinct exception types:** A `try` block catching `errorCode` binds
+  `raises!errorCode` and does not entail `raises exception`; both may be active
+  simultaneously in nested scopes without interfering.
+* **Propagation through contract implementations:** When a constrained
+  implementation carries `raises E~t~` (such as
+  `implementation raises exception |= coercion[string,float]`), modus ponens
+  requires `E ⊢ raises exception` at the use site, where it is discharged by
+  the same rule.
+
+=== Field Constraints
+
+(((accessor function)))
+A field constraint `R <~ { f : T }` requires that record type `R` provides a
+field `f` of type `T`. It is entailed in either of two ways:
+
+* **From a record type declaration:** `R` is a record type declaring field
+  `f : T'` with `T' = T`.
+* **From a local assumption:** The innermost field assumption for `f` on `s(R)`
+  in `E` has `R' <~ { f : T' }` with `R' = R` and `T' = T`.
+
+The runtime evidence for `R <~ { f : T }` is a unary _accessor function_ of
+type `(R)=>T`. For each record type declaration, the compiler provides an
+accessor per field. For example, given:
+
+[source,star]
+----
+person ::= someOne{
+  name : string.
+  spouse : option[person].
+}
+----
+
+the record type supplies accessors `person°name : (person)=>string` and
+`person°spouse : (person)=>option[person]`. Inside a function constrained by
+`r <~ { name : string }`, the assumption is backed by a hidden accessor
+parameter `acc : (r)=>string`, so field selection `R.name` evaluates `acc(R)`.
+
+[#formalConstrainedConstraints]
+=== Constrained Constraints
+
+A constrained constraint `(P~1~, .., P~k~ |= C)` (where `C` concludes a
+contract) is a _hypothetical_ (implication) constraint: it asserts that `C`
+holds _under the assumptions_ `P~1~, .., P~k~`. This separates _where a
+contract is instantiated_ from _where its prerequisites are supplied_.
+
+Consider the contrast between an ordinary contract constraint and a constrained
+constraint:
+
+* With `all x ~~ coercion[string,x] |= (string)=>x`, the caller instantiates
+  `x` (say to `float`) and must satisfy every prerequisite of
+  `coercion[string,float]` (namely `raises exception`) in the **caller's**
+  environment.
+* With a constrained constraint:
+
+[source,star]
+----
+tryParse : all x ~~ (raises exception |= coercion[string,x]) |= (string)=>option[x].
+tryParse(S) => valof{
+  try{
+    valis .some(S::x)
+  } catch {
+    (_:exception) do valis .none
+  }
+}
+----
+
+  the **callee** (`tryParse`) supplies `raises exception` via its own local
+  `try` block, while the **caller** (`tryParse("3.14") : option[float]`)
+  instantiates `x` to `float` without needing a `try` block of its own.
+
+Constrained constraints follow the standard introduction and elimination rules
+for implication:
+
+* **Introduction (use site / caller):** A constrained constraint
+  `(P~1~, .., P~k~ |= C)` is entailed in `E` if `C` is entailed when
+  `P~1~, .., P~k~` are assumed in a fresh inner scope (shadowing any outer
+  entries in `E` for those keys):
++
+[source,subs="quotes"]
+----
+E, P~1~, .., P~k~ ⊢ C ⇒ E ⊢ (P~1~, .., P~k~ |= C)
+----
+
+* **Elimination (definition site / callee):** Inside a definition whose
+  environment `E'` contains `(P~1~, .., P~k~ |= C)` as the innermost entry
+  for the base contract key of `C`, `C` is entailed whenever all prerequisites
+  `P~1~, .., P~k~` are entailed in `E'`:
++
+[source,subs="quotes"]
+----
+(P~1~, .., P~k~ |= C) ∈~inner~ E' ∧ E' ⊢ P~1~ ∧ .. ∧ E' ⊢ P~k~ ⇒ E' ⊢ C
+----
+
+Operationally, the runtime evidence for `(P~1~, .., P~k~ |= C)` is a
+**dictionary-transformer closure** of type `(E~1~, .., E~k~) => Dict(C)`,
+mapping evidence for `P~1~, .., P~k~` to a dictionary for `C`:
+
+* **At the use site (introduction):** Introducing fresh local parameters
+  `p~1~, .., p~k~` for `P~1~, .., P~k~` and obtaining evidence `Body` for
+  `E, P~1~, .., P~k~ ⊢ C` yields the closure `(p~1~, .., p~k~) => Body`.
+* **At the definition site (elimination):** The callee receives the closure `d`
+  as a hidden parameter; each use of `C` in the body obtains evidence
+  `e~1~, .., e~k~` for `E' ⊢ P~1~, .., P~k~` (for example, `tryParse`'s local
+  `try` token `tk`) and applies `d(e~1~, .., e~k~)` to obtain the dictionary.
+
+Several important properties follow directly from these two rules:
+
+* **Unconditional local obligation in the callee:** Because elimination always
+  requires `E' ⊢ P~1~, .., P~k~`, the callee's body must satisfy every
+  prerequisite locally (so `S::x` inside `tryParse` must appear inside a `try`
+  or `raises exception` context), even if a particular caller later
+  instantiates `x` with a non-throwing coercion.
+* **Constrained implementation:** Calling `tryParse("3.14")` at `float` proves
+  `coercion[string,float]` using the introduced `raises exception` assumption
+  (which shadows any outer `try` in the caller), producing
+  `(tk) => coercion!string!float(tk)`. When `tryParse` invokes the closure with
+  its own `try` token, any thrown exception unwinds to `tryParse`'s `catch`.
+* **Weakening (unconstrained implementation):** Calling `tryParse("hello")` at
+  `string` proves `coercion[string,string]` without using the `raises exception`
+  assumption, producing `(tk) => coercion!string!string`.
+* **Ambient caller assumptions:** Because `E, P~1~, .., P~k~ ⊢ C` retains the
+  caller's environment `E`, `C`'s implementation may depend on both an inner
+  prerequisite `P~i~` and an outer assumption from the caller (such as
+  `display[x]` from an enclosing generic function); the resulting closure
+  captures the outer dictionary from `E` while taking `P~i~` from the callee.
+* **Chaining and forwarding:** `C` may be proved through a chain of constrained
+  implementations (such as `decode1[option[float]]` via `decode1[float]`), or
+  by eliminating an enclosing constrained-constraint assumption `d`
+  (`(tk) => d(tk)`).
+* **Multiple and nested prerequisites:** `(P~1~, P~2~ |= C)` and right-nested
+  `(P~1~ |= (P~2~ |= C))` both introduce `P~1~` and `P~2~` before proving `C`
+  (corresponding to a multi-parameter transformer `(p~1~, p~2~) => Body`), while
+  left-nested `((P~1~ |= C~1~) |= C~2~)` introduces `P~1~ |= C~1~` as a
+  hypothetical assumption (a dictionary-transformer parameter) when proving
+  `C~2~`.

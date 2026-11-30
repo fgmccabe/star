@@ -372,7 +372,7 @@ _exported_ from a record.
 [#constrainedType]
 === Constrained Types
 
-(((contrained type)))
+(((constrained type)))
 A constrained type is one with additional constraints in the form of
 `typeConstraint`s.
 
@@ -399,8 +399,9 @@ both the `comp` and the `arith` contracts (see
 [#typeConstraint]
 ==== Type Constraint
 
-(((type,constraints))) There are three kinds of type constraint: contract
-constraints, field constraints and implicit binding constraints.
+(((type,constraints))) There are five kinds of type constraint: contract
+constraints, field constraints, implicit binding constraints, raises
+constraints, and constrained constraints.
 
 .Type Constraint
 [source,star]
@@ -409,57 +410,56 @@ typeConstraint --> contractConstraint.
 typeConstraint --> fieldConstraint.
 typeConstraint --> implicitConstraint.
 typeConstraint --> raisesConstraint.
+typeConstraint --> constrainedConstraint.
 ----
 
-Type constraints can be applied to any type, however, one of the more
+Type constraints can be applied to any type; however, one of the more
 interesting uses of type constraints results from applying constraints to type
-variables: the type constraint has the effect of constraining the potential
-types to which the tye variable may be unified with.
+variables: the type constraint restricts the potential types with which the
+type variable may be unified.
 
-For example, a <<contract>> refers to a named collection of functions and a type
-variable constrained by a <<contract>> constraint means that any concrete
+For example, a <<contract>> refers to a named collection of functions, and a
+type variable constrained by a <<contract>> constraint means that any concrete
 instantiation of the type variable must be to a <<type>> that has an
 implementation of the contract in scope.
 
-For example, using `arith` as a constraint allows us to say
-_the type can be anything that implements the standard arithmetic
-functions_. The type expression:
+Using `arith` as a constraint allows us to say _the type can be anything that
+implements the standard arithmetic functions_. The type expression:
 [source,star]
 ----
 arith[t] |= t
 ----
 denotes this kind of constrained type.
 
-Similarly, a <<fieldConstraint>> constrains the type variable
-so that any binding must be to a record type that has the named field within it.
+Similarly, a <<fieldConstraint>> constrains a type variable so that any binding
+must be to a record type that has the named field within it.
 
 NOTE: It is possible to view a type variable binding itself as a form of
-constraint: if we bind the type variable `t` to the type
-`integer` then we are constraining the type `t` to be equal
-to `integer`.
+constraint: binding the type variable `t` to `integer` constrains `t` to be
+equal to `integer`.
 
 NOTE: In many cases type inference will automatically result in constraints
 being added to type expressions.
 
-It is possible combine different type constraints; for example, a type variable
-could be constrained to implement multiple contracts, and even be combined with
-a field constraint.
+Different kinds of type constraints may be combined in a single constraint list;
+for example, a function may require multiple contracts alongside a `raises`
+constraint or a field constraint.
 
 [#contractConstraint]
 ===== Contract Constraint
 
 (((type,constraints!contract))) (((contract constraint)))
 A <<contract>> constraint is a requirement on a type -- or a tuple of types --
-that whatever type it is, that there must exist an `implementation` in scope of
-the contract for the type combination.
+that there must exist an `implementation` in scope of the contract for that
+type combination.
 
-For example, the type constraint expression in the constrained type:
+For example, the type constraint in:
 [source,star]
 ----
 comp[t] |= t
 ----
-means that the type variable `t` may only unify with 
-types where an implementation of the `comp` for that type is in scope.
+means that the type variable `t` may only unify with types for which an
+implementation of `comp` is in scope.
 
 [#contractConstraintFig]
 .Contract Constraint
@@ -469,27 +469,23 @@ contractConstraint --> identifier ["["], types, ["]"].
 contractConstraint --> identifier ["["], types, ["->>"], types, ["]"].
 ----
 
-It is possible for contract constraints to reference more than one type. For
-example, the standard `coercion` contract (see <<coercionContract>>) references
-three types. A `coercion` `contract` constraint will therefore look like:
+Contract constraints may reference more than one type. For example, the
+standard `coercion` contract (see <<coercionContract>>) relates a source type
+`T1` and a destination type `T2`:
 
 [source,star]
 ----
-coercion[T1,T2->>X] |= Tp
+coercion[T1,T2] |= Tp
 ----
 
-where `T1` represents the source type of the coercion, `T2` represents the
-destination type and `X` represents the type of any exception thrown by the
-coercion.
-
-If the `-{zwsp}>>` clause is used, then the contract being referenced must have
-a _functional dependency_ (((functional dependency))) associated with it.
+A contract may also declare _dependent_ types using the `-{zwsp}>>` clause, as
+in `stream[S->>E]`, where the element type `E` is functionally determined by the
+stream type `S`. If the `-{zwsp}>>` clause is used, the contract being
+referenced must declare a _functional dependency_ (((functional dependency)))
+(see <<ContractFunctionalDependency>>).
 
 NOTE: Conversely, if a contract has a functional dependency, then any
-constraint referring to it must also have a `-{zwsp}>>` clause.
-
-The `-{zwsp}>>` clause identifies which type(s) are dependent on the type
-argument(s) of the <<contract>>. (See <<ContractFunctionalDependency>>).
+constraint referring to it must also include a `-{zwsp}>>` clause.
 
 [#implicitBindingConstraint]
 ===== Implicit Binding Constraints
@@ -511,7 +507,7 @@ also means that the implicitly bound variable is in scope within the function.
 
 More specifically, `foo` must be in scope wherever the function
 is called, and `foo` is automatically in scope within the
-definition of `foo`.
+definition of the function.
 
 [#implicitConstraintFig]
 .Implicit Binding Constraint
@@ -557,9 +553,11 @@ ensure that the `async` function is invoked in an appropriate context.
 [#raisesConstrain]
 ===== Raises Constraint
 
-The raises constraint signals that the constrained type (typically a function)
-may raise an exception. This means that the context in which the contrained type
-occurs must enable exceptions to be caught.
+(((type,constraints!raises))) (((raises constraint)))
+The `raises` constraint signals that the constrained type (typically a function,
+procedure, or contract implementation) may raise an exception. This means that
+the context in which the constrained identifier occurs must enable exceptions of
+that type to be caught.
 
 [#raisesConstraintFig]
 .Raises Constraint
@@ -568,35 +566,33 @@ occurs must enable exceptions to be caught.
 raisesConstraint --> "raises", type.
 ----
 
-For example, the standard divide function (``/``) may throw an ``exception`` if
-it is asked to divide by zero. This normally means that we would have to invoke
-divide in the scope of a ``try`` block:
+For example, the standard remainder operator (`%`) may throw an `exception` if
+asked to divide by zero. Normally this requires invoking it inside a `try`
+block:
 
 [source,star]
 ----
 isEven(X) => ( try X%2==0 catch { (E:exception) => unreachable }).
 ----
 
-However, it may be more convenient to have calls to ``isEven`` handle the
-exception rather than wihin ``isEven`` itself. We can signal that ``isEven``
-delegates the responsibility of catching exceptions by constraining its type:
+Alternatively, a function may delegate exception handling to its caller by
+constraining its type with `raises`:
 
 [source,star]
 ----
-isEven:raises exception |= (integer)=>boolean.
+isEven : raises exception |= (integer)=>boolean.
 isEven(X) => X%2==0.
 ----
 
-The ``raises`` constraint allows us to explicitly propagate the handling the
-divide by zero exception to a more convenient location in the code.
-
+The `raises` constraint explicitly propagates responsibility for handling the
+exception to an enclosing caller or `try` block.
 
 [#fieldConstraint]
 ===== Field Constraint
 
 (((type,field))) (((type,constraints!field))) A _field constraint_ is a
-requirement on a variable that if it is bound, it is bound to a record type with
-an identified attribute.
+requirement on a type variable that any concrete type it binds to must be a
+record type with the named field of the specified type.
 
 [#attributeConstraintFig]
 .Field Constraint
@@ -608,12 +604,10 @@ fieldConstraint --> type, ["<~"], ["{"], annotation * [dotSpace], ["}"].
 For example, in
 [source,star]
 ----
-r <~ { alpha : string. beta : integer }
+r <~ { alpha : string }
 ----
-
-if `r` is unified against a concrete type then that tye must be a record type
-containg both of `alpha` and `beta`. In addition, the fields must be of the
-right types.
+if `r` is unified against a concrete type then that type must be a record type
+containing an `alpha` field of type `string`.
 
 [NOTE]
 ****
@@ -626,6 +620,48 @@ s <~ { elem ~> _ }
 requires that any actual binding for type
 `s` must include the embedded type `elem`.
 ****
+
+[#constrainedConstraint]
+===== Constrained Constraint
+
+(((type,constraints!constrained))) (((constrained constraint)))
+A _constrained constraint_ (or implication constraint) specifies that a contract
+constraint holds provided that one or more prerequisite constraints are supplied
+at the point where the contract is used.
+
+[#constrainedConstraintFig]
+.Constrained Constraint
+[source,star]
+----
+constrainedConstraint --> ["("], typeConstraints, ["|="], typeConstraint, [")"].
+----
+
+The conclusion of a constrained constraint must be a <<contractConstraint>> (or
+another constrained constraint whose innermost conclusion is a contract
+constraint).
+
+Constrained constraints arise when a generic function provides the context
+needed by a contract's implementation internally rather than requiring its
+caller to provide that context. For example:
+
+[source,star]
+----
+tryParse : all x ~~ (raises exception |= coercion[string,x]) |= (string)=>option[x].
+tryParse(S) => valof{
+  try{
+    valis .some(S::x)
+  } catch {
+    (_:exception) do valis .none
+  }
+}
+----
+
+Here `tryParse` establishes its own `try` block for `exception`, so calling
+`tryParse("3.14")` at type `option[float]` does not require a `try` at the call
+site, even though `implementation raises exception |= coercion[string,float]`
+may throw. At the same time, `tryParse` still works for non-throwing coercions
+such as `coercion[string,string]`. See <<resolvingConstrainedConstraints>> for
+the full resolution semantics.
 
 [#quantifiedType]
 === Quantified Types
@@ -1132,12 +1168,10 @@ operations over types: freshening and skolemization.
 
 ==== Freshening
 
-(((freshening)))
-(((type,freshening)))
-Freshening refers to the process of copying a quantified type
-expression and replacing the bound type variable with a _new_
-type variable; crucially, one that may be bound in a subsequent
-inference step.
+(((freshening))) (((type,freshening))) Freshening refers to the process of
+copying a quantified type expression and replacing the bound type variable with
+a _new_ type variable -- that does not occur anywhere in the program. Crucially,
+such freshened type variables may be bound in a subsequent inference step.
 
 NOTE: Freshening is closely connected to the logical inference step of
 _standardizing apart_; which involves renaming bound variables so
@@ -1145,12 +1179,12 @@ that they are unique and moving the associated quantifier _all
 the way outside_. In effect, the new type variable becomes free in the
 logical formula that represents the type of the entire program.
 
-The most common situation that freshening occurs when inferring the
-type of an identifier occurrence: the type ascribed to an identifier
-_occurrence_ is the recorded type of the identifier --
-freshened. Informally, freshening corresponds to the intuition that a
-generic type may be used in many ways; and this is realized in type
-inference by freshening the recorded type of an identifier for each
+The most common situation that freshening occurs when inferring the type of an
+identifier _occurrence_: the type ascribed to an identifier occurrence is the
+recorded type of the identifier -- freshened: any quantifiers in the type are
+replaced by new type variables. Informally, freshening corresponds to the
+intuition that a generic type may be used in many ways; and this is realized in
+type inference by freshening the recorded type of an identifier for each
 occurrence of the identifier in the program.
 
 ==== Skolemization
@@ -1226,18 +1260,13 @@ cons[integer] ≠ cons[string]
 and
 [source,star]
 ----
-cons[integer] ≠ cons[integer]
-----
-and
-[source,star]
-----
 cons[integer] ≠ cons[integer,string]
 ----
 --
 
-NOTE: In fact, the `cons` example -- with two type arguments instead of
-one -- is not a valid type expression. This is because it is not
-consistent with the type definition for `cons`.
+NOTE: In fact, the `cons` type expression with two type arguments instead of one
+is not a valid type expression. This is because it is not consistent with the
+type definition for `cons`.
 
 ==== Unifying Reference Types
 
@@ -1486,260 +1515,425 @@ and
 all y ~~ (all x ~~ (x)=>y)
 ----
 will _not_ unify under this algorithm: because the order of quantifiers is
-different.footnote:[We adopted this restriction for two reasons: it encourages consistency in writing quantified type expressions and it avoids a costly quadratic algorithm for unification.]
+different.footnote:[We adopted this restriction for two reasons: it encourages
+consistency in writing quantified type expressions and it avoids a costly
+quadratic algorithm for unification.]
 
+[#resolvingConstraints]
 === Resolving Constraints
 
-Expressions involving constrained types must be _resolved_ in order to be type
-valid. Different constraints have different algorithms associated with their
-resolution. However, in all cases, resolving a constraint typically involves a
-combination of unifying two or more types and creating a value expression that
-embodies the resolved constraint.
+(((type,constraint resolution)))
+When a function, operator, or contract implementation has a constrained type
+(`C~1~, .., C~k~ |= T`), every use of it must _resolve_ (satisfy) those
+constraints from what is available in scope. Each resolved constraint produces
+a runtime _evidence_ value -- such as a contract dictionary, an implicit
+variable's value, a `try` token, or a field accessor -- that is passed
+implicitly to the constrained definition.
+
+Two general rules govern resolution for all five kinds of constraint:
+
+* **Lexical scope hiding:** Resolution always looks from the innermost lexical
+  scope outward. A local constraint assumption, `try` block, or `let`
+  implementation shadows outer or imported entries with the same lookup key. If
+  the innermost matching entry has the wrong type, resolution fails rather than
+  searching further out.
+* **Package-level completeness:** Every constraint arising inside a
+  package-level definition must be satisfied; it is a type error for a
+  package-level definition to retain unresolved constraints.
+
+NOTE: This section explains constraint resolution through examples. A formal
+specification in terms of logical entailment is given in
+<<formalConstraintResolution>>.
 
 ==== Resolving Contract Constraints
 
-Contract constraints are resolved by looking for appropriate contract
-implementations in scope.
+(((contract,resolution)))
+A contract constraint is resolved by finding a matching `implementation` (or an
+enclosing contract assumption) in scope. Implementations are indexed by the
+contract name and the head type constructor of each _non-dependent_ type
+argument (arguments after `->>` are excluded from the key).
 
-For example, in the expression:
+===== Concrete Implementations
+
+Consider the expression:
 
 [source,star]
 ----
-X+34
+X + 34
 ----
 
-the arithmetic `+` operator is actually the name of a function, whose type from
-the `arith` contract:
+The `+` operator belongs to the `arith` contract:
 
 [source,star]
 ----
 public contract all x ~~ arith[x] ::= {
-  (+): (x,x)=>x.
+  (+) : (x,x)=>x.
   ...
 }
 ----
 
-which means that the type of `+` takes the form:
+so ``+++`` has type `all x ~~ arith[x] |= (x,x)=>x`. Because `34` has type
+`integer`, the type of `+` at this occurrence is instantiated to
+`arith[integer] |= (integer,integer)=>integer`, creating the obligation
+`arith[integer]`.
+
+Resolving `arith[integer]` finds `implementation arith[integer]`, which
+provides the dictionary record `arith!integer`, and the call resolves to
+`arith!integer.'+'(X,34)`.
+
+However,
 
 [source,star]
 ----
-all x ~~ arith[x] |= (x,x) => x
+"hello" + "world"
 ----
 
-For a given occurrance of ``+``, the identifier will have a type associated with
-it of the form:
+fails to resolve because there is no `arith[string]` implementation in scope.
 
-[source,star,subs="quotes"]
-----
-arith[_N~t~_] |= (_N~t~_,_N~t~_)=>_N~t~_
-----
+===== Constrained Implementations
 
-for some type `_N~t~_`.
-
-Arithmetic is implemented for a wide variety of types, including
-potentially user defined types. Resolving the `arith` contract
-constraint amounts to identifying the correct implementation that is
-defined in the scope that the expression occurs in.
-
-Implementations of the `arith` contract take the form
-
-[source,star,subs="quotes"]
-----
-implementation arith[_type_] => _record_.
-----
-
-To resolve the `arith` constraint in the context of a use of ``+`` we perform
-the following steps:
-
-. Assuming that the type associated with the occurrence is as above: `_N~t~_`,
- * Let `NT` be the name of the type constructor of `_N~t~_`;
- * If there is no such type constructor (e.g., if the type `_N~t~_` is a type variable), then this algorithm stops.
-. Let `AN~t~` be the type associated with an `implementation` of `arith` that is in the effective environment that has the same type constructor: `NT`.
- * If there is no such `implementation` then a type error results, and the algorithm stops.
-. If `AN~t~` unifies with `N~t~` then the contract may be resolved, and the occurrence of the `+` identifier is rewritten to:
-
-[source,star,subs="quotes"]
-----
-_VN~t~_.(+)
-----
-
-where `_VN~t~_` is the expression that is on the right hand side of the `implementation` statement.
-
-To type check a whole program, the checker must systematically attempt to
-resolve all the contract constraints discovered. If the checker cannot make
-progress, i.e., if one or more of the constraints is insufficiently instantiated
-to be able to identify a potential `implementation`, then the checker fails with
-a type error.
-
-Implementations can be viewed as functions whose value is a record of
-all the elements of the defined contract. For example, the
-implementation function of `arith` over `integer` has a
-definition that is similar to:
-[source,star]
-----
-arith!integer() => arith{ X+Y => _int_plus(X,Y) ...  }
-----
-
-Resolving the expression `X+43` is achieved by replacing the
-abstract function `(+)` with an actual function:
-[source,star]
-----
-arith!integer().'+'(X,43)
-----
-
-There are several special considerations when identifying
-implementations of contracts: when an implementation refers to a
-generic type; when a contract has one or more _dependent_ types;
-and when a contract constraint appears in a generic function.
-
-When a contract is implemented for a generic type, only the generic
-type name itself is used to identify potential implementations. Thus,
-it is not permittede, for example, to have two or more
-implementations of `arith` for `cons[integer]` and
-`cons[float]` in scope.
-
-Where a contract has dependent type arguments, as in the `stream`
-contract for example:
+Contract implementations may themselves carry constraints. For example, list
+equality is defined conditionally on element equality:
 
 [source,star]
 ----
-public contract all S,E ~~ stream[S->>E] ::= {
- _eof:(S) => boolean.
- ...
+implementation all e ~~ equality[e] |= equality[cons[e]] => {
+  ...
+}
 ----
 
-only the type name for the non-dependent type arguments are used to
-identify the implementation of the contract.
+Consider comparing two integer lists:
 
-Finally, for contract constraints appearing in generic functions, the
-generic function must itself be appropriately constrained. For example, in
+[source,star]
+----
+[1, 2] == [1, 3]
+----
+
+Here `==` requires `equality[cons[integer]]`. Resolution looks up `equality` on
+the head constructor `cons`, finds `equality[cons[e]]` (binding `e` to
+`integer`), and then resolves its prerequisite `equality[integer]`. The
+resulting dictionary is constructed by applying the list-equality builder to
+the integer-equality dictionary: `equality!cons(equality!integer)`.
+
+By contrast,
+
+[source,star]
+----
+[(X)=>X] == [(Y)=>Y]
+----
+
+matches `equality[cons[e]]`, but fails when its prerequisite
+`equality[(t)=>t]` cannot be satisfied because functions do not implement
+`equality`.
+
+===== Functional Dependencies
+
+When a contract declares a <<ContractFunctionalDependency>> (`->>`), only the
+arguments _before_ `->>` are used to locate the implementation; the arguments
+_after_ `->>` are determined by matching the chosen implementation.
+
+For example, given:
+
+[source,star]
+----
+public contract all s,e ~~ stream[s ->> e] ::= {
+  _eof : (s)=>boolean.
+  _hdtl : (s)=>option[(e,s)].
+}
+
+implementation all x ~~ stream[cons[x] ->> x] => {
+  ...
+}
+----
+
+resolving `stream[cons[integer] ->> e]` looks up `stream` on `cons`, finds
+`stream[cons[x] ->> x]`, and determines `e = integer`.
+
+===== Generic Functions
+
+Inside a generic function constrained by a contract:
 
 [source,star]
 ----
 addSq : all t ~~ arith[t] |= (t,t)=>t.
-addSq(X,Y)=>X+X*Y
+addSq(X,Y) => X + X * Y.
 ----
 
-we have explicitly annotated the type of `addSq` to be constrained by
-the `arith` contract. This allows the contract constraints associated
-with `X+X*Y` to be resolved by the function constraints rather than
-looking for an explicit implementation of `arith`.
+the quantified type variable `t` is skolemized while checking the body, and
+`arith[t]` enters scope as a local assumption (backed by a hidden dictionary
+parameter). Both `+` and `*` inside `addSq` are satisfied directly by that
+local assumption.
 
-Note that annotating a function to be constrained in this way may result
-in new requirements for any uses of the function -- whenever `addSq`
-is used the `arith` constraint must be resolved in that context.
- 
-It is an error for the top-level of a program -- i.e., package-level
--- to contain unresolved references to contracts.
+At a call site such as `addSq(2,3)`, the caller resolves `arith[integer]` and
+passes `arith!integer` implicitly. Calling `addSq("a","b")` fails because
+`arith[string]` cannot be satisfied.
 
-==== Resolving Implicit Constraints
+NOTE: Because contract implementations are indexed solely by the head type
+constructor of each non-dependent argument, two implementations with the same
+head constructor -- such as `arith[cons[integer]]` and `arith[cons[float]]` --
+cannot coexist in the same scope, and a bare type variable cannot serve as the
+head of a top-level implementation.
 
-Implicit constraints are resolved by looking for an associated
-variable to be in scope.  For example, given the function:
+==== Resolving Implicit Binding Constraints
+
+An implicit binding constraint `(V : T)` requires a variable named `V` of type
+`T` to be in lexical scope at every use site.
+
+For example, given:
 
 [source,star]
 ----
-needsI:(I:integer)|=(integer)=>integer.
-needsI(X)=>X+I.
+needsI : (I : integer) |= (integer)=>integer.
+needsI(X) => X + I.
 ----
 
-calls to `needsI` such as
+the body of `needsI` has `I : integer` in scope (received as a hidden
+parameter). In:
 
 [source,star]
-needsI(34)
+----
+let{
+  I = 10
+} in needsI(34)
+----
 
-are modified during constraint resolution to the equivalent of:
+the call `needsI(34)` finds `I : integer` in scope and passes it implicitly as
+`needsI(I,34)`, evaluating to `44`.
+
+However, if no `I` is in scope at the call site, resolution fails. Likewise,
+in:
 
 [source,star]
-needsI(I,34)
+----
+let{
+  I = 10
+} in let{
+  I = "ten"
+} in needsI(34)
+----
 
-I.e., the missing variable is inserted into the call.
-
-Type checking and resolve a call to a function with an implicit binding
-constraint involves the steps:
-
-* Ensure that, for every implicit binding constraint of the form ``(_V_ : _T_)`` a
-  variable `_V_` of type `_V_~t~` is in scope,
-* unify `_V_~t~` with `_T_`, if they do not unify then abort and report a type error
-* replace the call `F(A~1~,..,A~n~)` with `F(_V_,A~1~,..,A~n~)`
+resolution fails with a type error: the inner `I : string` shadows the outer
+`I : integer`, and `string ≠ integer`. Resolution does not skip past the inner
+binding to look for an outer one.
 
 ==== Resolving Raises Constraints
 
-A ``raises`` constraint denotes the requirement that the scope is an appropriate
-``try`` block. This can either be directly in the correctly type ``try`` block
-or the function (or procedure) in which the constrained identifier occurs is
-also constrained with the correct ``raises`` constraint.
+A `raises E` constraint requires an enclosing exception handler for `E` --
+either a `try` block catching `E`, or an enclosing function, procedure, lambda,
+or contract implementation that itself declares `raises E` (see <<tryCatch>>
+and <<tryCatchAction>>).
 
-Exceptions and exception handling are further described in <<tryCatch>>.
-
-The specific procedure for resolving ``raises`` constraints is:
-
-* Let ``sName`` be the surface name of the type associated with the ``raises`` constraint.
-* Find the innermost of
-  * a ``try`` block of a type with the same surface name
-  * a function or procedure which is also constrained with a ``raises`` constraint with the same surface name.
-* If such a context is found, and if the actual type of the exception handler and the ``raises`` constraint unify, then the constraint is resolved.
-* If no such context is found, then a type error results.
-
-==== Resolving Field Constraints
-
-A field constraint is a requirement that a given type has a particular named
-field associated with it.
-
-As with other type constraints, resolving a field constraint has two parts:
-identifying that a type has to correct properties and providing an
-implementation for the feature.
-
-(((accessor function))) Foundational to accessing fields is the accessor
-function. Accessor functions are unary functions that are tailored to access a
-field from a record. For example, given the record type declaration:
+For example, consider a throwing function:
 
 [source,star]
 ----
-type person ::= someOne{
-  name : string.
-  spouse : option[person]
+inv : raises exception |= (float)=>float.
+inv(0.0) => throw exception("divide by zero").
+inv(X) => 1.0 / X.
+----
+
+Inside `inv`, the declared `raises exception` constraint satisfies `throw`.
+
+A call to `inv` is valid inside a `try` block catching `exception`:
+
+[source,star]
+----
+try{
+  valis inv(0.0)
+} catch {
+  (_:exception) do valis 0.0
 }
 ----
 
-we construct two functions: `person.name` and `person.spouse` whose definitions
-are:footnote:[Since records are translated by the compiler into positional
-constructor functions, the actual accessor functions constructor by the compiler
-is slightly different.]
+or inside another function that itself declares `raises exception`. Calling
+`inv(0.0)` outside any such handler or `raises exception` declaration fails to
+resolve.
+
+Two scoping examples illustrate how `raises` interacts with nesting:
+
+* **Shadowing:** If an inner `try` catching `exception` is nested inside an
+  outer `try` catching `exception` (or inside a `raises exception` function),
+  the inner `try` shadows the outer one, so any `throw` inside the inner block
+  unwinds to the inner `catch`.
+* **Distinct exception types:** A `try` block catching `errorCode` satisfies
+  `raises errorCode`, but does _not_ satisfy `raises exception`. Nested `try`
+  blocks catching `errorCode` and `exception` coexist independently without
+  interfering.
+
+Raises constraints also propagate through constrained contract implementations.
+For example, coercing a string to a float:
 
 [source,star]
 ----
-'person.name'(someOne{name=N}) => N.
-'person.spouse'(someOne{spouse=S}) => S.
+"3.14"::float
 ----
 
-Given such functions, resolving field constraints amounts to:
+uses `implementation raises exception |= coercion[string,float]`, which
+requires `raises exception` at the coercion site. Thus `"3.14"::float` must
+appear inside a `try` catching `exception` or a definition declaring
+`raises exception`.
 
-* verifying that the constrained type is of a record type (and that the type has
-  the required field)
-* insert a reference to the correct accessor function
-* replace field access expressions with calls to the argument accessor function.
+NOTE: At runtime, each `try` block allocates a fresh dynamic _try-token_ of an
+opaque internal nominal type `token[E]` (where `E` is the exception type caught
+by the block) and passes it as the evidence for `raises E`.
 
+This allows us to construct some quite complex scenarios where we might pass a
+lambda that raises an exception to a function that is unaware of the exception:
 
+[source,star]
+----
+outer(){
+  try{
+    raiser:raises exception |= (){};
+    raiser = () do {
+      throw .exception("Hi there!")
+    };
 
+    inner(raiser)
+  } catch {
+    (M:exception) do {
+      show "Some one called? $(M)"
+    }
+  }
+}
 
+inner(Prc){
+  Prc()
+}
+----
 
+This capability is used to help construct cancelable tasks.
+    
+==== Resolving Field Constraints
 
+(((accessor function)))
+A field constraint `R <~ { f : T }` requires that record type `R` provides a
+field `f` of type `T`. Its evidence is a unary _accessor function_ ``\(R)=>T``.
 
+For example, given a record type and a generic function requiring a `name`
+field:
 
+[source,star]
+----
+person ::= someOne{
+  name : string.
+  spouse : option[person].
+}
 
+greet : all r ~~ r <~ { name : string } |= (r)=>string.
+greet(P) => "Hello, " ++ P.name.
+----
 
+Inside `greet`, `r <~ { name : string }` provides a hidden accessor parameter
+`acc : (r)=>string`, so `P.name` evaluates `acc(P)`.
 
+Calling `greet` with a `person`:
 
+[source,star]
+----
+greet(someOne{ name = "Alice". spouse = .none })
+----
 
+resolves `person <~ { name : string }` using ``person``'s `name` accessor
+(`person°name : (person)=>string`).
 
+However, calling `greet` on a record type with no `name` field -- or whose
+`name` field has type `integer` rather than `string` -- fails to resolve.
 
+If another generic function constrained by `r <~ { name : string }` calls
+`greet(P)`, its own local field-constraint assumption satisfies `greet`'s
+requirement directly.
 
+[#resolvingConstrainedConstraints]
+==== Resolving Constrained Constraints
 
+A constrained constraint `(P~1~, .., P~k~ |= C)` (where `C` concludes a
+contract) separates _where a contract is instantiated_ from _where its
+prerequisites are supplied_.
 
+Consider the difference between two parsing functions:
 
+[source,star]
+----
+parse : all x ~~ coercion[string,x] |= (string)=>x.
+parse(S) => S::x.
 
+tryParse : all x ~~ (raises exception |= coercion[string,x]) |= (string)=>option[x].
+tryParse(S) => valof{
+  try{
+    valis .some(S::x)
+  } catch {
+    (_:exception) do valis .none
+  }
+}
+----
 
+With `parse`, a call `parse("3.14") : float` resolves `coercion[string,float]`
+in the **caller's** scope, so the caller must supply `raises exception` (via a
+`try` block or its own `raises exception` constraint).
 
+With `tryParse`, the **callee** supplies `raises exception` via its local `try`
+block, while the **caller** chooses the concrete type `x`. The runtime evidence
+for `(P~1~, .., P~k~ |= C)` is a _dictionary-transformer closure_ taking
+evidence for `P~1~, .., P~k~` and returning a dictionary for `C`.
 
+===== Calling with a Throwing Implementation
 
+Consider calling `tryParse` at type `float` with no `try` block in the caller:
+
+[source,star]
+----
+X = tryParse("3.14") : option[float]
+----
+
+To satisfy `(raises exception |= coercion[string,float])`, resolution
+temporarily assumes `raises exception` in a fresh inner scope (shadowing any
+outer `try` in the caller) and resolves `coercion[string,float]` under that
+assumption. This yields the dictionary-transformer closure
+`(tk) => coercion!string!float(tk)`.
+
+Inside `tryParse`, `S::x` supplies ``tryParse``'s own `try` token to that
+closure, so any parse exception is caught by ``tryParse``'s `catch` clause --
+even if the caller itself is wrapped in an outer `try`.
+
+===== Calling with a Non-Throwing Implementation
+
+Consider calling `tryParse` at type `string`:
+
+[source,star]
+----
+Y = tryParse("hello") : option[string]
+----
+
+Under the temporary `raises exception` assumption, `coercion[string,string]`
+resolves without needing the exception token at all, producing
+`(tk) => coercion!string!string`.
+
+Even so, the body of `tryParse` must still satisfy `raises exception` locally
+wherever it uses `S::x`. For example:
+
+[source,star]
+----
+badParse : all x ~~ (raises exception |= coercion[string,x]) |= (string)=>x.
+badParse(S) => S::x.
+----
+
+fails to resolve because `badParse` does not supply `raises exception` (neither
+via a `try` block nor via a `raises exception` constraint of its own), even if
+a caller might only ever instantiate `x` to `string`.
+
+===== Combining Caller and Callee Assumptions
+
+When resolving the conclusion `C` under the temporary assumptions
+`P~1~, .., P~k~`, the caller's own surrounding assumptions remain in scope. For
+example, if an implementation requires both `raises exception` (supplied by the
+callee) and `display[x]` (in scope from an enclosing generic caller), the
+synthesized closure captures the caller's `display[x]` dictionary while
+receiving the `try` token from the callee.
+
+Chained constrained implementations (such as decoding `option[float]` via
+`float`), forwarding an enclosing constrained constraint to another function
+with the same constraint, multiple prerequisites `(P~1~, P~2~ |= C)`, and
+nested constrained constraints all follow the same rule: at a call site, assume
+the prerequisites to resolve the conclusion; inside the definition, satisfy the
+prerequisites wherever the conclusion is used.

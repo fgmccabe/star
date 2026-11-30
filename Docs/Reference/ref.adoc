@@ -42,6 +42,7 @@ include::system.adoc[leveloffset=1]
 include::operators.adoc[leveloffset=1]
 include::catalog.adoc[leveloffset=1]
 include::vm.adoc[leveloffset=1]
+include::formal.adoc[leveloffset=1]
 
 [index]
 == Concept index
