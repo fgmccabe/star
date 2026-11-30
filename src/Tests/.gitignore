@@ -1,4 +1,4 @@
 output
-test-repo/
+test-repo*/
 runtests.py
 jit-new-test

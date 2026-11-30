@@ -1,3 +1,5 @@
 #!/bin/bash
-# exit 3 = running the compiled program failed; nothing is compiled here
-star -r test-repo/ $1 || exit 3
+# exit 3 = running the compiled program failed; nothing is compiled here, so
+# point STAR_TEST_REPO at whichever tester's repository holds the package.
+REPO=${STAR_TEST_REPO:-test-repo-sbc}
+star -r "$REPO/" $1 || exit 3

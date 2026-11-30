@@ -1,4 +1,9 @@
 #!/bin/bash
 # exit 2 = compilation failed, 3 = running the compiled program failed
-sc -R test-repo/ $1 || exit 2
-@STAR_UNDER_TEST@ -j -r test-repo/ $* || exit 3
+# One repository per compiler, not per tester: sbc and the self-hosted compiler
+# write repositories the other cannot read - sbc hangs on one of theirs - while
+# testers that differ only in engine can share one.
+REPO=${STAR_TEST_REPO:-test-repo-sc}
+mkdir -p "$REPO"
+sc -R "$REPO/" $1 || exit 2
+@STAR_UNDER_TEST@ -j -r "$REPO/" $* || exit 3
