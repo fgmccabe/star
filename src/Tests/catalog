@@ -3,6 +3,7 @@
     "test.a": "a.star",
     "test.jtokA": "jtokA.star",
     "test.jtokB": "jtokB.star",
+    "test.jitexc": "jitexc.star",
     "test.urirep": "urirep.star",
     "test.tryleak": "tryleak.star",
     "test.trypop": "trypop.star",

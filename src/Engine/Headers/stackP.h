@@ -52,7 +52,7 @@ typedef struct try_frame_ {
   // JIT'd code (StackRecord.pc is overloaded the same way). The thrower reads
   // it and either sets PC or `br`s to it, so both must agree. They do today
   // because JIT'ing is all-or-nothing per method and the opcodes that push and
-  // read a try frame are lowered together on ARM64 and not at all on x86_64 -
+  // read a try frame are lowered together on each JIT backend -
   // but a method that fails to lower for any other reason while its
   // throwing/catching partner lowers would jump to the wrong kind of address.
   // Tagging it, or keying off the catching method's hasJit, is the real fix.

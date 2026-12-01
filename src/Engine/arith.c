@@ -2,6 +2,7 @@
 // Created by Francis McCabe on 3/1/18.
 //
 
+#include <math.h>
 #include "arithP.h"
 #include "labelsP.h"
 
@@ -123,6 +124,10 @@ termPo makeFloat(double dx) {
 
 double floatVal(termPo t) {
   return C_FLOAT(t)->dx;
+}
+
+termPo fltMod(termPo l, termPo r) {
+  return makeFloat(fmod(floatVal(l), floatVal(r)));
 }
 
 void initArith() {

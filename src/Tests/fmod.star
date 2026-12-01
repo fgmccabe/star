@@ -2,10 +2,9 @@ test.fmod{
   import star.
   import star.assert.
 
-  /* Regression coverage for the ARM64 JIT's sFMod lowering: it previously computed
-     a/b (the plain quotient) instead of a - trunc(a/b)*b, because the truncation step
-     was missing entirely (see lower.c's frintz-based fix). These specifically exercise
-     sign combinations, since a truncation-direction bug hides exactly there. */
+  /* Regression coverage for JIT sFMod lowering (delegated to the C fltMod helper on
+     both ARM64 and X86_64): exercises sign combinations, large quotients where
+     |a/b| >= 2^63, Inf/NaN/-0.0, and live-operand register reuse. */
 
   chk:(float,float,float)=>boolean.
   chk(A,B,Expect) => valof{
@@ -48,6 +47,16 @@ test.fmod{
     }
   }
 
+  divNegZeroMod:(float)=>boolean.
+  divNegZeroMod(X) => valof{
+    try{
+      _ = X % (-0.0);
+      valis .false
+    } catch {
+      .exception(_) do valis .true
+    }
+  }
+
   divZeroDiv:(float)=>boolean.
   divZeroDiv(X) => valof{
     try{
@@ -58,15 +67,61 @@ test.fmod{
     }
   }
 
+  divNegZeroDiv:(float)=>boolean.
+  divNegZeroDiv(X) => valof{
+    try{
+      _ = X / (-0.0);
+      valis .false
+    } catch {
+      .exception(_) do valis .true
+    }
+  }
+
+  nanDivNoThrow:(float,float)=>boolean.
+  nanDivNoThrow(X,Nan) => valof{
+    try{
+      R = X / Nan;
+      -- Only NaN fails both >= 0.0 and <= 0.0.
+      valis ~_flt_ge(R, 0.0) && ~_flt_ge(0.0, R)
+    } catch {
+      .exception(_) do valis .false
+    }
+  }
+
+  nanModNoThrow:(float,float)=>boolean.
+  nanModNoThrow(X,Nan) => valof{
+    try{
+      R = X % Nan;
+      valis ~_flt_ge(R, 0.0) && ~_flt_ge(0.0, R)
+    } catch {
+      .exception(_) do valis .false
+    }
+  }
+
+  smallModBounds:(float,float)=>boolean.
+  smallModBounds(A,B) => valof{
+    try{
+      R = A % B;
+      valis R > 0.0 && R < B
+    } catch {
+      .exception(_) do valis .false
+    }
+  }
+
   main:(){}.
   main(){
     try{
       _jit_compile("#(__pkg__)@chk", 3);
       _jit_compile("#(__pkg__)@reuseCheck", 1);
       _jit_compile("#(__pkg__)@divZeroMod", 1);
-      _jit_compile("#(__pkg__)@divZeroDiv", 1)
+      _jit_compile("#(__pkg__)@divNegZeroMod", 1);
+      _jit_compile("#(__pkg__)@divZeroDiv", 1);
+      _jit_compile("#(__pkg__)@divNegZeroDiv", 1);
+      _jit_compile("#(__pkg__)@nanDivNoThrow", 2);
+      _jit_compile("#(__pkg__)@nanModNoThrow", 2);
+      _jit_compile("#(__pkg__)@smallModBounds", 2)
     } catch {
-      (X:errorCode) do showMsg("jit compile error: $(X)")
+      (_:errorCode) do { assert .false }
     };
 
     assert chk(7.0, 2.0, 1.0);
@@ -78,9 +133,22 @@ test.fmod{
     assert chk(10.0, 3.0, 1.0);
     assert chk(0.0, 5.0, 0.0);
 
+    -- Large quotients (|a/b| >= 2^53 and >= 2^63) and Inf/NaN/-0.0 edge cases.
+    assert chk(1.0e16, 3.0, 1.0);
+    assert chk(1.0e20, 3.0, 1.0);
+    assert smallModBounds(1.0, 1.0e-20);
+
+    Inf = 1.0e308 * 10.0;
+    Nan = Inf - Inf;
+    assert chk(1.0, Inf, 1.0);
+    assert nanDivNoThrow(1.0, Nan);
+    assert nanModNoThrow(1.0, Nan);
+
     assert reuseCheck(10.0);
 
     assert divZeroMod(5.0);
-    assert divZeroDiv(5.0)
+    assert divNegZeroMod(5.0);
+    assert divZeroDiv(5.0);
+    assert divNegZeroDiv(5.0)
   }
 }

@@ -893,6 +893,70 @@ static retCode test_xor() {
 
 typedef int64 (*un_i64)(int64 x);
 typedef int64 (*bin_i64)(int64 x, int64 y);
+typedef int64 (*ptr2_i64)(int64 *a, int64 *b);
+
+static retCode test_move_no_free() {
+  assemCtxPo ctx = createCtx();
+
+  preamble(ctx, 0);
+  push(RG(R12));
+  push(RG(R13));
+
+  // Put bases into RAX and RCX and a canary into RDX to verify zero-free-reg move()
+  // picks RDX as its save register and restores RDX intact.
+  mov(RG(RAX), RG(RDI));
+  mov(RG(RCX), RG(RSI));
+  mov(RG(RDX), IM(0x55aacc33771199eeLL));
+  move(ctx, BS(RCX, 0), BS(RAX, 0), emptyRegSet());
+  move(ctx, BS(RAX, 8), IM(0x1122334455667788LL), emptyRegSet());
+  // Capture RDX after zero-free-reg moves into dst[2].
+  mov(BS(RCX, 16), RG(RDX));
+
+  // Exercise high-register Based push/pop (REX.B encoding) on R8/R9 (disp=8).
+  mov(RG(R8), RG(RAX));
+  mov(RG(R9), RG(RCX));
+  push(BS(R8, 8));
+  pop(BS(R9, 8));
+
+  // Exercise disp==0 push/pop on R13 (forced disp8=0) and R12 (SIB 0x24 + REX.B).
+  lea(RG(R13), BS(RAX, 8));
+  lea(RG(R12), BS(RCX, 24));
+  push(BS(R13, 0));
+  pop(BS(R12, 0));
+
+  // Exercise large-offset store() (emptyRegSet) and load() with base=R13 (disp==0 SIB).
+  // Set R13 = &dst[4] - 0x100000000 so [R13 + 0x100000000] addresses dst[4].
+  lea(RG(R13), BS(RCX, 32));
+  mov(RG(R11), IM(0x100000000LL));
+  sub(RG(R13), RG(R11));
+  mov(RG(R11), IM(0x0fedcba987654321LL));
+  store(ctx, R11, R13, 0x100000000LL, emptyRegSet());
+  load(ctx, R10, R13, 0x100000000LL);
+  mov(BS(RCX, 40), RG(R10));
+
+  // Verify RAX and RCX were preserved by returning [RAX+0] + [RCX+0].
+  mov(RG(R10), BS(RAX, 0));
+  add(RG(R10), BS(RCX, 0));
+  mov(RG(RAX), RG(R10));
+
+  pop(RG(R13));
+  pop(RG(R12));
+  postamble(ctx);
+
+  ptr2_i64 fn = (ptr2_i64) createCode(ctx);
+  int64 src[2] = {0x123456789abcdef0LL, 0};
+  int64 dst[6] = {0, 0, 0, 0, 0, 0};
+  int64 res = fn(src, dst);
+  tryRet(checkReslt(dst[0], 0x123456789abcdef0LL, "move Based<-Based zero freeRegs"));
+  tryRet(checkReslt(src[1], 0x1122334455667788LL, "move Based<-Imm64 zero freeRegs"));
+  tryRet(checkReslt(dst[1], 0x1122334455667788LL, "push/pop Based R8/R9"));
+  tryRet(checkReslt(dst[2], 0x55aacc33771199eeLL, "RDX canary preserved across zero-free-reg move"));
+  tryRet(checkReslt(dst[3], 0x1122334455667788LL, "push/pop Based R13/R12 disp==0"));
+  tryRet(checkReslt(dst[4], 0x0fedcba987654321LL, "store() large offset on R13 zero freeRegs"));
+  tryRet(checkReslt(dst[5], 0x0fedcba987654321LL, "load() large offset on R13"));
+  tryRet(checkReslt(res, 0x123456789abcdef0LL + 0x123456789abcdef0LL, "preserved base regs"));
+  return Ok;
+}
 
 retCode test_addFun() {
   assemCtxPo ctx = createCtx();
@@ -1145,6 +1209,7 @@ retCode all_tests() {
 
   tryRet(run_test(test_addFun));
   tryRet(run_test(test_factFun));
+  tryRet(run_test(test_move_no_free));
 
   return Ok;
 }

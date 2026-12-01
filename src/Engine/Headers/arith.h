@@ -52,6 +52,8 @@ termPo makeFloat(double dx);
 
 double floatVal(termPo flt);
 
+termPo fltMod(termPo l, termPo r);
+
 integer floatHash(floatPo f);
 
 #define MIN_NORMAL ((double)0x0010000000000000L)

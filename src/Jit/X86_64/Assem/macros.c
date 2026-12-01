@@ -124,9 +124,18 @@ void store(assemCtxPo ctx, mcRegister src, mcRegister dst, int64 offset, registe
   if (isI32(offset)) {
     mov(BS(dst, offset), RG(src));
   } else {
-    mcRegister tmp = nxtAvailReg(freeRegs);
-    mov(RG(tmp), IM(offset));
-    mov(IX(dst, tmp, 1, 0), RG(src));
+    mcRegister tmp = nxtAvailReg(dropReg(dropReg(freeRegs, src), dst));
+    if (tmp != XZR) {
+      mov(RG(tmp), IM(offset));
+      mov(IX(dst, tmp, 1, 0), RG(src));
+    } else {
+      check(dst != RSP && src != RSP, "cannot spill via RSP when operand uses RSP");
+      mcRegister save = (src != RAX && dst != RAX) ? RAX : (src != RCX && dst != RCX) ? RCX : RDX;
+      push(RG(save));
+      mov(RG(save), IM(offset));
+      mov(IX(dst, save, 1, 0), RG(src));
+      pop(RG(save));
+    }
   }
 }
 
@@ -153,27 +162,40 @@ void move(assemCtxPo ctx, FlexOp dst, FlexOp src, registerMap freeRegs) {
           return;
         case Based: {
           if (src.op.based.disp != dst.op.based.disp || src.op.based.base != dst.op.based.base) {
-            mcRegister tmp = nxtAvailReg(freeRegs);
+            mcRegister tmp = nxtAvailReg(dropReg(dropReg(freeRegs, src.op.based.base), dst.op.based.base));
             if (tmp != XZR) {
               load(ctx, tmp, src.op.based.base, src.op.based.disp);
               store(ctx, tmp, dst.op.based.base, dst.op.based.disp, dropReg(freeRegs, tmp));
             }
             else {
-              push(RG(RAX));
-              load(ctx, RAX, src.op.based.base, src.op.based.disp);
-              store(ctx, RAX, dst.op.based.base, dst.op.based.disp, fixedRegSet(RAX));
-              pop(RG(RAX));
+              check(src.op.based.base != RSP && dst.op.based.base != RSP,
+                    "cannot spill via RSP when operand uses RSP");
+              mcRegister save = (src.op.based.base != RAX && dst.op.based.base != RAX) ? RAX
+                              : (src.op.based.base != RCX && dst.op.based.base != RCX) ? RCX : RDX;
+              push(RG(save));
+              load(ctx, save, src.op.based.base, src.op.based.disp);
+              store(ctx, save, dst.op.based.base, dst.op.based.disp, emptyRegSet());
+              pop(RG(save));
             }
           }
           return;
         }
         case Immediate: {
-          if (isI32(src.op.imm)) {
+          if (isI32(src.op.imm) && isI32(dst.op.based.disp)) {
             mov(dst, src);
           } else {
-            mcRegister tmp = nxtAvailReg(freeRegs);
-            mov(RG(tmp), src);
-            store(ctx, tmp, dst.op.based.base, dst.op.based.disp, dropReg(freeRegs, tmp));
+            mcRegister tmp = nxtAvailReg(dropReg(freeRegs, dst.op.based.base));
+            if (tmp != XZR) {
+              mov(RG(tmp), src);
+              store(ctx, tmp, dst.op.based.base, dst.op.based.disp, dropReg(freeRegs, tmp));
+            } else {
+              check(dst.op.based.base != RSP, "cannot spill via RSP when operand uses RSP");
+              mcRegister save = (dst.op.based.base == RAX) ? RCX : RAX;
+              push(RG(save));
+              mov(RG(save), src);
+              store(ctx, save, dst.op.based.base, dst.op.based.disp, emptyRegSet());
+              pop(RG(save));
+            }
           }
           return;
         }

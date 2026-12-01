@@ -53,7 +53,7 @@ void showRegisterMap(ioPo out, registerMap regs);
 typedef integer (*runtimeFn)();
 
 void load(assemCtxPo ctx, mcRegister dst, mcRegister src, int64 offset);
-void store(assemCtxPo ctx, mcRegister src, mcRegister dst, int64 offset);
+void store(assemCtxPo ctx, mcRegister src, mcRegister dst, int64 offset, registerMap freeRegs);
 
 void move(assemCtxPo ctx, FlexOp dst, FlexOp src, registerMap freeRegs);
 

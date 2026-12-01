@@ -146,12 +146,24 @@ void load(assemCtxPo ctx, armReg dst, armReg src, int64 offset) {
   }
 }
 
-void store(assemCtxPo ctx, armReg src, armReg dst, int64 offset) {
+void store(assemCtxPo ctx, armReg src, armReg dst, int64 offset, registerMap freeRegs) {
   if (is9bit(offset))
     stur(src, dst, offset);
   else {
-    mov(X9, IM(offset));
-    str(src, EX2(dst, X9, U_XTX, 0));
+    registerMap avail = dropReg(dropReg(freeRegs, src), dst);
+    armReg tmp = nxtAvailReg(avail);
+    if (tmp != XZR) {
+      mov(tmp, IM(offset));
+      str(src, EX2(dst, tmp, U_XTX, 0));
+    }
+    else {
+      check(dst != SP, "cannot spill via SP when dst is SP");
+      armReg save = (src != X0 && dst != X0) ? X0 : (src != X1 && dst != X1) ? X1 : X2;
+      stp(save, XZR, PRX(SP, -16));
+      mov(save, IM(offset));
+      str(src, EX2(dst, save, U_XTX, 0));
+      ldp(save, XZR, PSX(SP, 16));
+    }
   }
 }
 
@@ -191,7 +203,7 @@ void move(assemCtxPo ctx, FlexOp dst, FlexOp src, registerMap freeRegs) {
   case sOff: {
     switch (src.mode) {
     case reg:
-      store(ctx, src.reg, dst.reg, dst.immediate);
+      store(ctx, src.reg, dst.reg, dst.immediate, freeRegs);
       return;
     case fp:
       fstr(src.fpReg, src);
@@ -201,21 +213,34 @@ void move(assemCtxPo ctx, FlexOp dst, FlexOp src, registerMap freeRegs) {
         armReg tmp = nxtAvailReg(freeRegs);
         if (tmp != XZR) {
           load(ctx, tmp, src.reg, src.immediate);
-          store(ctx, tmp, dst.reg, dst.immediate);
+          store(ctx, tmp, dst.reg, dst.immediate, dropReg(freeRegs, tmp));
         }
         else {
-          stp(X0, XZR, PRX(SP,-16)); // stash X0 on the stack
-          load(ctx, X0, src.reg, src.immediate);
-          store(ctx, X0, dst.reg, dst.immediate);
-          ldp(X0, XZR, PRX(SP,16));
+          check(src.reg != SP && dst.reg != SP, "cannot spill via SP for SP-based move");
+          armReg save = (src.reg != X0 && dst.reg != X0) ? X0
+                      : (src.reg != X1 && dst.reg != X1) ? X1 : X2;
+          stp(save, XZR, PRX(SP, -16));
+          load(ctx, save, src.reg, src.immediate);
+          store(ctx, save, dst.reg, dst.immediate, emptyRegSet());
+          ldp(save, XZR, PSX(SP, 16));
         }
       }
       return;
     }
     case imm: {
       armReg tmp = nxtAvailReg(freeRegs);
-      mov(tmp, src);
-      store(ctx, tmp, dst.reg, dst.immediate);
+      if (tmp != XZR) {
+        mov(tmp, src);
+        store(ctx, tmp, dst.reg, dst.immediate, dropReg(freeRegs, tmp));
+      }
+      else {
+        check(dst.reg != SP, "cannot spill via SP for SP-based move");
+        armReg save = (dst.reg == X0) ? X1 : X0;
+        stp(save, XZR, PRX(SP, -16));
+        mov(save, src);
+        store(ctx, save, dst.reg, dst.immediate, emptyRegSet());
+        ldp(save, XZR, PSX(SP, 16));
+      }
       return;
     }
     default: {

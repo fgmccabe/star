@@ -327,9 +327,7 @@ void invokeIntrinsic(codeGenPo state, int32 pc, int32 livePc, runtimeFn fn, int3
       .src = args[ix], .dst = RG(ax), .mark = True, .group = -1
     };
   }
-  registerMap tmpMap = fixedRegSet(X16);
-
-  shuffleVars(state->jit, operands, arity, &tmpMap);
+  shuffleVars(state->jit, operands, arity, &state->jit->freeRegs);
   voidOutFrameLocals(state, pc, lastSlot); // void out gaps in the locals map
 
   assert(allStashed(state,livePc));
@@ -355,7 +353,7 @@ void invokeIntrinsic(codeGenPo state, int32 pc, int32 livePc, runtimeFn fn, int3
     assert(ax!=XZR);
     rsltOps[ix] = argSpec(RG(ax), results[ix]);
   }
-  shuffleVars(state->jit, rsltOps, rsCnt, &tmpMap);
+  shuffleVars(state->jit, rsltOps, rsCnt, &state->jit->freeRegs);
   restoreStashedLocals(state, livePc);
 }
 
@@ -382,8 +380,6 @@ retCode jitError(jitCompPo jit, char* msg, ...) {
 // slots, takes ownership of them and marks slots voided; emitted under a
 // conditional, those stores run only on that branch, so the belief has to be
 // rolled back with them or the fall-through reads a slot nothing wrote.
-// minOffset/maxOffset are deliberately not saved - the frame must be big enough
-// for every path.
 void saveFrameState(codeGenPo state, LocalVar* locals, logical* voided, registerMap* regs) {
   memcpy(locals, state->locals, state->numLocals * sizeof(LocalVar));
   memcpy(voided, state->voided, state->numLocals * sizeof(logical));

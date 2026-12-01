@@ -93,7 +93,7 @@ static int32 loadArguments(codeGenPo state, int32 livePc, int32 argBase, int32 a
 static int32 loadLambdaArguments(codeGenPo state, int32 livePc, int32 argBase, int32 arity, armReg lamReg);
 static int32 loadEscapeArguments(codeGenPo state, int32 pc, int32 livePc, int32 arity, int32 argBase);
 static void dropArguments(codeGenPo state, int32 pc);
-static int32 overrideArguments(codeGenPo state, registerMap argRegs, int32 argPc, int32 arity, armReg tmpReg);
+static int32 overrideArguments(codeGenPo state, registerMap argRegs, int32 argPc, int32 arity);
 static void adjustAG(codeGenPo state, int32 pc, int32 tgtOff);
 static localVarPo findPhiVariable(codeGenPo state, int32 pc, int32 vrNo);
 static void storeVar(codeGenPo state, int32 pc, FlexOp val, localVarPo var);
@@ -269,7 +269,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 arity = lblArity(tgt);
 
       int32 argPc = pc + 3;
-      int32 tgtOff = overrideArguments(state, defaultArgRegs(), argPc, arity, X16);
+      int32 tgtOff = overrideArguments(state, defaultArgRegs(), argPc, arity);
 
       emitTCallInvoke(state, pc, key, tgtOff);
       pc = nextPc;
@@ -283,7 +283,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       armReg lamReg = X16;
       FlexOp lam = sourceOperandFlex(state, pc, 1); // Pick up the closure
       loadRegister(state, lamReg, lam);
-      int32 tgtOff = overrideArguments(state, lambdaArgRegs(), argPc, numArgs, X17) - 1;
+      int32 tgtOff = overrideArguments(state, lambdaArgRegs(), argPc, numArgs) - 1;
 
       ldr(X0, OF(lamReg, OffsetOf(ClosureRecord, free)));
       if (lineDebugging != noTracing) {
@@ -486,7 +486,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       mov(tmpReg, IM((uinteger)state->mtd));
       str(tmpReg, OF(entryReg, OffsetOf(TryFrame, savedProg)));
 
-      int32 spBytes = -jit->minOffset * pointerSize; // minOffset <= 0
+      int32 spBytes = lclCount(state->mtd) * pointerSize;
       if (is12bit(spBytes))
         sub(tmpReg, AG, IM(spBytes));
       else {
@@ -532,13 +532,8 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       loadRegister(state, tokReg, tokSrc);
       getIntVal(jit, tokReg);
 
-      armReg valReg = findARegister(state, pc);
-      loadRegister(state, valReg, valSrc);
-
       invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)findAndUnwindTry, 3,
-                      (FlexOp[]){RG(PR), RG(tokReg), RG(valReg)}, True, 1, (FlexOp[]){RG(RTV)});
-      releaseReg(jit, tokReg);
-      releaseReg(jit, valReg);
+                      (FlexOp[]){RG(PR), RG(tokReg), valSrc}, True, 1, (FlexOp[]){RG(RTV)});
       // The handler's own RSP, not this instruction, consumes RTV/RTS.
       mov(RTS, IM(Normal));
       ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
@@ -1020,7 +1015,12 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       codeLblPo skip = newLabel(ctx);
       cbnz(divisor, skip);
 
-      unwindDivZero(state, pc, pc + insSize, opand(1));
+      {
+        SaveFrameState(state);
+        releaseReg(jit, divisor);
+        unwindDivZero(state, pc, pc + insSize, opand(1));
+        RestoreFrameState(state);
+      }
       bind(skip);
 
       armReg dividend = findARegister(state, pc);
@@ -1048,7 +1048,12 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       codeLblPo skip = newLabel(ctx);
       cbnz(divisor, skip);
 
-      unwindDivZero(state, pc, pc + insSize, opand(1));
+      {
+        SaveFrameState(state);
+        releaseReg(jit, divisor);
+        unwindDivZero(state, pc, pc + insSize, opand(1));
+        RestoreFrameState(state);
+      }
       bind(skip);
 
       armReg dividend = findARegister(state, pc);
@@ -1205,7 +1210,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 nextPc = pc + insSize;
       FlexOp left = localFlex(state, pc, opand(3));
       FlexOp right = localFlex(state, pc, opand(4));
-      localVarPo dst = localTarget(state, pc, opand(2));
 
       logical dividendFresh, divisorFresh;
       armReg dividend = readOperandRegister(state, pc, left, &dividendFresh);
@@ -1222,10 +1226,11 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       codeLblPo skip = newLabel(ctx);
       bne(skip);
 
-      unwindDivZero(state, pc, pc + insSize, opand(1));
+      unwindDivZero(state, pc, nextPc, opand(1));
       bind(skip);
       fdiv(F0, F0, F1);
       mkFloat(state, pc, nextPc, F0);
+      localVarPo dst = localTarget(state, pc, opand(2));
       storeVar(state, pc, RG(RTV), dst);
       pc += insSize;
       continue;
@@ -1236,35 +1241,24 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 nextPc = pc + insSize;
       FlexOp left = localFlex(state, pc, opand(3));
       FlexOp right = localFlex(state, pc, opand(4));
-      localVarPo dst = localTarget(state, pc, opand(2));
 
-      logical a1Fresh, divisorFresh;
-      armReg a1 = readOperandRegister(state, pc, left, &a1Fresh);
+      logical divisorFresh;
       armReg divisor = readOperandRegister(state, pc, right, &divisorFresh);
-
-      getFltVal(jit, a1, F0);
       getFltVal(jit, divisor, F1);
+      if (divisorFresh) releaseReg(jit, divisor);
 
       fmov(FP(F2), RG(XZR));
       fcmp(F1, F2);
       codeLblPo skip = newLabel(ctx);
       bne(skip);
 
-      unwindDivZero(state, pc, pc + insSize, opand(1));
+      unwindDivZero(state, pc, nextPc, opand(1));
       bind(skip);
 
-      // fmod(a,b) = a - trunc(a/b)*b. F0 holds a and F1 holds b throughout: fdiv/frintz
-      // only write their destination register, so both survive until the final fmsub,
-      // whose accumulator argument (the last operand) aliasing its destination (F0) is a
-      // single-instruction FMA -- well-defined, reads-before-writes.
-      fdiv(F2, F0, F1);
-      frintz(F2, F2);
-      fmsub(F0, F2, F1, F0);
-      mkFloat(state, pc, nextPc, F0);
-
+      invokeIntrinsic(state, pc, nextPc, (runtimeFn)fltMod, 2,
+                      (FlexOp[]){left, right}, True, 1, (FlexOp[]){RG(RTV)});
+      localVarPo dst = localTarget(state, pc, opand(2));
       storeVar(state, pc, RG(RTV), dst);
-      if (divisorFresh) releaseReg(jit, divisor);
-      if (a1Fresh) releaseReg(jit, a1);
       pc += insSize;
       continue;
     }
@@ -1273,18 +1267,18 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 insSize = 3;
       int32 nextPc = pc + insSize;
       FlexOp left = localFlex(state, pc, opand(2));
-      localVarPo dst = localTarget(state, pc, opand(1));
 
       logical a1Fresh;
       armReg a1 = readOperandRegister(state, pc, left, &a1Fresh);
       getFltVal(jit, a1, F0);
+      if (a1Fresh) releaseReg(jit, a1);
 
       fabs(F0, F0);
       verifyState(state, pc);
       mkFloat(state, pc, nextPc, F0);
       verifyState(state, pc);
+      localVarPo dst = localTarget(state, pc, opand(1));
       storeVar(state, pc, RG(RTV), dst);
-      if (a1Fresh) releaseReg(jit, a1);
       pc = nextPc;
       continue;
     }
@@ -1541,7 +1535,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
           int32 arity = lblArity(C_LBL(getConstant(key)));
           int32 argPc = nextPc + 3;
 
-          int32 tgtOff = overrideArguments(state, defaultArgRegs(), argPc, arity, X16);
+          int32 tgtOff = overrideArguments(state, defaultArgRegs(), argPc, arity);
 
           invokeIntrinsic(state, pc, nextPc, (runtimeFn)tcallDebug, 3, (FlexOp[]){
                             RG(PR), constantFlex(locKey),
@@ -1587,7 +1581,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
           armReg lamReg = X16;
           FlexOp lamSrc = sourceOperandFlex(state, nextPc, 1); // Pick up the closure
           loadRegister(state, lamReg, lamSrc);
-          int32 tgtOff = overrideArguments(state, lambdaArgRegs(), argPc, numArgs, X17) - 1;
+          int32 tgtOff = overrideArguments(state, lambdaArgRegs(), argPc, numArgs) - 1;
 
           ldr(X0, OF(lamReg, OffsetOf(ClosureRecord, free)));
           str(X0, OF(AG,tgtOff*pointerSize));
@@ -2067,8 +2061,7 @@ int32 loadArguments(codeGenPo state, int32 livePc, int32 argBase, int32 arity) {
     int32 argSlot = currVarLimit - arity + ix;
     operands[ix] = argSpec(argSrc, OF(AG,argSlot*pointerSize));
   }
-  registerMap tmpMap = fixedRegSet(X16);
-  shuffleVars(state->jit, operands, arity, &tmpMap);
+  shuffleVars(state->jit, operands, arity, &state->jit->freeRegs);
   voidOutFrameLocals(state, livePc, currVarLimit); // void out gaps in the locals map
   return currVarLimit - arity; // return how must space is needed to preserve current locals and arguments.
 }
@@ -2090,8 +2083,7 @@ int32 loadLambdaArguments(codeGenPo state, int32 livePc, int32 argBase, int32 ar
     int32 argSlot = currVarLimit - arity + ix;
     operands[ix] = argSpec(argSrc, OF(AG,argSlot*pointerSize));
   }
-  registerMap tmpMap = addReg(fixedRegSet(X18), X16);
-  shuffleVars(state->jit, operands, arity, &tmpMap);
+  shuffleVars(state->jit, operands, arity, &state->jit->freeRegs);
   voidOutFrameLocals(state, livePc, currVarLimit); // void out gaps in the locals map
   return currVarLimit - arity; // return how must space is needed to preserve current locals and arguments.
 }
@@ -2116,14 +2108,13 @@ int32 loadEscapeArguments(codeGenPo state, int32 pc, int32 livePc, int32 arity, 
       operands[ix + 1] = argSpec(argSrc, OF(AG,argSlot*pointerSize));
     }
   }
-  registerMap tmpMap = fixedRegSet(X16);
-  shuffleVars(state->jit, operands, arity + 1, &tmpMap);
+  shuffleVars(state->jit, operands, arity + 1, &state->jit->freeRegs);
 
   voidOutFrameLocals(state, livePc, currVarLimit); // void out gaps in the locals map
   return currVarLimit;                             // return how must space is needed to preserve current locals.
 }
 
-int32 overrideArguments(codeGenPo state, registerMap argRegs, int32 argPc, int32 arity, armReg tmpReg) {
+int32 overrideArguments(codeGenPo state, registerMap argRegs, int32 argPc, int32 arity) {
   ArgSpec operands[arity];
 
   int32 callerArity = mtdArity(state->jit->mtd);
@@ -2142,8 +2133,7 @@ int32 overrideArguments(codeGenPo state, registerMap argRegs, int32 argPc, int32
     int32 argSlot = tgtOff + ix;
     operands[ix] = argSpec(arg, OF(AG,argSlot*pointerSize));
   }
-  registerMap tmpMap = fixedRegSet(tmpReg);
-  shuffleVars(state->jit, operands, arity, &tmpMap);
+  shuffleVars(state->jit, operands, arity, &state->jit->freeRegs);
   return tgtOff;
 }
 

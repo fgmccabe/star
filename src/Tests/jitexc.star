@@ -1,0 +1,358 @@
+test.jitexc{
+  import star.
+  import star.assert.
+
+  stopped ::= .stopped.
+
+  -- High register pressure (8+ live integer locals across sIDiv and sIMod without
+  -- intermediate safepoints) plus div-by-zero unwind.
+  divPressure:raises errorCode |= (integer,integer,integer,integer,integer,integer,integer,integer) => integer.
+  divPressure(A,B,C,D,E,F,G,H) => valof{
+    T1 = _int_plus(A, B);
+    T2 = _int_plus(C, D);
+    T3 = _int_plus(E, F);
+    S = _int_plus(_int_plus(T1, T2), T3);
+    Q = _int_div(S, G);
+    R = _int_mod(S, H);
+    valis _int_plus(_int_plus(_int_plus(_int_plus(A, B), _int_plus(C, D)),
+                              _int_plus(_int_plus(E, F), _int_plus(G, H))),
+                    _int_plus(_int_plus(_int_plus(T1, T2), T3), _int_plus(Q, R)))
+  }
+
+  -- Occupies all 8 non-RAX/RDX regs ({RDI=tok, RSI=A, RCX=C, R8=D, R9=E, RBX=K2, R10=K3, R11=K4})
+  -- while retiring K1(RAX) and B(RDX) via S=_int_plus(K1, B) right before sIDiv:
+  -- at sIDiv: freeRegs={RAX,RDX}, nonAxDx==0 -> divisor=RAX, borrowedRcx=True, left=C(RCX);
+  -- Q takes RDX, so at sIMod: freeRegs={RAX}, rdxInUse=True, borrowedRcx=True, left=C(RCX).
+  divBorrowedRcx:raises errorCode |= (integer,integer,integer,integer,integer,integer,integer) => integer.
+  divBorrowedRcx(A,B,C,D,E,F,G) => valof{
+    K1 = 101;
+    K2 = 102;
+    K3 = 103;
+    K4 = 104;
+    S = _int_plus(K1, B);
+    Q = _int_div(C, G);
+    R = _int_mod(C, G);
+    valis _int_plus(_int_plus(_int_plus(A, C), _int_plus(D, E)),
+                    _int_plus(_int_plus(F, G),
+                              _int_plus(_int_plus(S, K2), _int_plus(_int_plus(K3, K4), _int_plus(Q, R)))))
+  }
+
+  -- Same 8 non-RAX/RDX regs occupied, then K5=105 takes RAX leaving ONLY RDX free:
+  -- at sIDiv: freeRegs={RDX}, raxInUse=True, nonAxDx==0 -> divisor=RDX, borrowedRcx=True, left=C(RCX).
+  divBorrowedRdx:raises errorCode |= (integer,integer,integer,integer,integer,integer,integer) => integer.
+  divBorrowedRdx(A,B,C,D,E,F,G) => valof{
+    K1 = 101;
+    K2 = 102;
+    K3 = 103;
+    K4 = 104;
+    S = _int_plus(K1, B);
+    K5 = 105;
+    Q = _int_div(C, G);
+    R = _int_mod(C, G);
+    valis _int_plus(_int_plus(_int_plus(A, C), _int_plus(D, E)),
+                    _int_plus(_int_plus(F, G),
+                              _int_plus(_int_plus(_int_plus(S, K2), _int_plus(K3, K4)),
+                                        _int_plus(K5, _int_plus(Q, R)))))
+  }
+
+  -- Safepoint-free try body (try token stays register-resident) unwinding via sIDiv / sIMod.
+  regTryDiv:(integer,integer) => integer.
+  regTryDiv(X,Y) => valof{
+    try{
+      valis _int_div(X, Y)
+    } catch {
+      .divZero do valis -999
+      | _ do valis -1
+    }
+  }
+
+  regTryMod:(integer,integer) => integer.
+  regTryMod(X,Y) => valof{
+    try{
+      valis _int_mod(X, Y)
+    } catch {
+      .divZero do valis -888
+      | _ do valis -1
+    }
+  }
+
+  -- Explicit sThrow helper and caller.
+  throwCode:raises errorCode |= (integer) => integer.
+  throwCode(X) => valof{
+    if _int_lt(X, 0) then
+      throw .eINVAL;
+    valis _int_times(X, 2)
+  }
+
+  catchThrow:(integer) => string.
+  catchThrow(X) => valof{
+    try{
+      _ = throwCode(X);
+      valis "ok"
+    } catch {
+      .eINVAL do valis "eINVAL"
+      | (_:errorCode) do valis "other"
+    }
+  }
+
+  -- Multi-scope sPopTry: leaving two nested try scopes via valis without leaking TryFrames.
+  multiPopTry:(integer) => integer.
+  multiPopTry(X) => valof{
+    try{
+      try{
+        if _int_lt(0, X) then
+          valis _int_times(X, 3)
+      } catch {
+        (_:errorCode) do { valis -1 }
+      };
+      valis 0
+    } catch {
+      (_:errorCode) do { valis -2 }
+    }
+  }
+
+  -- sResumeThrow: suspend a fiber, then throw into it via `throw V resume F`.
+  fiberCounter:(fiber[integer,integer],integer) => integer.
+  fiberCounter(F,N) => valof{
+    Nx = F suspend N;
+    valis fiberCounter(F, Nx)
+  }
+
+  resumeThrowCheck:() => string.
+  resumeThrowCheck() => valof{
+    try{
+      F = _fiber(fiberCounter);
+      V1 = F resume 1;
+      assert V1 == 1;
+      throw .stopped resume F;
+      valis "not_reached"
+    } catch {
+      .stopped do valis "stopped"
+    }
+  }
+
+  -- Assert exact errorCode payload from sRSX abnormal return (verifies RTV not clobbered).
+  rsxExact:(string) => string.
+  rsxExact(S) => valof{
+    try{
+      _ = _str2int(S);
+      valis "ok"
+    } catch {
+      .eINVAL do valis "eINVAL"
+      | .divZero do valis "divZero"
+      | (_:errorCode) do valis "other"
+    }
+  }
+
+  -- sFAbs with live integer values (no intermediate safepoints; exercises allocated scratch reg).
+  fabsLive:(integer,integer,integer,integer,integer,integer,float) => (float,integer).
+  fabsLive(A,B,C,D,E,F,X) => valof{
+    K1 = 11;
+    K2 = 12;
+    K3 = 13;
+    K4 = 14;
+    Ab = _flt_abs(X);
+    valis (Ab, _int_plus(_int_plus(_int_plus(A, B), _int_plus(C, D)),
+                         _int_plus(_int_plus(E, F), _int_plus(_int_plus(K1, K2), _int_plus(K3, K4)))))
+  }
+
+  -- High-register-pressure sOCall: exercises closure argument shuffle with 6 live args
+  -- and a live closure across the call (verifies X16/R10 is not clobbered).
+  makeAdder:(integer) => (integer,integer,integer,integer,integer,integer) => integer.
+  makeAdder(Base) => (A,B,C,D,E,F) =>
+    _int_plus(Base, _int_plus(_int_plus(A, _int_times(B, 2)),
+                              _int_plus(_int_plus(_int_times(C, 3), _int_times(D, 4)),
+                                        _int_plus(_int_times(E, 5), _int_times(F, 6))))).
+
+  ocallPressure:((integer,integer,integer,integer,integer,integer)=>integer,
+                 integer,integer,integer,integer,integer,integer) => integer.
+  ocallPressure(Fn,A,B,C,D,E,F) => valof{
+    R1 = Fn(A, B, C, D, E, F);
+    R2 = Fn(F, E, D, C, B, A);
+    valis _int_plus(_int_plus(R1, R2), _int_plus(_int_plus(A, B), _int_plus(_int_plus(C, D), _int_plus(E, F))))
+  }
+
+  -- Safepoint-free 7-arg cyclic tail-call permutation (6 reg args + 1 stack arg).
+  rot7:(integer,integer,integer,integer,integer,integer,integer,integer) => integer.
+  rot7(0,A,B,C,D,E,F,G) =>
+    _int_plus(_int_plus(A, _int_times(B, 10)),
+              _int_plus(_int_plus(_int_times(C, 100), _int_times(D, 1000)),
+                        _int_plus(_int_plus(_int_times(E, 10000), _int_times(F, 100000)),
+                                  _int_times(G, 1000000)))).
+  rot7(N,A,B,C,D,E,F,G) => rot7(_int_minus(N, 1), B, C, D, E, F, G, A).
+
+  -- Safepoint-free tail call with 4 extra live temps occupying RAX/RBX/R10/R11 at the
+  -- sTCall site so shuffleVars has ZERO free registers and breaks the reg cycle via xchg.
+  rotZeroFree:(integer,integer,integer,integer,integer,integer,integer,integer,integer,integer) => integer.
+  rotZeroFree(0,A,B,C,D,E,F,G,H,I) =>
+    _int_plus(_int_plus(_int_plus(A, _int_times(B, 10)), _int_plus(_int_times(C, 100), _int_times(D, 1000))),
+              _int_plus(_int_plus(_int_times(E, 10000), _int_times(F, 100000)),
+                        _int_plus(_int_plus(G, H), I))).
+  rotZeroFree(N,A,B,C,D,E,F,G,H,I) => valof{
+    N1 = _int_minus(N, 1);
+    T1 = _int_plus(F, 1);
+    T2 = _int_plus(G, 1);
+    T3 = 103;
+    valis rotZeroFree(N1, B, C, D, E, A, T1, T2, T3, I)
+  }
+
+  -- Allocate floats in a tight loop through sFMod to force GC during fltMod.
+  -- 1.0e14 has ULP 0.015625 so +_int2flt(N) is exact; 10^14 mod 3 == 1, so each
+  -- triple of consecutive N contributes (2 + 0 + 1) = 3.0 -> exact sum == N.
+  fmodGc:raises errorCode |= (integer,float) => float.
+  fmodGc(0, Acc) => Acc.
+  fmodGc(N, Acc) => fmodGc(_int_minus(N, 1), _flt_plus(Acc, _flt_mod(_flt_plus(1.0e14, _int2flt(N)), 3.0))).
+
+  main:(){}.
+  main(){
+    try{
+      _jit_compile("#(__pkg__)@divPressure", 9);
+      _jit_compile("#(__pkg__)@divBorrowedRcx", 8);
+      _jit_compile("#(__pkg__)@divBorrowedRdx", 8);
+      _jit_compile("#(__pkg__)@regTryDiv", 2);
+      _jit_compile("#(__pkg__)@regTryMod", 2);
+      _jit_compile("#(__pkg__)@throwCode", 2);
+      _jit_compile("#(__pkg__)@catchThrow", 1);
+      _jit_compile("#(__pkg__)@multiPopTry", 1);
+      _jit_compile("#(__pkg__)@fiberCounter", 2);
+      _jit_compile("#(__pkg__)@resumeThrowCheck", 0);
+      _jit_compile("#(__pkg__)@rsxExact", 1);
+      _jit_compile("#(__pkg__)@fabsLive", 7);
+      _jit_compile("#(__pkg__)@makeAdder", 1);
+      _jit_compile("#(__pkg__)@ocallPressure", 7);
+      _jit_compile("#(__pkg__)@rot7", 8);
+      _jit_compile("#(__pkg__)@rotZeroFree", 10);
+      _jit_compile("#(__pkg__)@fmodGc", 3)
+    } catch {
+      (_:errorCode) do { assert .false }
+    };
+
+    -- Normal high-pressure div/mod: T1=3, T2=7, T3=11, sum=21; Q=21/4=5, R=21%5=1
+    -- total = (1+2+3+4+5+6+4+5) + (3+7+11) + 5 + 1 = 30 + 21 + 6 = 57
+    try{
+      assert divPressure(1,2,3,4,5,6,4,5) == 57
+    } catch {
+      (_:errorCode) do { assert .false }
+    };
+
+    -- Borrowed-RCX (freeRegs={RAX,RDX} at sIDiv -> divisor=RAX; freeRegs={RAX} at sIMod -> rdxInUse+borrowedRcx):
+    -- S=101+2=103; C=47, G=6 -> Q=7, R=5; total = (1+47+4+5+6+6) + (103+102+103+104) + 7 + 5 = 69 + 412 + 12 = 493
+    try{
+      assert divBorrowedRcx(1,2,47,4,5,6,6) == 493
+    } catch {
+      (_:errorCode) do { assert .false }
+    };
+
+    -- Borrowed-RCX with RAX live (freeRegs={RDX} at sIDiv -> divisor=RDX, raxInUse+borrowedRcx, left=RCX):
+    -- S=103, K5=105; total = 493 + 105 = 598
+    try{
+      assert divBorrowedRdx(1,2,47,4,5,6,6) == 598
+    } catch {
+      (_:errorCode) do { assert .false }
+    };
+
+    -- Div-by-zero unwind in divBorrowedRcx and divBorrowedRdx (G == 0)
+    CaughtB = valof{
+      try{
+        _ = divBorrowedRcx(1,2,47,4,5,6,0);
+        valis .false
+      } catch {
+        .divZero do valis .true
+        | _ do valis .false
+      }
+    };
+    assert CaughtB;
+
+    CaughtD = valof{
+      try{
+        _ = divBorrowedRdx(1,2,47,4,5,6,0);
+        valis .false
+      } catch {
+        .divZero do valis .true
+        | _ do valis .false
+      }
+    };
+    assert CaughtD;
+
+    -- Div-by-zero unwind under high register pressure (G == 0)
+    CaughtG = valof{
+      try{
+        _ = divPressure(1,2,3,4,5,6,0,5);
+        valis .false
+      } catch {
+        .divZero do valis .true
+        | _ do valis .false
+      }
+    };
+    assert CaughtG;
+
+    -- Mod-by-zero unwind under high register pressure (H == 0)
+    CaughtH = valof{
+      try{
+        _ = divPressure(1,2,3,4,5,6,4,0);
+        valis .false
+      } catch {
+        .divZero do valis .true
+        | _ do valis .false
+      }
+    };
+    assert CaughtH;
+
+    -- Negative signs and register-resident try-token unwind
+    assert regTryDiv(-7, 2) == -3;
+    assert regTryDiv(7, -2) == -3;
+    assert regTryDiv(-7, -2) == 3;
+    assert regTryDiv(7, 0) == -999;
+
+    assert regTryMod(-7, 2) == -1;
+    assert regTryMod(7, -2) == 1;
+    assert regTryMod(-7, -2) == -1;
+    assert regTryMod(7, 0) == -888;
+
+    -- Explicit sThrow
+    assert catchThrow(5) == "ok";
+    assert catchThrow(-1) == "eINVAL";
+
+    -- Multi-scope sPopTry (> MaxTryDepth iterations catches leaked TryFrames)
+    for Ix in 1..<400 do{
+      assert multiPopTry(Ix) == Ix * 3;
+      assert multiPopTry(0) == 0
+    };
+
+    -- sResumeThrow
+    assert resumeThrowCheck() == "stopped";
+
+    -- Exact RSX error payload
+    assert rsxExact("not_an_int") == "eINVAL";
+    assert rsxExact("42") == "ok";
+
+    -- sFAbs under live integer pressure: |-3.5| == 3.5 and live sum == 71
+    (AbV, LiveSum) = fabsLive(1,2,3,4,5,6,-3.5);
+    assert AbV - 3.5 < 1.0e-9 && AbV - 3.5 > -1.0e-9;
+    assert LiveSum == 71;
+
+    -- High-pressure sOCall: Base=100, R1=100+1+4+9+16+25+36=191, R2=100+6+10+12+12+10+6=156
+    -- total = 191 + 156 + 21 = 368
+    Fn = makeAdder(100);
+    assert ocallPressure(Fn, 1, 2, 3, 4, 5, 6) == 368;
+
+    -- 7 rotations return to original order (1..7); 1 rotation shifts left by 1
+    assert rot7(7, 1, 2, 3, 4, 5, 6, 7) == 7654321;
+    assert rot7(1, 1, 2, 3, 4, 5, 6, 7) == 1765432;
+
+    -- Zero-free-reg cyclic permutation: 5 rotations restore (1,2,3,4,5), F=5, G=5, H=103, I=0
+    -- (1+20+300+4000+50000) + (5*100000) + (5+103+0) = 54321 + 500000 + 108 = 554429
+    assert rotZeroFree(5, 1, 2, 3, 4, 5, 0, 0, 0, 0) == 554429;
+    -- 1 rotation: (2,3,4,5,1), F=1, G=1, H=103, I=0 -> (2+30+400+5000+10000) + 100000 + 104 = 115536
+    assert rotZeroFree(1, 1, 2, 3, 4, 5, 0, 0, 0, 0) == 115536;
+
+    -- sFMod GC stress loop: 300000 iterations (~2.4M float words > 2M-word nursery)
+    try{
+      Sum = fmodGc(300000, 0.0);
+      Diff = Sum - 300000.0;
+      assert Diff < 1.0e-6 && Diff > -1.0e-6
+    } catch {
+      (_:errorCode) do { assert .false }
+    }
+  }
+}

@@ -94,7 +94,7 @@ void binop_(uint8 op_rm_r, uint8 op_r_rm, uint8 op_rm_imm, uint8 rm_flag, x64Op 
         case Indexed:
           emitRex(ctx, encodeRex(rexBase(size), dst.op.reg, src.op.indexed.index, src.op.indexed.base));
           emitU8(ctx, op_r_rm);
-          emitU8(ctx, encodeModRM(dst.op.reg, 0x4, src.op.indexed.disp, isByte(src.op.indexed.disp)));
+          emitU8(ctx, encodeModRM_SIB(dst.op.reg, src.op.indexed.base, src.op.indexed.disp, isByte(src.op.indexed.disp)));
           emitSIB(ctx, src.op.indexed.base, src.op.indexed.index, src.op.indexed.scale);
           emitDisp(ctx, src.op.indexed.disp);
           return;
@@ -115,7 +115,7 @@ void binop_(uint8 op_rm_r, uint8 op_r_rm, uint8 op_rm_imm, uint8 rm_flag, x64Op 
         case Reg:
           emitRex(ctx, encodeRex(rexBase(size), src.op.reg, dst.op.indexed.index, dst.op.indexed.base));
           emitU8(ctx, op_rm_r);
-          emitU8(ctx, encodeModRM(src.op.reg, 0x4, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
+          emitU8(ctx, encodeModRM_SIB(src.op.reg, dst.op.indexed.base, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
           emitSIB(ctx, dst.op.indexed.base, dst.op.indexed.index, dst.op.indexed.scale);
           emitDisp(ctx, dst.op.indexed.disp);
           return;
@@ -126,7 +126,7 @@ void binop_(uint8 op_rm_r, uint8 op_r_rm, uint8 op_rm_imm, uint8 rm_flag, x64Op 
         case Immediate:
           emitRex(ctx, encodeRex(rexBase(size), 0, dst.op.indexed.index, dst.op.indexed.base));
           emitU8(ctx, op_rm_imm);
-          emitU8(ctx, encodeModRM(rm_flag, 0x4, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
+          emitU8(ctx, encodeModRM_SIB(rm_flag, dst.op.indexed.base, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
           emitSIB(ctx, dst.op.indexed.base, dst.op.indexed.index, dst.op.indexed.scale);
           emitDisp(ctx, dst.op.indexed.disp);
           emitU32(ctx, src.op.imm);
@@ -161,7 +161,7 @@ void unop_(uint8 op_rm, uint8 rm_flag, x64Op dst, assemCtxPo ctx) {
     case Indexed:
       emitRex(ctx, encodeRex(rexBase(size), 0, dst.op.indexed.index, dst.op.indexed.base));
       emitU8(ctx, op_rm);
-      emitU8(ctx, encodeModRM(rm_flag, 0x4, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
+      emitU8(ctx, encodeModRM_SIB(rm_flag, dst.op.indexed.base, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
       emitSIB(ctx, dst.op.indexed.base, dst.op.indexed.index, dst.op.indexed.scale);
       emitDisp(ctx, dst.op.indexed.disp);
       return;
@@ -232,7 +232,7 @@ void dec_(x64Op dst, assemCtxPo ctx) {
     case Indexed:
       emitRex(ctx, encodeRex(rexBase(size), 0, dst.op.indexed.index, dst.op.indexed.base));
       emitU8(ctx, DEC_rm);
-      emitU8(ctx, encodeModRM(1, 0x4, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
+      emitU8(ctx, encodeModRM_SIB(1, dst.op.indexed.base, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
       emitSIB(ctx, dst.op.indexed.base, dst.op.indexed.index, dst.op.indexed.scale);
       emitDisp(ctx, dst.op.indexed.disp);
       return;
@@ -286,7 +286,7 @@ void imul_(x64Op dst, x64Op src, assemCtxPo ctx) {
       emitRex(ctx, encodeRex(rexBase(size), dstReg, src.op.indexed.index, src.op.indexed.base));
       emitU8(ctx, IMUL_r_rm_1);
       emitU8(ctx, IMUL_r_rm_2);
-      emitU8(ctx, encodeModRM(dstReg, 0x4, src.op.indexed.disp, isByte(src.op.indexed.disp)));
+      emitU8(ctx, encodeModRM_SIB(dstReg, src.op.indexed.base, src.op.indexed.disp, isByte(src.op.indexed.disp)));
       emitSIB(ctx, src.op.indexed.base, src.op.indexed.index, src.op.indexed.scale);
       emitDisp(ctx, src.op.indexed.disp);
       return;
@@ -329,7 +329,7 @@ void inc_(x64Op dst, assemCtxPo ctx) {
     case Indexed:
       emitRex(ctx, encodeRex(rexBase(size), 0, dst.op.indexed.index, dst.op.indexed.base));
       emitU8(ctx, INC_rm);
-      emitU8(ctx, encodeModRM(0, 0x4, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
+      emitU8(ctx, encodeModRM_SIB(0, dst.op.indexed.base, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
       emitSIB(ctx, dst.op.indexed.base, dst.op.indexed.index, dst.op.indexed.scale);
       emitDisp(ctx, dst.op.indexed.disp);
       return;
@@ -378,7 +378,7 @@ void lea_(x64Op dst, x64Op src, assemCtxPo ctx) {
     case Indexed:
       emitRex(ctx, encodeRex(rexBase(size), dstReg, src.op.indexed.index, src.op.indexed.base));
       emitU8(ctx, LEA_r_m);
-      emitU8(ctx, encodeModRM(dstReg, 0x4, src.op.indexed.disp, isByte(src.op.indexed.disp)));
+      emitU8(ctx, encodeModRM_SIB(dstReg, src.op.indexed.base, src.op.indexed.disp, isByte(src.op.indexed.disp)));
       emitSIB(ctx, src.op.indexed.base, src.op.indexed.index, src.op.indexed.scale);
       emitDisp(ctx, src.op.indexed.disp);
       return;
@@ -463,7 +463,7 @@ void mov_(x64Op dst, x64Op src, assemCtxPo ctx) {
         case Indexed:
           emitRex(ctx, encodeRex(rexBase(size), dst.op.reg, src.op.indexed.index, src.op.indexed.base));
           emitU8(ctx, MOV_r_rm);
-          emitU8(ctx, encodeModRM(dst.op.reg, 0x4, src.op.indexed.disp, isByte(src.op.indexed.disp)));
+          emitU8(ctx, encodeModRM_SIB(dst.op.reg, src.op.indexed.base, src.op.indexed.disp, isByte(src.op.indexed.disp)));
           emitSIB(ctx, src.op.indexed.base, src.op.indexed.index, src.op.indexed.scale);
           emitDisp(ctx, src.op.indexed.disp);
           return;
@@ -484,7 +484,7 @@ void mov_(x64Op dst, x64Op src, assemCtxPo ctx) {
         case Reg:
           emitRex(ctx, encodeRex(rexBase(size), src.op.reg, dst.op.indexed.index, dst.op.indexed.base));
           emitU8(ctx, MOV_rm_r);
-          emitU8(ctx, encodeModRM(src.op.reg, 0x4, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
+          emitU8(ctx, encodeModRM_SIB(src.op.reg, dst.op.indexed.base, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
           emitSIB(ctx, dst.op.indexed.base, dst.op.indexed.index, dst.op.indexed.scale);
           emitDisp(ctx, dst.op.indexed.disp);
           return;
@@ -495,7 +495,7 @@ void mov_(x64Op dst, x64Op src, assemCtxPo ctx) {
         case Immediate:
           emitRex(ctx, encodeRex(rexBase(size), 0, dst.op.indexed.index, dst.op.indexed.base));
           emitU8(ctx, MOV_rm_imm);
-          emitU8(ctx, encodeModRM(0, 0x4, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
+          emitU8(ctx, encodeModRM_SIB(0, dst.op.indexed.base, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
           emitSIB(ctx, dst.op.indexed.base, dst.op.indexed.index, dst.op.indexed.scale);
           emitDisp(ctx, dst.op.indexed.disp);
           emitU32(ctx, src.op.imm);
@@ -548,7 +548,7 @@ void movsx_(x64Op dst, x64Op src, uint8 scale, assemCtxPo ctx) {
     case Indexed:
       emitRex(ctx, encodeRex(rexBase(size), dstReg, src.op.indexed.index, src.op.indexed.base));
       genMovsxOp(scale, ctx);
-      emitU8(ctx, encodeModRM(dstReg, 0x4, src.op.indexed.disp, isByte(src.op.indexed.disp)));
+      emitU8(ctx, encodeModRM_SIB(dstReg, src.op.indexed.base, src.op.indexed.disp, isByte(src.op.indexed.disp)));
       emitSIB(ctx, src.op.indexed.base, src.op.indexed.index, src.op.indexed.scale);
       emitDisp(ctx, src.op.indexed.disp);
       return;
@@ -586,7 +586,7 @@ void pop_(x64Op dst, assemCtxPo ctx) {
       emitU8(ctx, POP_r + (dst.op.reg & 0x7u));
       return;
     case Based:
-      if (dst.op.reg >= R8)
+      if (dst.op.based.base >= R8)
         emitU8(ctx, encodeRex(REX, 0, 0, dst.op.based.base));
 
       emitU8(ctx, POP_rm);
@@ -597,7 +597,7 @@ void pop_(x64Op dst, assemCtxPo ctx) {
       if (dst.op.indexed.base >= R8 || dst.op.indexed.index >= R8)
         emitU8(ctx, encodeRex(REX, 0, dst.op.indexed.index, dst.op.indexed.base));
       emitU8(ctx, POP_rm);
-      emitU8(ctx, encodeModRM(0x0, 0x4, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
+      emitU8(ctx, encodeModRM_SIB(0x0, dst.op.indexed.base, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
       emitSIB(ctx, dst.op.indexed.base, dst.op.indexed.index, dst.op.indexed.scale);
       emitDisp(ctx, dst.op.indexed.disp);
       return;
@@ -625,7 +625,7 @@ void push_(x64Op src, assemCtxPo ctx) {
       return;
     }
     case Based:
-      if (src.op.reg >= R8)
+      if (src.op.based.base >= R8)
         emitU8(ctx, encodeRex(REX, 0, 0, src.op.based.base));
 
       emitU8(ctx, PUSH_rm);
@@ -636,7 +636,7 @@ void push_(x64Op src, assemCtxPo ctx) {
       if (src.op.indexed.base >= R8 || src.op.indexed.index >= R8)
         emitU8(ctx, encodeRex(REX, 0, src.op.indexed.index, src.op.indexed.base));
       emitU8(ctx, PUSH_rm);
-      emitU8(ctx, encodeModRM(0x6, 0x4, src.op.indexed.disp, isByte(src.op.indexed.disp)));
+      emitU8(ctx, encodeModRM_SIB(0x6, src.op.indexed.base, src.op.indexed.disp, isByte(src.op.indexed.disp)));
       emitSIB(ctx, src.op.indexed.base, src.op.indexed.index, src.op.indexed.scale);
       emitDisp(ctx, src.op.indexed.disp);
       return;
@@ -723,7 +723,7 @@ void test_(x64Op dst, x64Op src, assemCtxPo ctx) {
         case Indexed:
           emitRex(ctx, encodeRex(rexBase(size), dst.op.reg, src.op.indexed.index, src.op.indexed.base));
           emitU8(ctx, TEST_rm_r);
-          emitU8(ctx, encodeModRM(dst.op.reg, 0x4, src.op.indexed.disp, isByte(src.op.indexed.disp)));
+          emitU8(ctx, encodeModRM_SIB(dst.op.reg, src.op.indexed.base, src.op.indexed.disp, isByte(src.op.indexed.disp)));
           emitSIB(ctx, src.op.indexed.base, src.op.indexed.index, src.op.indexed.scale);
           emitDisp(ctx, src.op.indexed.disp);
           return;
@@ -791,7 +791,7 @@ void xchg_(x64Op dst, x64Op src, assemCtxPo ctx) {
         case Indexed:
           emitRex(ctx, encodeRex(rexBase(size), dst.op.reg, src.op.indexed.index, src.op.indexed.base));
           emitU8(ctx, XCHG_r_rm);
-          emitU8(ctx, encodeModRM(dst.op.reg, 0x4, src.op.indexed.disp, isByte(src.op.indexed.disp)));
+          emitU8(ctx, encodeModRM_SIB(dst.op.reg, src.op.indexed.base, src.op.indexed.disp, isByte(src.op.indexed.disp)));
           emitSIB(ctx, src.op.indexed.base, src.op.indexed.index, src.op.indexed.scale);
           emitDisp(ctx, src.op.indexed.disp);
           return;
@@ -804,7 +804,7 @@ void xchg_(x64Op dst, x64Op src, assemCtxPo ctx) {
         case Reg:
           emitRex(ctx, encodeRex(rexBase(size), src.op.reg, dst.op.indexed.index, dst.op.indexed.base));
           emitU8(ctx, XCHG_r_rm);
-          emitU8(ctx, encodeModRM(src.op.reg, 0x4, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
+          emitU8(ctx, encodeModRM_SIB(src.op.reg, dst.op.indexed.base, dst.op.indexed.disp, isByte(dst.op.indexed.disp)));
           emitSIB(ctx, dst.op.indexed.base, dst.op.indexed.index, dst.op.indexed.scale);
           emitDisp(ctx, dst.op.indexed.disp);
           return;
