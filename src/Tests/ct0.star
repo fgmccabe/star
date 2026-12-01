@@ -30,11 +30,11 @@ test.ct0{
 		  | .shut_down_ do throw .canceled
 		};
 		showMsg("After 2 pauses $(Cnt)");
-		Tsk retire .blocked(()=>.false)
+		throw .canceled
 	      } catch {
 		| (_:mboxException) do {
 		  showMsg("we were canceled");
-		  Tsk retire .retired_
+		  valis ()
 		}
 	      }
 	    });

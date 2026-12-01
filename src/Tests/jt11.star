@@ -17,12 +17,14 @@ test.jt11{
       while lt(Ix!,T) do{
 	case Gen suspend .yild(Ix!) in {
 	  | .next do {}
-	  | .cancel do Gen retire .end
+	  | .cancel do {
+	    valis .end
+	  }
 	};
-      
+
 	Ix := add(Ix!,1);
       };
-      Gen retire .end
+      valis .end
     }).
 
   adder:(integer,integer) => integer.

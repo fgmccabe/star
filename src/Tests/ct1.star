@@ -17,7 +17,7 @@ test.ct1{
 	Count := Count!-1
       }
     } catch { (_:mboxException) do showMsg("something went wrong") };
-    retire .retired_
+    valis ()
   }
 
   pong:(emitter[boolean]) => (task[()])=>().
@@ -34,7 +34,7 @@ test.ct1{
     showMsg("received $(Count!) pings");
     valis ()
   }
-  
+
   main:(){}.
   main(){
     (E,R) = newSlot();

@@ -25,13 +25,15 @@ test.tk1{
 	  } : future[string,()]);
 	  F2 = waitfor(T2);
 	  showMsg("final result $(F2)");
-	  
+
 	  valis ()
 	} catch {
-	  (_:()) do retire .retired_
+	  (_:()) do {
+	    valis ()
+	  }
 	}
       };
-	
+
       taskManager([Tsk]);
 
     } catch {

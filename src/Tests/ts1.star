@@ -1,7 +1,7 @@
 test.ts1{
   import star.
   import star.assert.
-  
+
   -- Another test of generator pattern
 
   scomm[e] ::= .yild(e) | .end.
@@ -13,15 +13,21 @@ test.ts1{
 
   iterFn:all e ~~ (fiber[rcomm,scomm[e]],cons[e]) => scomm[e].
   iterFn(this,L) => let{
-    yildFn:((),e)=>().
+    yildFn:raises scomm[e] |= ((),e)=>().
     yildFn(_,E) => valof{
       case suspend .yild(E) in {
 	| .next do valis ()
-	| .cancel do retire .end
+	| .cancel do throw .end
       }
     }
   } in valof{
-    consIter(L,(),yildFn);
+    try{
+      consIter(L,(),yildFn);
+    } catch {
+      .end do {
+	valis .end
+      }
+    };
     valis .end
   }
 
@@ -30,16 +36,22 @@ test.ts1{
 
   itrFn:all e ~~ (cons[e]) => fiber[rcomm,scomm[e]].
   itrFn(L) => _fiber((this,_) => let{
-      yildFn:((),e)=>().
+      yildFn:raises scomm[e] |=((),e)=>().
       yildFn(_,E) => valof{
 	case suspend .yild(E) in {
 	  | .next do valis ()
-	  | .cancel do retire .end
+	  | .cancel do throw .end
 	};
 	valis ()
       }
     } in valof{
-      consIter(L,(),yildFn);
+      try{
+	consIter(L,(),yildFn);
+      } catch {
+	.end do {
+	  valis .end
+	}
+      };
       valis .end
     }).
 

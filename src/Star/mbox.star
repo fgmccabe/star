@@ -79,7 +79,7 @@ star.mbox{
   spawnTask:all e ~~ (taskFun[e]) => task[e].
   spawnTask(F) => _fiber((Tsk,_)=> .result_(F(Tsk))).
 
-  public subTask:all e ~~ (task[e],taskFun[e])=>() throws mboxException.
+  public subTask:all e ~~ raises mboxException |= (task[e],taskFun[e])=>().
   subTask(Schd,F) => valof{
     Fn = _fiber((Tsk,_)=>.result_(F(Tsk)));
 
@@ -89,7 +89,7 @@ star.mbox{
     }
   }
 
-  public taskManager:all e ~~ (cons[taskFun[e]]) => e throws mboxException.
+  public taskManager:all e ~~ raises mboxException |=(cons[taskFun[e]]) => e.
   taskManager(Ts) => runTaskQueue(taskQueue(Ts)).
 
   public all e ~~ tQ[e] ::= .tQ(qc[task[e]]).
@@ -103,7 +103,7 @@ star.mbox{
     valis .tQ([T,..Q])
   }
 
-  public runTaskQueue:all e ~~ (tQ[e]) => e throws mboxException.
+  public runTaskQueue:all e ~~ raises mboxException |=(tQ[e]) => e.
   runTaskQueue(.tQ(QQ)) => valof{
     Q := QQ;
     BlockQ := ([]:cons[(()=>boolean,task[e])]);
@@ -113,27 +113,36 @@ star.mbox{
       while ~isEmpty(Q!) do{
 	if [T,..Rs] .= Q! then{
 	  Q := Rs;
-	  case T resume .go_ahead in {
-	    | .yield_ do {
-	      Q:=Q!++[T];
-	    }
-	    | .result_(Rslt) do {
-	      while [C,..Cs] .= Q! do{
-		Q := Cs;
-		C resume .shut_down_;
-	      };
+	  try{
+	    case T resume .go_ahead in {
+	      | .yield_ do {
+		Q:=Q!++[T];
+	      }
+	      | .result_(Rslt) do {
+		while [C,..Cs] .= Q! do{
+		  Q := Cs;
+		  C resume .shut_down_;
+		};
 
-	      valis Rslt
+		valis Rslt
+	      }
+	      | .retired_ do { }
+	      | .schedule(Fb) do {
+		Q := Q! ++ [Fb,T]
+	      }
+	      | .blocked(P) do {
+		BlockQ := [(P,T),..BlockQ!]
+	      }
+	      | .requestIO(Io,Rdy) do {
+		IoQ := [(Io,Rdy,T),..IoQ!];
+	      }
 	    }
-	    | .retired_ do { }
-	    | .schedule(Fb) do {
-	      Q := Q! ++ [Fb,T]
-	    }
-	    | .blocked(P) do {
-	      BlockQ := [(P,T),..BlockQ!]
-	    }
-	    | .requestIO(Io,Rdy) do {
-	      IoQ := [(Io,Rdy,T),..IoQ!];
+	  }
+	  catch {
+	    | .canceled do {}
+	    | .deadlock do {
+	      logMsg(.severe,"Deadlock exception");
+	      unreachable
 	    }
 	  }
 	}
@@ -196,17 +205,18 @@ star.mbox{
     disp(.hasData(D)) => "hasData($(D))".
   }
 
-  public waitfor:all k,e ~~ async (future[k,e])=>k throws e.
+  public waitfor:all k,e ~~ async (raises mboxException |= (future[k,e])=>k throws e).
   waitfor(Ft) => valof{
     case this suspend .blocked(()=>~_futureIsResolved(Ft)) in {
       | .go_ahead do {
 	if _futureIsResolved(Ft) then{
 	  valis _futureVal(Ft)
 	} else
-	retire .retired_
+	throw .deadlock
       }
-      | _ do
-	retire .retired_
+      | _ do {
+	throw .canceled
+      }
     }
   }
 
@@ -217,10 +227,14 @@ star.mbox{
 
     Fb = _fiber((this,_)=>valof{
 	try{
-	  C := .either(TFn());		-- this marks the future as resolved
+	  try{
+	    C := .either(TFn());	-- this marks the future as resolved
+	  } catch {
+	    (_:mboxException) do {}
+	  };
 	  valis .retired_
 	} catch {
-	  Ex do {
+	  (Ex:e) do {
 	    C := .other(Ex);
 	    valis .retired_
 	  }

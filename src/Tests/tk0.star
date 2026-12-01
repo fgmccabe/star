@@ -32,16 +32,16 @@ test.tk0{
 	    } in ζ tk2);
 	  F2 = waitfor(T2);
 	  showMsg("final result $(F2)");
-	  
+
 	  valis ()
 	} catch {
 	  (Msg:string) do {
 	    showMsg(Msg);
-	    retire .retired_
+	    valis ()
 	  }
 	}
       };
-	
+
       taskManager([Tsk]);
 
     } catch {

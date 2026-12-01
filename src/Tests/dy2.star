@@ -2,8 +2,7 @@ test.dy2{
   import star.
   import star.assert.
 
-  -- Commented out due to bug in boot compiler
-  dyntype[e] ::= .dyn(/*(foo:integer)|=*/(e)=>integer).
+  dyntype[e] ::= .dyn((e)=>integer).
 
   undyn(.dyn(F),A) => F(A).
 

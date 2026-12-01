@@ -3,16 +3,14 @@ test.sieve{
   import star.assert.
   import star.mbox.
 
-  gen:(receiver[integer]) => taskFun[integer].
+  gen:raises mboxException |=(receiver[integer]) => taskFun[integer].
   gen(Chnnl) => (this)=>valof{
     Ix := 1;
-    try{
-      while .true do{
-	Ix := Ix!+2;
-	postMsg(Ix!,Chnnl)
-      }
-    } catch { .canceled do {} };
-    retire .retired_
+    while .true do{
+      Ix := Ix!+2;
+      postMsg(Ix!,Chnnl)
+    };
+    unreachable
   }
 
   divides(X,Y) => (try X%Y==0 catch {(_:exception) => .false}).
@@ -26,21 +24,19 @@ test.sieve{
     valis ()
   }
 
-  sieve:(task[integer],integer,integer,emitter[integer]) => integer.
+  sieve:raises mboxException |= (task[integer],integer,integer,emitter[integer]) => integer.
   sieve(this,Cnt,Mx,Chnnl) => valof{
-    try{
-      Nxt = collectMsg(Chnnl);
-      if Cnt<Mx then{
-	showMsg("Next prime is $(Nxt), $(Cnt) out of $(Mx)");
-	(PChnl,NChnl) = newSlot();
-	subTask(this,(T)=>sieve(T,Cnt+1,Mx,PChnl));
-	filter(Nxt,Chnnl,NChnl)
-      } else{
-	showMsg("collected $(Mx) primes");
-	valis Nxt
-      }
-    } catch { .canceled do {}};
-    retire .retired_
+    Nxt = collectMsg(Chnnl);
+    if Cnt<Mx then{
+      showMsg("Next prime is $(Nxt), $(Cnt) out of $(Mx)");
+      (PChnl,NChnl) = newSlot();
+      subTask(this,(T)=>sieve(T,Cnt+1,Mx,PChnl));
+      filter(Nxt,Chnnl,NChnl);
+      throw .canceled
+    } else{
+      showMsg("collected $(Mx) primes");
+      valis Nxt
+    }
   }
 
   _main:(cons[string]) => integer.
@@ -50,17 +46,16 @@ test.sieve{
   main:(integer)=>integer.
   main(Cnt) => valof{
     (FstCh,IChnnl) = newSlot();
-    Gn = gen(IChnnl);
-    Sv = (Tsk)=>valof{
-      sieve(Tsk,0,Cnt,FstCh);
-      Tsk retire .retired_
-    };
-
     try{
+      Gn = gen(IChnnl);
+      Sv:raises mboxException |= (task[integer])=>integer;
+      Sv = (Tsk)=>sieve(Tsk,0,Cnt,FstCh);
+
       Eras = taskManager([Gn,Sv]);
       showMsg("final result $(Eras)");
     } catch {
-      .deadlock do showMsg("Sieve got deadlocked")
+      | .deadlock do showMsg("Sieve got deadlocked")
+      | .canceled do {}
     };
     valis 0
   }

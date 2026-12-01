@@ -30,7 +30,7 @@ test.rbiota{
       showMsg("delete $(2*ix+1)");
       del_list := del_list![~ix*2+1];
     };
-    
+
     showMsg("deleted tree: #(_stringOf(del_list!,1000))");
     assert isEmpty(del_list!);
     assert validRb(del_list!);

@@ -23,20 +23,30 @@ star.io{
   public rdCharAsync:async (inHandle)=>char throws ioException.
   rdCharAsync(.inHandle(I)) => valof{
     try{
-      valis waitforIO(I,_inchar_async(I))
+      try{
+	valis waitforIO(I,_inchar_async(I))
+      } catch {
+	| .eEOF do throw .pastEof
+	| _ do throw .ioError
+      }
     } catch {
-      | .eEOF do throw .pastEof
-      | _ do throw .ioError
+      (_:mboxException) do
+      throw .ioError
     }
   }
 
   rdCharsAsync:async (inHandle,integer)=>string throws ioException.
   rdCharsAsync(.inHandle(I),Cx) => valof{
     try{
-      valis waitforIO(I,_inchars_async(I,Cx))
+      try{
+	valis waitforIO(I,_inchars_async(I,Cx))
+      } catch {
+	| .eEOF do throw .pastEof
+	| _ do throw .ioError
+      }
     } catch {
-      | .eEOF do throw .pastEof
-      | _ do throw .ioError
+      (_:mboxException) do
+      throw .ioError
     }
   }
 
@@ -53,10 +63,15 @@ star.io{
   public rdLineAsync:async (inHandle)=> string throws ioException.
   rdLineAsync(.inHandle(I)) => valof{
     try{
-      valis waitforIO(I,_inline_async(I))
-    } catch {
-      | .eEOF do throw .pastEof
-      | _ do throw .ioError
+      try{
+	valis waitforIO(I,_inline_async(I))
+      } catch {
+	| .eEOF do throw .pastEof
+	| _ do throw .ioError
+      }
+    }  catch {
+      (_:mboxException) do
+      throw .ioError
     }
   }
 
@@ -73,10 +88,15 @@ star.io{
   public rdBytesAsync:async (inHandle,integer)=> vect[integer] throws ioException.
   rdBytesAsync(.inHandle(I),Cx) => valof{
     try{
-      valis waitforIO(I,_inbytes_async(I,Cx))
+      try{
+	valis waitforIO(I,_inbytes_async(I,Cx))
+      } catch {
+	| .eEOF do throw .pastEof
+	| _ do throw .ioError
+      }
     } catch {
-      | .eEOF do throw .pastEof
-      | _ do throw .ioError
+      (_:mboxException) do
+      throw .ioError
     }
   }
 
@@ -196,13 +216,13 @@ star.io{
     close(Ot)
   }
 
-  waitforIO:all k,e ~~ async (ioHandle,future[k,e])=>k throws e.
+  waitforIO:all k,e ~~ async (raises ioException |= (ioHandle,future[k,e])=>k throws e).
   waitforIO(IO,Ft) => valof{
     case this suspend .requestIO(IO,()=>~_futureIsResolved(Ft)) in {
       | .go_ahead do {
 	valis _futureVal(Ft)
       }
-      | _ do retire .retired_
+      | _ do throw .ioError
     }
   }
 

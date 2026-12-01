@@ -2,7 +2,7 @@ test.ts0{
   import star.core.
   import star.arith.
   import star.coerce.
-  
+
   -- Simple test of generator pattern
 
   scomm ::= .yild(integer) | .end.
@@ -11,14 +11,18 @@ test.ts0{
   genr:(integer,integer)=> fiber[rcomm,scomm].
   genr(F,T) => _fiber(
     (Gen,_) => valof{
-      Ix = ref F;
-      while Ix! < T do{
-	case Gen suspend .yild(Ix!) in {
-	  | .next do {}
-	  | .cancel do Gen retire .end
+      try{
+	Ix = ref F;
+	while Ix! < T do{
+	  case Gen suspend .yild(Ix!) in {
+	    | .next do {}
+	    | .cancel do throw .end
+	  };
+
+	  Ix := Ix! + 1;
 	};
-      
-	Ix := Ix! + 1;
+      } catch {
+	.end do {}
       };
       valis .end
     }).
@@ -52,5 +56,4 @@ test.ts0{
     } catch {_ do {}};
     valis ()
   }
-  
 }

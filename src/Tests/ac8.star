@@ -12,34 +12,41 @@ test.ac8{
   }
 
   contract all e ~~ throwable[e] ::= {
-    _throw:all x ~~ (e)=>x
+    _throw:(e){}
   }
 
   f:(integer) => integer.
   f(X) => valof{
-    TT = _fiber((TryTsk,())=>valof{
-	let{
-	  implementation throwable[integer] => {
-	    _throw(E) => valof{
-	      TryTsk retire .err(E)
+    try{
+      TT = _fiber((TryTsk,())=>valof{
+	  let{
+	    implementation throwable[integer] => {
+	      _throw(E){
+		throw .err(E)
+	      }
 	    }
-	  }
-	} in {
-	  showMsg("p1");
-	  if X>5 then
-	    _throw(10)
-	  else
-	  TryTsk retire .ok(3*X)
-	};
-	valis .err(0);  -- Never used.
+	  } in {
+	    showMsg("p1");
+	    if X>5 then
+	      _throw(10)
+	    else
+	    valis .ok(3*X)
+	  };
+	  valis .err(0);		-- Never used.
 	});
-    case TT resume () in {
-      | .err(E) do {
-	showMsg("err $(E)");
+      case TT resume () in {
+	| .err(E) do {
+	  showMsg("err $(E)");
+	  valis -E
+	}
+	| .ok(V) do
+	valis 5*V
+      }
+    }
+    catch {
+      .err(E) do {
 	valis -E
       }
-      | .ok(V) do
-	valis 5*V
     }
   }
 
