@@ -724,26 +724,6 @@ H' = activateChain(H[α := fiber(active, P, PC + 1, V, F, T, •)], b :: S')
 ⇒ σ → unwind(σ~1~, V[tok], V[val])
 ----
 
-==== `Retire f, e`
-Detaches active fiber `V[f]` as in `Suspend`, marks the retired fiber chain
-`moribund`, and resumes parent `p` with event `V[e]` in `R`:
-
-[source,subs="quotes"]
-----
-P[PC] = Retire f, e    α :: K = S ++ [V[f]] ++ (p :: K')
-H[p] = fiber(active, P~p~, PC~p~, V~p~, F~p~, T~p~, •)
-H' = markMoribund(H, S ++ [V[f]])
-⇒ σ → σ[ α  := p,
-         P  := P~p~,
-         PC := PC~p~,
-         V  := V~p~,
-         F  := F~p~,
-         T  := T~p~,
-         K  := K',
-         R  := ‹Normal, V[e]›,
-         H  := H' ]
-----
-
 ==== `Underflow`
 Drops the current stack segment (marking `α` `moribund`) and restores the
 parent segment `p`, preserving `R`:

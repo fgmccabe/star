@@ -378,19 +378,4 @@ both cases the value returned by `resume` is the value returned
 by the fiber function -- or the value passed in a call to
 `suspend`.
 
-=== Retiring a fiber with `retire`
-
-The `retire` function can be used by a fiber when it wished to
-cease execution. This is an alternative method of exiting a fiber; the
-normal way is simply return from the fiber function.
-
-[source,star]
-----
-(retire): all r,s ~~ (fiber[r,s],s) => ()
-----
-
-The `retire` operator does not actually return. When invoked, the
-fiber it is running will be terminated and the corresponding
-`resume` expression will have as its value the second argument from the
-`retire` expression.
 
