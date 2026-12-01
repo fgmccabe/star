@@ -241,7 +241,7 @@ FlexOp varFlex(int32 index) {
   return OF(AG, index*pointerSize);
 }
 
-static void voidOutSlot(codeGenPo state, int32 pc, int32 offset) {
+static void voidOutSlot(codeGenPo state, int32 pc, int32 offset, registerMap freeRegs) {
   for (int32 vx = 0; vx < state->numLocals; vx++) {
     localVarPo var = &state->locals[vx];
     if (liveVar(var, pc) && var->stashed && var->stkOff == offset)
@@ -249,17 +249,17 @@ static void voidOutSlot(codeGenPo state, int32 pc, int32 offset) {
   }
   assert(state->argMark+offset>=0 && state->argMark+offset<state->numLocals);
   if (!state->voided[state->argMark + offset]) {
-    storeFlex(state, pc, RG(XZR),OF(AG, offset*pointerSize));
+    store(assemCtx(state->jit), XZR, AG, offset * pointerSize, freeRegs);
     state->voided[state->argMark + offset] = True;
   }
 }
 
-void voidOutFrameLocals(codeGenPo state, int32 pc, int32 minOffset) {
+void voidOutFrameLocals(codeGenPo state, int32 pc, int32 minOffset, registerMap freeRegs) {
   for (int32 ix = -1; ix > minOffset; ix--) {
-    voidOutSlot(state, pc, ix);
+    voidOutSlot(state, pc, ix, freeRegs);
   }
   for (int32 ix = 0; ix < mtdArity(state->mtd); ix++)
-    voidOutSlot(state, pc, ix);
+    voidOutSlot(state, pc, ix, freeRegs);
   for (int32 ix = 0; ix < state->argMark + minOffset; ix++) {
     state->voided[ix] = False;
   }
@@ -328,7 +328,8 @@ void invokeIntrinsic(codeGenPo state, int32 pc, int32 livePc, runtimeFn fn, int3
     };
   }
   shuffleVars(state->jit, operands, arity, &state->jit->freeRegs);
-  voidOutFrameLocals(state, pc, lastSlot); // void out gaps in the locals map
+  registerMap usedArgRegs = systemArgRegs() & ~argRegs;
+  voidOutFrameLocals(state, pc, lastSlot, state->jit->freeRegs & ~usedArgRegs);
 
   assert(allStashed(state,livePc));
 

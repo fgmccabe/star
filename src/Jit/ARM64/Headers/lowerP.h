@@ -105,7 +105,7 @@ int32 argSaveCnt(int32 arity);
 void dumpState(codeGenPo state, int32 pc);
 retCode showLocalVar(ioPo out, void* data, long depth, long precision, logical alt);
 
-void voidOutFrameLocals(codeGenPo state, int32 pc, int32 minOffset);
+void voidOutFrameLocals(codeGenPo state, int32 pc, int32 minOffset, registerMap freeRegs);
 
 localVarPo findSpareLocal(codeGenPo state, int32 pc);
 int32 nextStkOff(codeGenPo state, int32 pc);

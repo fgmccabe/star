@@ -206,11 +206,12 @@ void move(assemCtxPo ctx, FlexOp dst, FlexOp src, registerMap freeRegs) {
       store(ctx, src.reg, dst.reg, dst.immediate, freeRegs);
       return;
     case fp:
-      fstr(src.fpReg, src);
+      fstr(src.fpReg, dst);
       return;
     case sOff: {
       if (src.immediate != dst.immediate || src.reg != dst.reg) {
-        armReg tmp = nxtAvailReg(freeRegs);
+        registerMap avail = dropReg(dropReg(freeRegs, src.reg), dst.reg);
+        armReg tmp = nxtAvailReg(avail);
         if (tmp != XZR) {
           load(ctx, tmp, src.reg, src.immediate);
           store(ctx, tmp, dst.reg, dst.immediate, dropReg(freeRegs, tmp));
@@ -228,7 +229,7 @@ void move(assemCtxPo ctx, FlexOp dst, FlexOp src, registerMap freeRegs) {
       return;
     }
     case imm: {
-      armReg tmp = nxtAvailReg(freeRegs);
+      armReg tmp = nxtAvailReg(dropReg(freeRegs, dst.reg));
       if (tmp != XZR) {
         mov(tmp, src);
         store(ctx, tmp, dst.reg, dst.immediate, dropReg(freeRegs, tmp));

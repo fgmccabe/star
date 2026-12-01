@@ -19,5 +19,17 @@
 	"expect-fail" : {
 	    "test.cnstcnst2": "compile"
 	}
+    },
+    "jit-test" : {
+	"like" : "sc-test"
+    },
+    "sci-test" : {
+	"like" : "sc-test"
+    },
+    "scx-test" : {
+	"like" : "sc-test"
+    },
+    "scd-test" : {
+	"like" : "sc-test"
     }
 }

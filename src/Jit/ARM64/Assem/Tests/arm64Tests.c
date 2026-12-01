@@ -679,6 +679,51 @@ static retCode test_st() {
 
 typedef int64 (*un_i64)(int64 x);
 typedef int64 (*bin_i64)(int64 x, int64 y);
+typedef int64 (*ptr2_i64)(int64 *a, int64 *b);
+
+static retCode test_move_no_free() {
+  assemCtxPo ctx = createCtx();
+
+  preamble(ctx, 0);
+  // Canary in X2 verifies zero-free-reg move() restores its spilled scratch reg.
+  mov(X2, IM(0x55aacc33771199eeLL));
+  move(ctx, OF(X1, 0), OF(X0, 0), emptyRegSet());
+  move(ctx, OF(X0, 8), IM(0x1122334455667788LL), emptyRegSet());
+  str(X2, OF(X1, 16));
+
+  // freeRegs containing only src.reg/dst.reg must still spill rather than clobber bases.
+  move(ctx, OF(X1, 8), OF(X0, 8), mapUnion(fixedRegSet(X0), fixedRegSet(X1)));
+
+  // Large-offset (> 9-bit) store() with emptyRegSet() and load() into dst[3]/dst[4].
+  add(X13, X1, IM(24));
+  mov(X11, IM(0x10000LL));
+  sub(X13, X13, RG(X11));
+  mov(X11, IM(0x0fedcba987654321LL));
+  store(ctx, X11, X13, 0x10000LL, emptyRegSet());
+  load(ctx, X10, X13, 0x10000LL);
+  str(X10, OF(X1, 32));
+
+  // Verify X0 and X1 survived intact.
+  ldr(X10, OF(X0, 0));
+  ldr(X11, OF(X1, 0));
+  add(X0, X10, RG(X11));
+  postamble(ctx);
+
+  ptr2_i64 fn = (ptr2_i64) createCode(ctx);
+  discardCtx(ctx);
+
+  int64 src[2] = {0x123456789abcdef0LL, 0};
+  int64 dst[5] = {0, 0, 0, 0, 0};
+  int64 res = fn(src, dst);
+  tryRet(checkReslt(dst[0], 0x123456789abcdef0LL, "move sOff<-sOff zero freeRegs"));
+  tryRet(checkReslt(src[1], 0x1122334455667788LL, "move sOff<-imm zero freeRegs"));
+  tryRet(checkReslt(dst[2], 0x55aacc33771199eeLL, "X2 canary preserved across zero-free-reg move"));
+  tryRet(checkReslt(dst[1], 0x1122334455667788LL, "move excludes src/dst base regs from freeRegs"));
+  tryRet(checkReslt(dst[3], 0x0fedcba987654321LL, "store() large offset zero freeRegs"));
+  tryRet(checkReslt(dst[4], 0x0fedcba987654321LL, "load() large offset"));
+  tryRet(checkReslt(res, 0x123456789abcdef0LL + 0x123456789abcdef0LL, "preserved base regs"));
+  return Ok;
+}
 
 retCode test_addFun() {
   assemCtxPo ctx = createCtx();
@@ -739,6 +784,7 @@ retCode all_tests() {
 
   tryRet(run_test(test_addFun));
   tryRet(run_test(test_factFun));
+  tryRet(run_test(test_move_no_free));
   tryRet(regset_tests());
   tryRet(fp_tests());
 
