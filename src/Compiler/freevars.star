@@ -74,7 +74,6 @@ star.compiler.freevars{
     -- only through the message expression was missed
     | .resum(_,T,M,_) => freeVarsInExp(M,Q,freeVarsInExp(T,Q,Fv))
     | .susp(_,T,M,_) => freeVarsInExp(M,Q,freeVarsInExp(T,Q,Fv))
-    | .retyre(_,T,M,_) => freeVarsInExp(M,Q,freeVarsInExp(T,Q,Fv))
     | .resumThrw(_,F,Tk,E,_) =>
       freeVarsInExp(E,Q,freeVarsInExp(Tk,Q,freeVarsInExp(F,Q,Fv)))
     | _ default => valof{

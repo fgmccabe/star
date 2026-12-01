@@ -82,11 +82,10 @@ typedef enum {
     sSuspend = 71,
     sResume = 72,
     sResumeThrow = 73,
-    sRetire = 74,
-    sUnderflow = 75,
-    sLine = 76,
-    sBind = 77,
-    sdBug = 78,
+    sUnderflow = 74,
+    sLine = 75,
+    sBind = 76,
+    sdBug = 77,
 
   sInval,
   maxCode = sInval
@@ -167,14 +166,13 @@ static char *ssaOpNames[] = {
       "Suspend",
       "Resume",
       "ResumeThrow",
-      "Retire",
       "Underflow",
       "Line",
       "Bind",
       "dBug"};
 
 #ifndef OPCODE_SIGNATURE
-#define OPCODE_SIGNATURE 1795099111169284931
+#define OPCODE_SIGNATURE 1392469322623726090
 #endif
 
 typedef enum {

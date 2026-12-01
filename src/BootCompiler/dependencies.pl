@@ -336,10 +336,6 @@ collectTermRefs(T,All,Rf,Rfx) :-
   isSuspend(T,_,Ts,Ms),!,
   collectTermRefs(Ts,All,Rf,Rf0),
   collectTermRefs(Ms,All,Rf0,Rfx).
-collectTermRefs(T,All,Rf,Rfx) :-
-  isRetire(T,_,Ts,Ms),!,
-  collectTermRefs(Ts,All,Rf,Rf0),
-  collectTermRefs(Ms,All,Rf0,Rfx).
 collectTermRefs(T,All,R,Rx) :-
   isThunk(T,_,V),!,
   collectTermRefs(V,All,R,Rx).

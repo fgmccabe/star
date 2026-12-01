@@ -1046,29 +1046,6 @@ ValueReturn run(enginePo P) {
         continue;
       }
     }
-    case sRetire: {
-      // Similar to suspend, except that we trash the suspending stack
-      stackPo fiber = C_STACK(varble(operand(1)));
-      termPo event = varble(operand(2));
-
-      if (stackState(fiber) != active) {
-        logMsg(logFile, "tried to retire a non-active stack %T", fiber);
-        bail();
-      }
-      else {
-        saveRegisters();
-        detachStack(P, fiber);
-        dropStack(fiber);
-        restoreRegisters();
-        RSLT.value = event;
-        RSLT.status = Normal;
-#ifdef TRACESTACK
-        if (traceStack > noTracing)
-          verifyStack(STK);
-#endif
-        continue;
-      }
-    }
     case sUnderflow: {
       saveRegisters(); // Seal off the current stack
       assert(stackState(STK) == active);

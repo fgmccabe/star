@@ -269,7 +269,6 @@ dropUnreachable([iTCall(Lb,As)|_],[iTCall(Lb,As)]) :-!.
 dropUnreachable([iTOCall(Lb,As)|_],[iTOCall(Lb,As)]) :-!.
 dropUnreachable([iAbort(Lt,Vr)|_],[iAbort(Lt,Vr)]) :-!.
 dropUnreachable([iHalt(Vr)|_],[iHalt(Vr)]) :-!.
-dropUnreachable([iRetire(Cn,As)|_],[iRetire(Cn,As)]) :-!.
 dropUnreachable([iCase(Mx,Cs)|_],[iCase(Mx,Cs)]) :-!.
 dropUnreachable([iICase(Mx,Cs)|_],[iICase(Mx,Cs)]) :- !.
 dropUnreachable([iIxCase(Mx,Cs)|_],[iIxCase(Mx,Cs)]) :- !.
@@ -332,7 +331,6 @@ peep([iOCall(Vr,Args),iRSP(Rslt),iRet(Rslt)|_],_Lbls,[iTOCall(Vr,Args)]).
 peep([iCont(Lb)|_],_Lbls,[iCont(Lb)]) :-!.
 peep([iRet(L)|_],_Lbls,[iRet(L)]) :-!.
 peep([iThrow(Tk,V)|_],_Lbls,[iThrow(Tk,V)]) :-!.
-peep([iRetire(V1,V2)|_],_,[iRetire(V1,V2)]) :-!.
 peep([iCase(Vr,Cs)|_],_Lbls,[iCase(Vr,Cs)]).
 peep([iICase(Vr,Cs)|_],_Lbls,[iICase(Vr,Cs)]).
 peep([iIxCase(Vr,Cs)|_],_Lbls,[iIxCase(Vr,Cs)]).

@@ -115,7 +115,6 @@
   operator("raises", [prefixOp(950, 949)]).
   operator("ref", [prefixOp(899, 898)]).
   operator("resume", [infixOp(898, 899, 898)]).
-  operator("retire", [prefixOp(899, 898), infixOp(898, 899, 898)]).
   operator("return", [prefixOp(930, 929)]).
   operator("show", [prefixOp(1240, 1239)]).
   operator("suspend", [prefixOp(899, 898), infixOp(898, 899, 898)]).
@@ -442,7 +441,6 @@
   keyword("raises").
   keyword("ref").
   keyword("resume").
-  keyword("retire").
   keyword("suspend").
   keyword("then").
   keyword("throw").

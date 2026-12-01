@@ -1652,32 +1652,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
-    case sRetire: {
-      // Similar to suspend, except that we trash the suspending stack.
-      // The fiber, the event and the 0 status all have to be put in place with a
-      // parallel move (same shape as sResume): RTV and RTS are both allocatable, so the
-      // fiber local may itself live in one of them, and loading the event/status
-      // sequentially would clobber the fiber before it is read -- handing
-      // detachDropStack the event value in place of the stack.
-      int32 insSize = 3;
-      ArgSpec specs[3] = {
-        argSpec(localFlex(state, pc, opand(1)), RG(RSI)),
-        argSpec(localFlex(state, pc, opand(2)), RG(RTV)),
-        argSpec(IM(0), RG(RTS))
-      };
-      shuffleVars(jit, specs, 3, &jit->freeRegs);
-      push(RG(RTV));
-      push(RG(RTS));
-      invokeIntrinsic(state, pc, pc, (runtimeFn)detachDropStack, 2,
-                      (FlexOp[]){RG(PR), RG(RSI)}, True, 0, Null);
-      pop(RG(RTS));
-      pop(RG(RTV));
-
-      ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
-      br(X16);
-      pc += insSize;
-      continue;
-    }
     case sUnderflow: {
       int32 insSize = 1;
       // underflow from current stack
@@ -1818,14 +1792,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
           FlexOp con = localFlex(state, pc, operand(state, nextPc, 1));
           FlexOp evt = localFlex(state, pc, operand(state, nextPc, 2));
           invokeIntrinsic(state, pc, nextPc, (runtimeFn)resumeDebug, 4, (FlexOp[]){
-                            RG(PR), constantFlex(locKey), con, evt
-                          }, False, 0, Null);
-          break;
-        }
-        case sRetire: {
-          FlexOp con = localFlex(state, pc, operand(state, nextPc, 1));
-          FlexOp evt = localFlex(state, pc, operand(state, nextPc, 2));
-          invokeIntrinsic(state, pc, nextPc, (runtimeFn)retireDebug, 4, (FlexOp[]){
                             RG(PR), constantFlex(locKey), con, evt
                           }, False, 0, Null);
           break;

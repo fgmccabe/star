@@ -62,7 +62,6 @@ isCanon(lambda(_,_,_,_,_)).
 isCanon(task(_,_,_)).
 isCanon(try(_,_,_,_)).
 isCanon(suspend(_,_,_,_)).
-isCanon(retire(_,_,_,_)).
 isCanon(resume(_,_,_,_)).
 isCanon(resumeThrow(_,_,_,_,_)).
 isCanon(lbld(_,_,_)).
@@ -129,7 +128,6 @@ typeOfCanon(case(_,_,_,Tp),Tp) :- !.
 typeOfCanon(throw(_,_,_,Tp),Tp) :-!.
 typeOfCanon(task(_,_,Tp),Tp) :-!.
 typeOfCanon(suspend(_,_,_,Tp),Tp) :- !.
-typeOfCanon(retire(_,_,_,Tp),Tp) :- !.
 typeOfCanon(resume(_,_,_,Tp),Tp) :- !.
 typeOfCanon(resumeThrow(_,_,_,_,Tp),Tp) :- !.
 typeOfCanon(thnkRef(_,_,Tp),Tp) :- !.
@@ -184,7 +182,6 @@ locOfCanon(valis(Lc,_),Lc) :-!.
 locOfCanon(throw(Lc,_,_,_),Lc) :-!.
 locOfCanon(task(Lc,_,_),Lc) :-!.
 locOfCanon(suspend(Lc,_,_,_),Lc) :-!.
-locOfCanon(retire(Lc,_,_,_),Lc) :-!.
 locOfCanon(resume(Lc,_,_,_),Lc) :-!.
 locOfCanon(resumeThrow(Lc,_,_,_,_),Lc) :-!.
 locOfCanon(thnkRef(Lc,_,_),Lc) :-!.
@@ -326,9 +323,6 @@ ssTerm(valof(_,A,_),Dp,sq([ss("valof "),lb,nl(Dp2),AA,nl(Dp),rb])) :-!,
 ssTerm(task(_,A,_),Dp,sq([ss("task "),AA])) :-!,
   ssTerm(A,Dp,AA).
 ssTerm(suspend(_,T,M,_),Dp,sq([TT,ss(" suspend "),MM])) :-!,
-  ssTerm(T,Dp,TT),
-  ssTerm(M,Dp,MM).
-ssTerm(retire(_,T,M,_),Dp,sq([TT,ss(" retire "),MM])) :-!,
   ssTerm(T,Dp,TT),
   ssTerm(M,Dp,MM).
 ssTerm(resume(_,T,M,_),Dp,sq([TT,ss(" resume "),MM])) :-!,

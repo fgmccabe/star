@@ -47,7 +47,6 @@ star.compiler.canon{
   .letRec(option[locn],cons[canonDef],cons[decl],canon) |
   .vlof(option[locn],canonAction,tipe) |
   .susp(option[locn],canon,canon,tipe) |
-  .retyre(option[locn],canon,canon,tipe) |
   .resum(option[locn],canon,canon,tipe) |
   -- throw V resume F: fiber, token, thrown value, result type
   .resumThrw(option[locn],canon,canon,canon,tipe).
@@ -123,7 +122,6 @@ star.compiler.canon{
       | .cond(_,_,L,_) => typeOf(L)
       | .vlof(_,_,Tp) => Tp
       | .susp(_,_,_,Tp) => Tp
-      | .retyre(_,_,_,Tp) => Tp
       | .resum(_,_
 	,_,Tp) => Tp
       | .resumThrw(_,_,_,_,Tp) => Tp
@@ -193,7 +191,6 @@ star.compiler.canon{
       | .letRec(Lc,_,_,_) => Lc
       | .vlof(Lc,_,_) => Lc
       | .susp(Lc,_,_,_) => Lc
-      | .retyre(Lc,_,_,_) => Lc
       | .resum(Lc,_,_,_) => Lc
       | .resumThrw(Lc,_,_,_,_) => Lc
     }
@@ -334,8 +331,6 @@ star.compiler.canon{
       "#(leftParen(OPr,Pr))valof #(showAct(A,Rp,Sp))#(rgtParen(OPr,Pr))"
     | .susp(_,T,M,_) where (Lp,OPr,Rp) ?= isInfixOp("suspend") =>
       "#(leftParen(OPr,Pr))#(showCanon(T,Lp,Sp)) suspend #(showCanon(M,Rp,Sp))#(rgtParen(OPr,Pr))"
-    | .retyre(_,T,M,_) where (Lp,OPr,Rp) ?= isInfixOp("retire") =>
-      "#(leftParen(OPr,Pr))#(showCanon(T,Lp,Sp)) retire #(showCanon(M,Rp,Sp))#(rgtParen(OPr,Pr))"
     | .resum(_,T,M,_) where (Lp,OPr,Rp) ?= isInfixOp("resume") =>
       "#(leftParen(OPr,Pr))#(showCanon(T,Lp,Sp)) resume #(showCanon(M,Rp,Sp))#(rgtParen(OPr,Pr))"
     | .resumThrw(_,F,Tk,E,_) =>

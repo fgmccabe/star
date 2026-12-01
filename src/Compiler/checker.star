@@ -1132,14 +1132,6 @@ star.compiler.checker{
     Msg = typeOfExp(R,MsgTp,Env,Path);
     valis .susp(Lc,Tsk,Msg,Tp)
   }
-  typeOfExp(A,Tp,Env,Path) where (Lc,L,R) ?= isRetire(A) => valof{
-    TTp = newTypeVar("_T");
-    MsgTp = newTypeVar("_M");
-    FTp = fiberType(TTp,MsgTp);
-    Tsk = typeOfExp(L,FTp,Env,Path);
-    Msg = typeOfExp(R,MsgTp,Env,Path);
-    valis .retyre(Lc,Tsk,Msg,Tp)
-  }
   -- before isResume, which also matches `throw V resume F`. No message is sent
   -- in, so the fiber's own yield type is left free.
   typeOfExp(A,Tp,Env,Path) where (Lc,F,E) ?= isResumeThrow(A) => valof{
@@ -1402,14 +1394,6 @@ star.compiler.checker{
     Msg = typeOfExp(R,MsgTp,Env,Path);
     isValidLastAct(Lc,Tp,Mode);
     valis (.doExp(Lc,.susp(Lc,Tsk,Msg,TTp)),Env,Dcls)
-  }
-  checkAction(A,Tp,_Mode,Env,Dcls,Path) where (Lc,L,R) ?= isRetire(A) => valof{
-    TTp = newTypeVar("_T");
-    MsgTp = newTypeVar("_M");
-    FTp = fiberType(TTp,MsgTp);
-    Tsk = typeOfExp(L,FTp,Env,Path);
-    Msg = typeOfExp(R,MsgTp,Env,Path);
-    valis (.doExp(Lc,.retyre(Lc,Tsk,Msg,Tp)),Env,Dcls)
   }
   -- before isResume, which also matches `throw V resume F`
   checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,F,E) ?= isResumeThrow(A) => valof{

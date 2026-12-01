@@ -647,7 +647,6 @@ termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
       logMsg(logFile, "uncaught exception: no live try token %ld", (long)token);
       syserr("uncaught exception");
     }
-    // Abandoned for good - tear it down like Retire does, so a stale fiber handle reads moribund, not active.
     stk = dropStack(stk);
     P->stk = stk;
     tp = findTryFrame(stk, token);

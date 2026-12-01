@@ -481,7 +481,7 @@ star.compiler.normalize{
     }
   }
   -- The canon try carries no exception variable; it is created here, where the
-  -- Try instruction's error slot needs one, and the handler cases become a
+  -- Try instruction error slot needs one, and the handler cases become a
   -- match over it.
   liftExp(.trycatch(Lc,B,Tk,H,Tp),Map,Q,Ex) => valof{
     (TkE,Ex0) = liftExp(Tk,Map,Q,Ex);
@@ -512,11 +512,6 @@ star.compiler.normalize{
     (TT,Ex1) = liftExp(T,Map,Q,Ex);
     (MM,Ex2) = liftExp(M,Map,Q,Ex1);
     valis (.cSusp(Lc,TT,MM,Tp::ltipe),Ex2)
-  }
-  liftExp(.retyre(Lc,T,M,Tp),Map,Q,Ex) => valof{
-    (TT,Ex1) = liftExp(T,Map,Q,Ex);
-    (MM,Ex2) = liftExp(M,Map,Q,Ex1);
-    valis (.cRetyr(Lc,TT,MM,Tp::ltipe),Ex2)
   }
   liftExp(.vlof(Lc,A,Tp),Map,Q,Ex) => valof{
     (Acts,Ex1) = liftAction(A,Map,Q,Ex);

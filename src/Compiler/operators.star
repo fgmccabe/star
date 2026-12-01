@@ -132,7 +132,6 @@ star.compiler.operators{
     | "raises" => [.prefixOp(950,949)]
     | "ref" => [.prefixOp(899,898)]
     | "resume" => [.infixOp(898,899,898)]
-    | "retire" => [.prefixOp(899,898), .infixOp(898,899,898)]
     | "return" => [.prefixOp(930,929)]
     | "show" => [.prefixOp(1240,1239)]
     | "suspend" => [.prefixOp(899,898), .infixOp(898,899,898)]
@@ -504,7 +503,6 @@ star.compiler.operators{
     | "raises" => .true
     | "ref" => .true
     | "resume" => .true
-    | "retire" => .true
     | "suspend" => .true
     | "then" => .true
     | "throw" => .true

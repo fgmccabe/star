@@ -800,14 +800,6 @@ void showResume(ioPo out, stackPo stk, termPo lc, termPo cont, termPo evt) {
   outMsg(out, "\n%_");
 }
 
-void showRetire(ioPo out, stackPo stk, termPo lc, termPo cont, termPo evt) {
-  if (showColors)
-    outMsg(out, CYAN_ESC_ON"retire:"CYAN_ESC_OFF "%L %#,*T -> %#,*T", lc, displayDepth, cont, displayDepth, evt);
-  else
-    outMsg(out, "retire: %L %#,*T -> %#,*T", lc, displayDepth, cont, displayDepth, evt);
-  outMsg(out, "\n%_");
-}
-
 typedef void (*showCmd)(ioPo out, stackPo stk, termPo lc, termPo arg1, termPo arg2);
 
 static DebugWaitFor lnDebug(enginePo p, ssaOp op, showCmd show, termPo lc, termPo arg1, termPo arg2);
@@ -864,9 +856,6 @@ DebugWaitFor enterDebugger(enginePo p, termPo lc) {
   case sResume:
     reslt = resumeDebug(p, lc, stackVariable(stk, operand(pc, 1)), stackVariable(stk, operand(pc, 2)));
     break;
-  case sRetire:
-    reslt = retireDebug(p, lc, stackVariable(stk, operand(pc, 1)), stackVariable(stk, operand(pc, 2)));
-    break;
   default:
     reslt = stepOver;
     break;
@@ -909,7 +898,6 @@ logical isDebuggableOp(ssaOp op) {
   case sFiber:
   case sSuspend:
   case sResume:
-  case sRetire:
     return True;
   default:
     return False;
@@ -979,10 +967,6 @@ DebugWaitFor suspendDebug(enginePo p, termPo lc, termPo cn, termPo evt) {
 
 DebugWaitFor resumeDebug(enginePo p, termPo lc, termPo cn, termPo ev) {
   return lnDebug(p, sResume, showResume, lc, cn, ev);
-}
-
-DebugWaitFor retireDebug(enginePo p, termPo lc, termPo cn, termPo ev) {
-  return lnDebug(p, sRetire, showRetire, lc, cn, ev);
 }
 
 static integer lnEntryCount = 0;

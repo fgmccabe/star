@@ -570,11 +570,6 @@ examineTerm(A,Ax) :-
   macroTerm(M,Mx),
   mkSuspend(Lc,Tx,Mx,Ax).
 examineTerm(A,Ax) :-
-  isRetire(A,Lc,T,M),!,
-  macroTerm(T,Tx),
-  macroTerm(M,Mx),
-  mkRetire(Lc,Tx,Mx,Ax).
-examineTerm(A,Ax) :-
   isThunk(A,Lc,V),!,
   macroTerm(V,Vx),
   mkThunk(Lc,Vx,Ax).
@@ -823,11 +818,6 @@ examineAction(A,Ax) :-
   macroTerm(T,Tx),
   macroTerm(M,Mx),
   mkSuspend(Lc,Tx,Mx,Ax).
-examineAction(A,Ax) :-
-  isRetire(A,Lc,T,M),!,
-  macroTerm(T,Tx),
-  macroTerm(M,Mx),
-  mkRetire(Lc,Tx,Mx,Ax).
 examineAction(A,Ax) :-
   isRoundTerm(A,_,_,_),!,
   macroTerm(A,Ax).

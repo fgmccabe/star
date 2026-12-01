@@ -43,7 +43,7 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       int32 arity = operand(2);
       int32 nextPc = pc + arity + 3;
 
-      for (int32 ax = 0; ret==Ok && ax < arity; ax++)
+      for (int32 ax = 0; ret == Ok && ax < arity; ax++)
         ret = recordVariableUse(analysis, scope, operand(3+ax), nextPc);
 
       setSafePoint(analysis, nextPc);
@@ -54,7 +54,7 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       int32 arity = operand(2);
       int32 nextPc = pc + arity + 3;
       ret = recordVariableUse(analysis, scope, operand(1), nextPc);
-      for (int32 ax = 0; ret==Ok && ax < arity; ax++)
+      for (int32 ax = 0; ret == Ok && ax < arity; ax++)
         ret = recordVariableUse(analysis, scope, operand(3+ax), nextPc);
 
       setSafePoint(analysis, nextPc);
@@ -74,7 +74,7 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       int32 arity = operand(2);
       int32 nextPc = pc + arity + 3;
       ret = recordVariableUse(analysis, scope, operand(1), nextPc);
-      for (int32 ax = 0; ret==Ok && ax < arity; ax++)
+      for (int32 ax = 0; ret == Ok && ax < arity; ax++)
         ret = recordVariableUse(analysis, scope, operand(3+ax), nextPc);
       setSafePoint(analysis, nextPc);
       pc = nextPc;
@@ -436,7 +436,7 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       int32 nextPc = pc + arity + 4;
       recordVariableStart(analysis, scope, operand(2), local, nextPc, nextPc);
 
-      for (int32 ax = 0; ret==Ok && ax < arity; ax++)
+      for (int32 ax = 0; ret == Ok && ax < arity; ax++)
         ret = recordVariableUse(analysis, scope, operand(ax+4), nextPc);
       setSafePoint(analysis, (arity > 2 ? pc : nextPc));
       pc = nextPc;
@@ -459,8 +459,7 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       continue;
     }
     case sResume:
-    case sSuspend:
-    case sRetire: {
+    case sSuspend: {
       int32 nextPc = pc + 3;
       tryRet(recordVariableUse(analysis, scope, operand(1), nextPc));
       ret = recordVariableUse(analysis, scope, operand(2), nextPc);

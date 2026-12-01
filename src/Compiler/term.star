@@ -49,7 +49,6 @@ star.compiler.term{
   | .cMatch(option[locn],cExp,cExp)
   | .cResum(option[locn],cExp,cExp,ltipe)
   | .cSusp(option[locn],cExp,cExp,ltipe)
-  | .cRetyr(option[locn],cExp,cExp,ltipe)
   | .cVarNme(option[locn],string,cExp,cExp)
   | .cAbort(option[locn],string)
   | .cTry(option[locn],cExp,cExp,cExp,cExp,ltipe)
@@ -164,7 +163,6 @@ star.compiler.term{
     | .cSeq(Lc,L,R) => "{#(dspSeq(.cSeq(Lc,L,R),ShTp,Off++"  "))}"
     | .cResum(_,P,E,_) => "#(dspExp(P,ShTp,Off)) resume #(dspExp(E,ShTp,Off))"
     | .cSusp(_,P,E,_) => "#(dspExp(P,ShTp,Off)) suspend #(dspExp(E,ShTp,Off))"
-    | .cRetyr(_,P,E,_) => "#(dspExp(P,ShTp,Off)) retire #(dspExp(E,ShTp,Off))"
     | .cVarNme(_,Nm,V,E) => "<var #(Nm) = #(dspExp(V,ShTp,Off)) in #(dspExp(E,ShTp,Off))>"
     | .cAbort(_,M) => "abort #(M)"
     | .cTry(_,B,Tk,E,H,_)=>
@@ -308,7 +306,6 @@ star.compiler.term{
     onMatch(_,_,PCmp,VCmp)=>(X2)=>(.cMatch(_,P2,V2).=X2 && VCmp(V2) && PCmp(P2)).
     onResum(_,_,PCmp,VCmp,_)=>(X2)=>(.cResum(_,P2,V2,_).=X2 && VCmp(V2) && PCmp(P2)).
     onSusp(_,_,PCmp,VCmp,_)=>(X2)=>(.cSusp(_,P2,V2,_).=X2 && VCmp(V2) && PCmp(P2)).
-    onRetyr(_,_,PCmp,VCmp,_)=>(X2)=>(.cRetyr(_,P2,V2,_).=X2 && VCmp(V2) && PCmp(P2)).
     onVarNme(_,_,N1,VCmp,BCmp)=>(X2)=>(.cVarNme(_,N2,V2,B2).=X2 && N1==N2 && VCmp(V2) && BCmp(B2)).
     onAbort(_,_,M1)=>(X2)=>(.cAbort(_,M2).=X2 && M1==M2).
     onTry(_,_,MCmp,KCmp,ECmp,HCmp,_)=>(X2)=>(.cTry(_,M2,K2,E2,H2,_).=X2 && MCmp(M2) && KCmp(K2) && ECmp(E2) && HCmp(H2)).
@@ -423,7 +420,6 @@ star.compiler.term{
       | .cAbort(Lc,_) => Lc
       | .cResum(Lc,_,_,_) => Lc
       | .cSusp(Lc,_,_,_) => Lc
-      | .cRetyr(Lc,_,_,_) => Lc
       | .cVarNme(Lc,_,_,_) => Lc
       | .cTry(Lc,_,_,_,_,_) => Lc
       | .cThrw(Lc,_,_,_) => Lc
@@ -469,7 +465,6 @@ star.compiler.term{
       | .cMatch(_,_,_) => .bool
       | .cResum(_,_,_,T) => T
       | .cSusp(_,_,_,T) => T
-      | .cRetyr(_,_,_,T) => T
       | .cTry(_,_,_,_,_,T) => T
       | .cValof(_,_,T) => T
       | .cAbort(_,_) => .vdTipe
@@ -607,7 +602,6 @@ star.compiler.term{
     onMatch  : (env,option[locn],r,r) => r.
     onResum  : (env,option[locn],r,r,ltipe) => r.
     onSusp   : (env,option[locn],r,r,ltipe) => r.
-    onRetyr  : (env,option[locn],r,r,ltipe) => r.
     onVarNme : (env,option[locn],string,r,r) => r.
     onAbort  : (env,option[locn],string) => r.
     onTry    : (env,option[locn],r,r,r,r,ltipe) => r.
@@ -681,7 +675,6 @@ star.compiler.term{
     | .cMatch(Lc,P,E) => Alg.onMatch(Nv,Lc,foldExp(P,Nv,Alg),foldExp(E,Nv,Alg))
     | .cResum(Lc,T,M,Tp) => Alg.onResum(Nv,Lc,foldExp(T,Nv,Alg),foldExp(M,Nv,Alg),Tp)
     | .cSusp(Lc,T,M,Tp) => Alg.onSusp(Nv,Lc,foldExp(T,Nv,Alg),foldExp(M,Nv,Alg),Tp)
-    | .cRetyr(Lc,T,M,Tp) => Alg.onRetyr(Nv,Lc,foldExp(T,Nv,Alg),foldExp(M,Nv,Alg),Tp)
     | .cVarNme(Lc,N,V,E) => Alg.onVarNme(Nv,Lc,N,foldExp(V,Nv,Alg),foldExp(E,Nv,Alg))
     | .cAbort(Lc,Ms) => Alg.onAbort(Nv,Lc,Ms)
     | .cTry(Lc,B,Tk,E,H,Tp) => Alg.onTry(Nv,Lc,foldExp(B,Nv,Alg),foldExp(Tk,Nv,Alg),foldExp(E,Nv,Alg),foldExp(H,Nv,Alg),Tp)
@@ -758,7 +751,6 @@ star.compiler.term{
     onMatch(_,Lc,P,E)=>.cMatch(Lc,P,E).
     onResum(_,Lc,T,M,Tp)=>.cResum(Lc,T,M,Tp).
     onSusp(_,Lc,T,M,Tp)=>.cSusp(Lc,T,M,Tp).
-    onRetyr(_,Lc,T,M,Tp)=>.cRetyr(Lc,T,M,Tp).
     onVarNme(_,Lc,N,V,E)=>.cVarNme(Lc,N,V,E).
     onAbort(_,Lc,Ms)=>.cAbort(Lc,Ms).
     onTry(_,Lc,B,Tk,E,H,Tp)=>.cTry(Lc,B,Tk,E,H,Tp).
@@ -827,7 +819,6 @@ star.compiler.term{
     onMatch(_,Lc,P,E)=>.cMatch(Lc,P,E).
     onResum(_,Lc,T,M,Tp)=>.cResum(Lc,T,M,Tp).
     onSusp(_,Lc,T,M,Tp)=>.cSusp(Lc,T,M,Tp).
-    onRetyr(_,Lc,T,M,Tp)=>.cRetyr(Lc,T,M,Tp).
     onVarNme(_,Lc,N,V,E)=>.cVarNme(Lc,N,V,E).
     onAbort(_,Lc,Ms)=>.cAbort(Lc,Ms).
     onTry(_,Lc,B,Tk,E,H,Tp)=>.cTry(Lc,B,Tk,E,H,Tp).
@@ -1025,7 +1016,6 @@ star.compiler.term{
     onMatch(_,Lc,P,E)=>.cMatch(Lc,P,E).
     onResum(_,Lc,T,M,Tp)=>.cResum(Lc,T,M,Tp).
     onSusp(_,Lc,T,M,Tp)=>.cSusp(Lc,T,M,Tp).
-    onRetyr(_,Lc,T,M,Tp)=>.cRetyr(Lc,T,M,Tp).
     onVarNme(_,Lc,N,V,E)=>.cVarNme(Lc,N,V,E).
     onAbort(_,Lc,Ms)=>.cAbort(Lc,Ms).
     onTry(_,Lc,B,Tk,E,H,Tp)=>.cTry(Lc,B,Tk,E,H,Tp).
@@ -1339,7 +1329,6 @@ star.compiler.term{
     }
     | .cResum(_,L,R,_) => validE(L,Vrs) && validE(R,Vrs)
     | .cSusp(_,L,R,_) => validE(L,Vrs) && validE(R,Vrs)
-    | .cRetyr(_,L,R,_) => validE(L,Vrs) && validE(R,Vrs)
     | .cVarNme(_,_,_,E) => validE(E,Vrs)
     | .cAbort(_,_) => .true
     | .cTry(_,B,Tk,E,H,_) => valof{
@@ -1637,7 +1626,6 @@ star.compiler.term{
     | .cTry(Lc,B,Tk,E,H,Tp) => mkCons("try",[Lc::data,frzeExp(B),frzeExp(Tk),frzeExp(E),frzeExp(H),frzeTp(Tp)])
     | .cResum(Lc,L,R,Tp) => mkCons("rsme",[Lc::data,frzeExp(L),frzeExp(R),frzeTp(Tp)])
     | .cSusp(Lc,L,R,Tp) => mkCons("susp",[Lc::data,frzeExp(L),frzeExp(R),frzeTp(Tp)])
-    | .cRetyr(Lc,L,R,Tp) => mkCons("retyr",[Lc::data,frzeExp(L),frzeExp(R),frzeTp(Tp)])
     | .cVarNme(Lc,N,V,B) => mkCons("vrs",[Lc::data,.strg(N),frzeExp(V),frzeExp(B)])
     | .cValof(Lc,A,Tp) => mkCons("valof",[Lc::data,frzeAct(A),frzeTp(Tp)])
   }
@@ -1749,7 +1737,6 @@ star.compiler.term{
       .cTry(thawLoc(Lc),thwTrm(B),thwTrm(Tk),thwTrm(E),thwTrm(H),thwTp(Sig))
     | .term("rsme",[Lc,L,R,Sig]) => .cResum(thawLoc(Lc),thwTrm(L),thwTrm(R),thwTp(Sig))
     | .term("susp",[Lc,L,R,Sig]) => .cSusp(thawLoc(Lc),thwTrm(L),thwTrm(R),thwTp(Sig))
-    | .term("retyr",[Lc,L,R,Sig]) => .cRetyr(thawLoc(Lc),thwTrm(L),thwTrm(R),thwTp(Sig))
     | .term("vrs",[Lc,.strg(N),V,B]) => .cVarNme(thawLoc(Lc),N,thwTrm(V),thwTrm(B))
     | .term("valof",[Lc,A,T]) => .cValof(thawLoc(Lc),thawAct(A),thwTp(T))
   }
@@ -1873,7 +1860,6 @@ star.compiler.term{
     | .cTry(_,B,Tk,E,H,_) => foldV(H,.inExp,Fn,foldV(B,.inExp,Fn,foldV(E,.inExp,Fn,foldV(Tk,.inExp,Fn,SoF))))
     | .cResum(_,L,R,_) => foldV(R,.inExp,Fn,foldV(L,.inPtn,Fn,SoF))
     | .cSusp(_,L,R,_) => foldV(R,.inExp,Fn,foldV(L,.inPtn,Fn,SoF))
-    | .cRetyr(_,L,R,_) => foldV(R,.inExp,Fn,foldV(L,.inPtn,Fn,SoF))
     | .cVarNme(_,_,_,B) => foldV(B,Mode,Fn,SoF)
     | .cValof(_,A,_) => foldA(A,Fn,SoF)
   }

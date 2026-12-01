@@ -85,9 +85,6 @@ freeVars(task(_,A,_),Ex,Q,F,Fv) :-
 freeVars(suspend(_,T,M,_),Ex,Q,F,Fv) :-
   freeVars(T,Ex,Q,F,F0),
   freeVars(M,Ex,Q,F0,Fv).
-freeVars(retire(_,T,M,_),Ex,Q,F,Fv) :-
-  freeVars(T,Ex,Q,F,F0),
-  freeVars(M,Ex,Q,F0,Fv).
 freeVars(resume(_,T,M,_),Ex,Q,F,Fv) :-
   freeVars(T,Ex,Q,F,F0),
   freeVars(M,Ex,Q,F0,Fv).

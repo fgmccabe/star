@@ -34,6 +34,5 @@ DebugWaitFor assignDebug(enginePo p, termPo lc, termPo dst, termPo src);
 DebugWaitFor fiberDebug(enginePo p, termPo lc, termPo vl);
 DebugWaitFor suspendDebug(enginePo p, termPo lc, termPo cn, termPo evt);
 DebugWaitFor resumeDebug(enginePo p, termPo lc, termPo cn, termPo ev);
-DebugWaitFor retireDebug(enginePo p, termPo lc, termPo cn, termPo ev);
 
 #endif //STAR_DEBUG_H

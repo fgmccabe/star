@@ -382,21 +382,17 @@ mnem([iResumeThrow(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(73), Off0, Off1, O
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iRetire(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(74), Off0, Off1|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
+mnem([iUnderflow|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(74)|Cd],Cdx) :-
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iUnderflow|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(75)|Cd],Cdx) :-
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iLine(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(76),intgr(L0)|Cd],Cdx) :-
+mnem([iLine(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(75),intgr(L0)|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iBind(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(77),intgr(L0),intgr(L1), Off2|Cd],Cdx) :-
+mnem([iBind(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(76),intgr(L0),intgr(L1), Off2|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   findLit(Lt1,V1,L1,Lt2),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt2,Ltx,LsMap,Cd,Cdx).
-mnem([iDBug(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(78),intgr(L0)|Cd],Cdx) :-
+mnem([iDBug(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(77),intgr(L0)|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
 
@@ -720,8 +716,6 @@ showMnem(iResume(V0, V1),Pc,sq([PcDx,ss(": "),ss("Resume"),ss(" "),ss(V0),ss(" "
   showPc(Pc,PcDx).
 showMnem(iResumeThrow(V0, V1, V2),Pc,sq([PcDx,ss(": "),ss("ResumeThrow"),ss(" "),ss(V0),ss(" "),ss(V1),ss(" "),ss(V2)])) :- !,
   showPc(Pc,PcDx).
-showMnem(iRetire(V0, V1),Pc,sq([PcDx,ss(": "),ss("Retire"),ss(" "),ss(V0),ss(" "),ss(V1)])) :- !,
-  showPc(Pc,PcDx).
 showMnem(iUnderflow,Pc,sq([PcDx,ss(": "),ss("Underflow")])) :- !,
   showPc(Pc,PcDx).
 showMnem(iLine(V0),Pc,sq([PcDx,ss(": "),ss("Line"),ss(" "),SS0])) :- !,
@@ -742,7 +736,7 @@ shLs([],_,[]) :-!.
 shLs([L|Ls],Sep,[Sep,ss(L)|LLs]) :-
   shLs(Ls,ss(", "),LLs).
 
-ssaHash(1795099111169284931).
+ssaHash(1392469322623726090).
 
 bumpPc([Pc|Rest],[Pc1|Rest]) :- Pc1 is Pc+1.
 

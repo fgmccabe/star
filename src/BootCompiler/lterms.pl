@@ -211,9 +211,6 @@ ssTrm(tryX(_,B,Tk,_E,H),Dp,sq([ss("try ["),KK,ss("] "),BB,ss(" catch "),HH])) :-
 ssTrm(susp(_,T,E,_),Dp,sq([TT,ss(" suspend "),EE])) :-
   ssTrm(T,Dp,TT),
   ssTrm(E,Dp,EE).
-ssTrm(rtire(_,T,E,_),Dp,sq([TT,ss(" retire "),EE])) :-
-  ssTrm(T,Dp,TT),
-  ssTrm(E,Dp,EE).
 ssTrm(resme(_,T,E,_),Dp,sq([TT,ss(" resume "),EE])) :-
   ssTrm(T,Dp,TT),
   ssTrm(E,Dp,EE).
@@ -459,9 +456,6 @@ rewriteTerm(AQ,EX,rsmThrw(Lc,F,Tk,E,Tp),rsmThrw(Lc,FF,KK,EE,Tp)) :-!,
   rewriteTerm(AQ,EX,Tk,KK),
   rewriteTerm(AQ,EX,E,EE).
 rewriteTerm(AQ,EX,susp(Lc,T,E,Tp),susp(Lc,TT,EE,Tp)) :-
-  rewriteTerm(AQ,EX,T,TT),
-  rewriteTerm(AQ,EX,E,EE).
-rewriteTerm(AQ,EX,rtire(Lc,T,E,Tp),rtire(Lc,TT,EE,Tp)) :-
   rewriteTerm(AQ,EX,T,TT),
   rewriteTerm(AQ,EX,E,EE).
 rewriteTerm(AQ,EX,error(Lc,M),error(Lc,MM)) :-!,
@@ -723,10 +717,6 @@ inTerm(susp(_,T,_M,_),Nm) :-
   is_member(T,Nm).
 inTerm(susp(_,_T,M,_),Nm) :-
   inTerm(M,Nm),!.
-inTerm(rtire(_,T,_M,_),Nm) :-
-  is_member(T,Nm),!.
-inTerm(rtire(_,_T,M,_),Nm) :-
-  inTerm(M,Nm),!.
 inTerm(whr(_,T,_),Nm) :-
   inTerm(T,Nm),!.
 inTerm(whr(_,_,C),Nm) :-
@@ -838,7 +828,6 @@ tipeOf(ctpl(_,Args),tplType(AA)) :-
 tipeOf(resme(_,_,_,T),T).
 tipeOf(rsmThrw(_,_,_,_,T),T).
 tipeOf(susp(_,_,_,T),T).
-tipeOf(rtire(_,_,_,T),T).
 tipeOf(whr(_,E,_),T) :-
   tipeOf(E,T).
 tipeOf(cse(_,_G,_C,_D,T),T).
@@ -1022,9 +1011,6 @@ validTerm(rsmThrw(Lc,F,_TkNm,E,_),_,D) :-
   validTerm(F,Lc,D),
   validTerm(E,Lc,D).
 validTerm(susp(Lc,T,E,_),_,D) :-
-  validTerm(T,Lc,D),
-  validTerm(E,Lc,D).
-validTerm(rtire(Lc,T,E,_),_,D) :-
   validTerm(T,Lc,D),
   validTerm(E,Lc,D).
 validTerm(error(Lc,M),_,D) :-

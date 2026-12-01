@@ -149,8 +149,6 @@ star.compiler.inline{
     }
     | .cSusp(Lc,T,M,Tp) =>
       .cSusp(Lc,simplifyExp(T,Map,Depth),simplifyExp(M,Map,Depth),Tp)
-    | .cRetyr(Lc,T,M,Tp) =>
-      .cRetyr(Lc,simplifyExp(T,Map,Depth),simplifyExp(M,Map,Depth),Tp)
     | .cResum(Lc,T,M,Tp) =>
       .cResum(Lc,simplifyExp(T,Map,Depth),simplifyExp(M,Map,Depth),Tp)
     | .cRsmThrw(Lc,F,Tk,E,Tp) =>

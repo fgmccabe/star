@@ -170,8 +170,6 @@ star.compiler.macro{
     mkSuspend(Lc,macroTerm(T),macroTerm(M)).
   examineAction(A) where (Lc,T,M) ?= isResume(A) =>
     mkResume(Lc,macroTerm(T),macroTerm(M)).
-  examineAction(A) where (Lc,T,M) ?= isRetire(A) =>
-    mkRetire(Lc,macroTerm(T),macroTerm(M)).
   examineAction(A) where (Lc,O,Els) ?= isRoundTerm(A) =>
     roundTerm(Lc,macroTerm(O),Els//macroTerm).
   examineAction(A) where isUnreachable(A) => A.
@@ -281,8 +279,6 @@ star.compiler.macro{
     mkResume(Lc,macroTerm(L),macroTerm(R)).
   examineTerm(A) where (Lc,L,R) ?= isSuspend(A) =>
     mkSuspend(Lc,macroTerm(L),macroTerm(R)).
-  examineTerm(A) where (Lc,L,R) ?= isRetire(A) =>
-    mkRetire(Lc,macroTerm(L),macroTerm(R)).
   examineTerm(A) where (Lc,S) ?= isFiberTerm(A) =>
     mkFiberTerm(Lc,macroAction(S)).
   examineTerm(A) where (Lc,S) ?= isGenerator(A) =>

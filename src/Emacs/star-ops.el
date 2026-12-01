@@ -97,7 +97,6 @@
   ("raises" ( (prefix 950 949)))
   ("ref" ( (prefix 899 898)))
   ("resume" ( (infix 898 899 898)))
-  ("retire" ( (prefix 899 898) (infix 898 899 898)))
   ("return" ( (prefix 930 929)))
   ("show" ( (prefix 1240 1239)))
   ("suspend" ( (prefix 899 898) (infix 898 899 898)))
@@ -167,7 +166,6 @@
 "raises"
 "ref"
 "resume"
-"retire"
 "suspend"
 "then"
 "throw"

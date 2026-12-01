@@ -65,7 +65,7 @@
 	      isTry/4,mkTry/4,
 	      isThrow/3,mkThrow/3,
 	      isThrows/4,mkThrows/4,
-	      isResume/4,mkResume/4,isSuspend/4,mkSuspend/4,isRetire/4,mkRetire/4,
+	      isResume/4,mkResume/4,isSuspend/4,mkSuspend/4,
 	      isResumeThrow/4,mkResumeThrow/4,
 	      isThunk/3,mkThunk/3,isThunkRef/3,mkThunkRef/3,
 	      isDynamic/4,mkDynamic/4,
@@ -1049,14 +1049,6 @@ isSuspend(A,Lc,name(Lc,"this"),M) :-
 
 mkSuspend(Lc,T,M,A) :-
   binary(Lc,"suspend",T,M,A).
-
-isRetire(A,Lc,T,M) :-
-  isBinary(A,Lc,"retire",T,M),!.
-isRetire(A,Lc,name(Lc,"this"),M) :-
-  isUnary(A,Lc,"retire",M).
-
-mkRetire(Lc,T,M,A) :-
-  binary(Lc,"retire",T,M,A).
 
 isThunk(A,Lc,Th) :-
   isUnary(A,Lc,"$$",Th).

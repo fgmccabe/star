@@ -95,7 +95,6 @@ star.compiler.rewrite{
     | .cRsmThrw(Lc,F,Tk,E,Tp) => .cRsmThrw(Lc,rwTerm(F,Mp,ExtFn),
 	rwTerm(Tk,Mp,ExtFn),rwTerm(E,Mp,ExtFn),Tp)
     | .cSusp(Lc,T,M,Tp) => .cSusp(Lc,rwTerm(T,Mp,ExtFn),rwTerm(M,Mp,ExtFn),Tp)
-    | .cRetyr(Lc,T,M,Tp) => .cRetyr(Lc,rwTerm(T,Mp,ExtFn),rwTerm(M,Mp,ExtFn),Tp)
     | .cVarNme(Lc,N,V,E) => .cVarNme(Lc,N,rwTerm(V,Mp,ExtFn),rwTerm(E,Mp,ExtFn))
     | .cValof(Lc,A,Tp) => .cValof(Lc,rwAct(A,Mp,ExtFn),Tp)
     | .cAbort(Lc,Ms) => .cAbort(Lc,Ms)

@@ -131,8 +131,6 @@ interpretation.
 |`+++raises+++` | 950 | non-associative prefix | can throw an exception
 |`+++ref+++` | 899 | non-associative prefix | reference type/cell
 |`+++resume+++` | 899 | non-associative infix | resume task
-|`+++retire+++` | 899 | non-associative prefix | retire task
-|`+++retire+++` | 899 | non-associative infix | retire task
 |`+++return+++` | 930 | non-associative prefix | wrap value in monad
 |`+++show+++` | 1240 | non-associative prefix | display debug message
 |`+++suspend+++` | 899 | non-associative prefix | suspend task
@@ -232,7 +230,6 @@ interpretation.
 |`+++raises+++`
 |`+++ref+++`
 |`+++resume+++`
-|`+++retire+++`
 |`+++suspend+++`
 |`+++then+++`
 |`+++throw+++`
