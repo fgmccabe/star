@@ -38,14 +38,38 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       pc = nextPc;
       continue;
     }
-    case sCall:
-    case sEscape: {
+    case sCall: {
       int32 arity = operand(2);
       int32 nextPc = pc + arity + 3;
 
       for (int32 ax = 0; ret == Ok && ax < arity; ax++)
         ret = recordVariableUse(analysis, scope, operand(3+ax), nextPc);
 
+      setSafePoint(analysis, nextPc);
+      pc = nextPc;
+      continue;
+    }
+    case sEscape: {
+      int32 arity = operand(3);
+      int32 nextPc = pc + arity + 4;
+
+      for (int32 ax = 0; ret == Ok && ax < arity; ax++)
+        ret = recordVariableUse(analysis, scope, operand(4 + ax), nextPc);
+
+      recordVariableStart(analysis, scope, operand(2), local, nextPc, nextPc);
+      setSafePoint(analysis, nextPc);
+      pc = nextPc;
+      continue;
+    }
+    case sEscapeX: {
+      int32 arity = operand(4);
+      int32 nextPc = pc + arity + 5;
+
+      ret = recordVariableUse(analysis, scope, operand(2), nextPc);
+      for (int32 ax = 0; ret == Ok && ax < arity; ax++)
+        ret = recordVariableUse(analysis, scope, operand(5 + ax), nextPc);
+
+      recordVariableStart(analysis, scope, operand(3), local, nextPc, nextPc);
       setSafePoint(analysis, nextPc);
       pc = nextPc;
       continue;
@@ -83,16 +107,6 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
     case sRSP: {
       int32 nextPc = pc + 2;
       recordVariableStart(analysis, scope, operand(1), local, nextPc, nextPc);
-      pc = nextPc;
-      continue;
-    }
-    case sRSX: {
-      // operand(1) is the try-token local - an ordinary use, no static
-      // scope to mark (the throw target is now resolved dynamically, at
-      // runtime, possibly in a different activation or stack entirely).
-      int32 nextPc = pc + 3;
-      ret = recordVariableUse(analysis, scope, operand(1), nextPc);
-      recordVariableStart(analysis, scope, operand(2), local, nextPc, nextPc);
       pc = nextPc;
       continue;
     }
@@ -341,7 +355,7 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
     }
     case sIDiv:
     case sIMod: {
-      // operand(1) is now the try-token local (see sRSX)
+      // operand(1) is the try-token local
       int32 nextPc = pc + 5;
       recordVariableStart(analysis, scope, operand(2), local, nextPc, nextPc);
       tryRet(recordVariableUse(analysis, scope, operand(1), nextPc));
@@ -403,7 +417,7 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
     }
     case sFDiv:
     case sFMod: {
-      // operand(1) is now the try-token local (see sRSX)
+      // operand(1) is the try-token local
       int32 nextPc = pc + 5;
       recordVariableStart(analysis, scope, operand(2), local, nextPc, nextPc);
       tryRet(recordVariableUse(analysis, scope, operand(1), nextPc));

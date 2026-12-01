@@ -219,23 +219,6 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       pc = nextPc;
       continue;
     }
-    case sRSX: {
-      int32 insWidth = 3;
-      int32 nextPc = pc + insWidth;
-      if (!initedLocal(&ctx, operand(1)))
-        return verifyError(&ctx, ".%d: try token var %d not inited", pc, operand(1));
-
-      int32 callRsltVr = operand(2);
-      if (!validTarget(&ctx, callRsltVr))
-        return verifyError(&ctx, "%d: result variable %d already assigned at %d", pc, callRsltVr,
-                           localInitedPC(&ctx, callRsltVr));
-
-      initLocal(&ctx, pc, callRsltVr);
-      if (isLastPC(nextPc, limit))
-        return verifyError(&ctx, ".%d: RSX should not be last instruction in block", pc);
-      pc = nextPc;
-      continue;
-    }
     case sTCall: {
       int32 constant = operand(1);
       if (!isDefinedConstant(constant))
@@ -317,20 +300,58 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
 
       if (esc == Null)
         return verifyError(&ctx, ".%d: invalid escape code: %d", pc, escNo);
+      int32 dstVr = operand(2);
       int32 arity = escapeArity(esc);
-      if (arity != operand(2))
+      if (arity != operand(3))
         return verifyError(&ctx, ".%d: invalid number of arguments: %d", pc, esc);
 
-      int32 insWidth = arity + 3;
+      int32 insWidth = arity + 4;
 
       for (int32 ix = 0; ix < arity; ix++) {
-        int32 argVr = code[pc + 3 + ix].op.ltrl;
+        int32 argVr = code[pc + 4 + ix].op.ltrl;
         if (!initedLocal(&ctx, argVr))
           return verifyError(&ctx, ".%d: argument %d (local %d) not initialized", pc, ix, argVr);
       }
 
+      if (!validTarget(&ctx, dstVr))
+        return verifyError(&ctx, "%d: result variable %d already assigned at %d", pc, dstVr,
+                           localInitedPC(&ctx, dstVr));
+      initLocal(&ctx, pc, dstVr);
+
       if (isLastPC(pc + insWidth, limit))
         return verifyError(&ctx, ".%d: Escape should not be last instruction in block", pc);
+      pc += insWidth;
+      continue;
+    }
+    case sEscapeX: {
+      int32 escNo = operand(1);
+      escapePo esc = getEscape(escNo);
+
+      if (esc == Null)
+        return verifyError(&ctx, ".%d: invalid escape code: %d", pc, escNo);
+      int32 tokVr = operand(2);
+      if (!initedLocal(&ctx, tokVr))
+        return verifyError(&ctx, ".%d: try token var %d not inited", pc, tokVr);
+      int32 dstVr = operand(3);
+      int32 arity = escapeArity(esc);
+      if (arity != operand(4))
+        return verifyError(&ctx, ".%d: invalid number of arguments: %d", pc, esc);
+
+      int32 insWidth = arity + 5;
+
+      for (int32 ix = 0; ix < arity; ix++) {
+        int32 argVr = code[pc + 5 + ix].op.ltrl;
+        if (!initedLocal(&ctx, argVr))
+          return verifyError(&ctx, ".%d: argument %d (local %d) not initialized", pc, ix, argVr);
+      }
+
+      if (!validTarget(&ctx, dstVr))
+        return verifyError(&ctx, "%d: result variable %d already assigned at %d", pc, dstVr,
+                           localInitedPC(&ctx, dstVr));
+      initLocal(&ctx, pc, dstVr);
+
+      if (isLastPC(pc + insWidth, limit))
+        return verifyError(&ctx, ".%d: EscapeX should not be last instruction in block", pc);
       pc += insWidth;
       continue;
     }

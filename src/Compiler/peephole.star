@@ -37,15 +37,14 @@ star.compiler.peephole{
   vrRead(Vr,.iEntry(As,_)) => Vr .<. As.
   vrRead(Vr,.iCall(_,As)) => Vr .<. As.
   vrRead(Vr,.iTCall(_,As)) => Vr .<. As.
-  vrRead(Vr,.iEscape(_,As)) => Vr .<. As.
+  -- Escapes have side effects; keep their destination var live in LcMp.
+  vrRead(Vr,.iEscape(_,V,As)) => V==Vr || Vr .<. As.
+  vrRead(Vr,.iEscapeX(_,K,V,As)) => K==Vr || V==Vr || Vr .<. As.
   vrRead(Vr,.iOCall(O,As)) => O==Vr || Vr .<. As.
   vrRead(Vr,.iTOCall(O,As)) => O==Vr || Vr .<. As.
   vrRead(Vr,.iHalt(V)) => V==Vr.
   vrRead(Vr,.iAbort(_,V)) => V==Vr.
   vrRead(Vr,.iRet(V)) => V==Vr.
-  -- V counts as read as well as written: the instruction is the exception check,
-  -- so dropping it when nobody wants the value would lose the check too
-  vrRead(Vr,.iRSX(K,V)) => K==Vr || V==Vr.
   vrRead(Vr,.iThrow(K,V)) => K==Vr || V==Vr.
   vrRead(Vr,.iPopTry(K)) => K==Vr.
   vrRead(Vr,.iTry(E,K,Is)) => E==Vr || K==Vr || varRead(Vr,Is).
@@ -122,7 +121,6 @@ star.compiler.peephole{
   vrRead(_,_) default => .false.
 
   vrWrite(Vr,.iRSP(V)) => V==Vr.
-  vrWrite(Vr,.iRSX(_,V)) => V==Vr.
   vrWrite(Vr,.iTry(E,K,_)) => E==Vr || K==Vr.
   vrWrite(Vr,.iBlock(Vrs,_)) => Vr .<. Vrs.
   vrWrite(Vr,.iFiber(V,_)) => V==Vr.
@@ -265,8 +263,7 @@ star.compiler.peephole{
   lblReferenced(Lb,[.iCFlt(_,Lb,_),.._]) => .true.
   lblReferenced(Lb,[.iCLit(_,Lb,_),.._]) => .true.
   lblReferenced(Lb,[.iCLbl(_,Lb,_),.._]) => .true.
-  -- No iRSX or div/mod clauses: the first operand of each is a resolved
-  -- local-var try token now, not a block label -- see vrRead above.
+  -- iEscapeX and div/mod take a local-var try token, not a block label.
   lblReferenced(Lb,[.iLbl(_,I),..Ins]) =>
     lblReferenced(Lb,[I]) || lblReferenced(Lb,Ins).
   lblReferenced(Lb,[.iBlock(_,I),..Ins]) =>

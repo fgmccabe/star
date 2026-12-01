@@ -13,10 +13,10 @@ typedef enum {
     sCall = 2,
     sOCall = 3,
     sEscape = 4,
-    sTCall = 5,
-    sTOCall = 6,
-    sRSP = 7,
-    sRSX = 8,
+    sEscapeX = 5,
+    sTCall = 6,
+    sTOCall = 7,
+    sRSP = 8,
     sEntry = 9,
     sRtn = 10,
     sRet = 11,
@@ -97,10 +97,10 @@ static char *ssaOpNames[] = {
       "Call",
       "OCall",
       "Escape",
+      "EscapeX",
       "TCall",
       "TOCall",
       "RSP",
-      "RSX",
       "Entry",
       "Rtn",
       "Ret",
@@ -172,7 +172,7 @@ static char *ssaOpNames[] = {
       "dBug"};
 
 #ifndef OPCODE_SIGNATURE
-#define OPCODE_SIGNATURE 1392469322623726090
+#define OPCODE_SIGNATURE 2287452774857419342
 #endif
 
 typedef enum {

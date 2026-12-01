@@ -91,16 +91,6 @@ PC += operand(3);                                   \
 #define operand(i) ((PC+(i))->op.ltrl)
 #define tgtOp(PC,i) ((PC+(i))->op.ltrl)
 
-// Exception handling: `pushTryFrame`/`findAndUnwindTry` (declared in
-// stack.h, defined in stack.c, operating on P->stk directly so they're
-// callable from JIT-generated code too - same pattern as
-// attachStack/detachStack) implement a dynamic token-identified throw/catch:
-// a `Try` pushes a token-identified try-frame; `Throw`/an abnormal `RSX`/a
-// throwing arithmetic op dynamically unwind to the matching one from
-// anywhere in its dynamic extent - including from a deeper call that never
-// itself declares "I throw" - rather than the old per-frame,
-// lexically-resolved `RSX`/`XRet` status-check chain. From the interpreter,
-// wrap each call in saveRegisters()/restoreRegisters(), exactly like
-// sSuspend/sResume already do around detachStack/attachStack.
+// Dynamic token-identified exception handling via pushTryFrame/findAndUnwindTry (stack.c).
 
 #endif //EVALP_H

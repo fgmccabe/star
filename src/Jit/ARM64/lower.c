@@ -29,9 +29,8 @@
 /* Lower Star VM code to Arm64 code */
 /*
 * X0-X7 = argument registers & scratch registers
-* X10 = return status
-* X11 = return value
-* X8-X9 = Temporary registers
+* X8-X9, X11 = temporary registers
+* X10 = return value (RTV)
 * X12 = Constants vector
 * AG = X13 = args pointer
 * STK = X14 = current stack structure pointer
@@ -116,7 +115,6 @@ static void unwindDivZero(codeGenPo state, int32 pc, int32 livePc, int32 tokVar)
   getIntVal(jit, X17);
   invokeIntrinsic(state, pc, livePc, (runtimeFn)findAndUnwindTry, 3,
                   (FlexOp[]){RG(PR), RG(X17), constantFlex(divZeroIndex)}, True, 1, (FlexOp[]){RG(RTV)});
-  mov(RTS, IM(Normal));
   ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
   br(X16);
   RestoreFrameState(state);
@@ -290,26 +288,87 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       continue;
     }
     case sEscape: {
-      int32 insSize = opand(2) + 3;
-      int32 nextPc = pc + insSize;
       int32 escNo = opand(1);
+      int32 dstVar = opand(2);
+      int32 arity = opand(3);
+      int32 insSize = arity + 4;
+      int32 nextPc = pc + insSize;
       escapePo esc = getEscape(escNo);
-      int32 arity = escapeArity(esc);
-      assert(arity==opand(2));
+      assert(arity == escapeArity(esc));
 
-      int32 tgtOff = loadEscapeArguments(state, pc, nextPc, arity, pc + 3);
+      int32 tgtOff = loadEscapeArguments(state, pc, nextPc, arity, pc + 4);
       stashEngineState(state->jit, tgtOff, fixedRegSet(X16));
       adjustAG(state, pc, tgtOff);
       registerMap saveMap = criticalRegs();
       saveRegisters(ctx, saveMap);
-      mov(X16, IM((integer) escapeCode(esc)));
+      mov(X16, IM((integer)escapeCode(esc)));
       blr(X16);
-      mov(RTS, RG(X0));
+      mov(X16, RG(X0));
       mov(RTV, RG(X1));
       restoreRegisters(ctx, saveMap);
       loadCGlobal(ctx, CO, &constAnts);
       unstashEngineState(state->jit);
-      dropArguments(state, pc + insSize);
+      dropArguments(state, nextPc);
+
+      codeLblPo escOk = newLabel(ctx);
+      cbz_w(X16, escOk);
+      bailOut(state, pc, unhandledExceptionCode);
+
+      bind(escOk);
+      localVarPo tgt = localTarget(state, nextPc, dstVar);
+      storeVar(state, nextPc, RG(RTV), tgt);
+      if (!registerInUse(state, RG(RTV)))
+        releaseReg(jit, RTV);
+
+      pc = nextPc;
+      continue;
+    }
+    case sEscapeX: {
+      int32 escNo = opand(1);
+      int32 tokVar = opand(2);
+      int32 dstVar = opand(3);
+      int32 arity = opand(4);
+      int32 insSize = arity + 5;
+      int32 nextPc = pc + insSize;
+      escapePo esc = getEscape(escNo);
+      assert(arity == escapeArity(esc));
+
+      // Unbox and save try token across the C call.
+      loadRegister(state, X17, localFlex(state, pc, tokVar));
+      getIntVal(jit, X17);
+      stp(X17, XZR, PRX(SP, -16));
+
+      int32 tgtOff = loadEscapeArguments(state, pc, nextPc, arity, pc + 5);
+      stashEngineState(state->jit, tgtOff, fixedRegSet(X16));
+      adjustAG(state, pc, tgtOff);
+      registerMap saveMap = criticalRegs();
+      saveRegisters(ctx, saveMap);
+      mov(X16, IM((integer)escapeCode(esc)));
+      blr(X16);
+      mov(X16, RG(X0));
+      mov(RTV, RG(X1));
+      restoreRegisters(ctx, saveMap);
+      ldp(X17, X0, PSX(SP, 16));
+      loadCGlobal(ctx, CO, &constAnts);
+      unstashEngineState(state->jit);
+      dropArguments(state, nextPc);
+
+      codeLblPo escOk = newLabel(ctx);
+      cbz_w(X16, escOk);
+      {
+        SaveFrameState(state);
+        invokeIntrinsic(state, nextPc, nextPc, (runtimeFn)findAndUnwindTry, 3,
+                        (FlexOp[]){RG(PR), RG(X17), RG(RTV)}, True, 1, (FlexOp[]){RG(RTV)});
+        ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
+        br(X16);
+        RestoreFrameState(state);
+      }
+
+      bind(escOk);
+      localVarPo tgt = localTarget(state, nextPc, dstVar);
+      storeVar(state, nextPc, RG(RTV), tgt);
+      if (!registerInUse(state, RG(RTV)))
+        releaseReg(jit, RTV);
 
       pc = nextPc;
       continue;
@@ -332,50 +391,11 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     }
     case sRSP: {
       int32 insSize = 2;
-      codeLblPo rsltOk = newLabel(ctx);
-      cbz_w(RTS, rsltOk);
-
-      bailOut(state, pc, unhandledExceptionCode);
-
-      bind(rsltOk);
       localVarPo tgt = localTarget(state, pc, opand(1));
-      storeVar(state, pc,RG(RTV), tgt);
+      storeVar(state, pc, RG(RTV), tgt);
 
-      if (!registerInUse(state, RG(RTV))) {
-        releaseReg(jit,RTS);
-        releaseReg(jit,RTV);
-      }
-      pc += insSize;
-      continue;
-    }
-    case sRSX: {
-      int32 insSize = 3;
-      codeLblPo rsltOk = newLabel(ctx);
-      cbz_w(RTS, rsltOk);
-
-      {
-        SaveFrameState(state); // unwind never falls through
-        FlexOp tokSrc = localFlex(state, pc, opand(1));
-        loadRegister(state, X17, tokSrc); // X17 avoids aliasing RTV (X10)
-        getIntVal(jit, X17);
-
-        invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)findAndUnwindTry, 3,
-                        (FlexOp[]){RG(PR), RG(X17), RG(RTV)}, True, 1, (FlexOp[]){RG(RTV)});
-        mov(RTS, IM(Normal));
-        ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
-        br(X16);
-        RestoreFrameState(state);
-      }
-
-      bind(rsltOk);
-      localVarPo tgt = localTarget(state, pc, opand(2));
-      storeVar(state, pc,RG(RTV), tgt);
-      if (!registerInUse(state, RG(RTV))) {
-        // Special case for the RTS/RTV registers
-        releaseReg(jit,RTS);
-        releaseReg(jit,RTV);
-      }
-
+      if (!registerInUse(state, RG(RTV)))
+        releaseReg(jit, RTV);
       pc += insSize;
       continue;
     }
@@ -390,7 +410,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       ldr(X16, OF(FP, OffsetOf(StackFrame, link)));
       // Drop frame
       sub(FP, FP, IM(sizeof(StackFrame)));
-      mov(RTS, IM(Normal));
       br(X16);
 
       pc += insSize;
@@ -406,7 +425,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       // Drop frame
       sub(FP, FP, IM(sizeof(StackFrame)));
       loadRegister(state, RTV, constantFlex(voidIndex));
-      mov(RTS, IM(Normal));
       br(X16);
       pc += insSize;
       continue;
@@ -522,7 +540,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
 
       invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)findAndUnwindTry, 3,
                       (FlexOp[]){RG(PR), RG(X17), valSrc}, True, 1, (FlexOp[]){RG(RTV)});
-      mov(RTS, IM(Normal));
       ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
       br(X16);
       RestoreFrameState(state);
@@ -764,7 +781,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       releaseReg(jit, glb);
 
       codeLblPo haveContent = newLabel(ctx);
-      mov(RTS, IM(0));
       cbnz(RTV, haveContent);
 
       labelPo glbLbl = declareLbl(globalVarName(glbVr), 0, 0);
@@ -1341,14 +1357,14 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       str(tmp, OF(STK, OffsetOf(StackRecord, pc)));
 
       loadRegister(state, tmp, localFlex(state, pc, opand(2)));
-      stp(tmp, XZR, PRX(SP,-16)); // tmp and xzr are going to end up at RTV and RTS
+      stp(tmp, XZR, PRX(SP, -16)); // preserve event value for RTV
       releaseReg(jit, tmp);
 
       invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)detachStack, 2, (FlexOp[]){
                         RG(PR), localFlex(state, pc, opand(1))
                       }, True, 0, (FlexOp[]){});
 
-      ldp(RTV, RTS, PSX(SP,16));
+      ldp(RTV, X16, PSX(SP, 16));
       ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
       br(X16);
       bind(rtn);
@@ -1364,13 +1380,13 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       str(tmp, OF(STK, OffsetOf(StackRecord, pc)));
 
       loadRegister(state, tmp, localFlex(state, pc, opand(2)));
-      stp(tmp, XZR, PRX(SP,-16)); // tmp and xzr are going to end up at RTV and RTS
+      stp(tmp, XZR, PRX(SP, -16)); // preserve event value for RTV
       releaseReg(jit, tmp);
 
       invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)attachStack, 2, (FlexOp[]){
                         RG(PR), localFlex(state, pc, opand(1))
                       }, True, 0, (FlexOp[]){});
-      ldp(RTV, RTS, PSX(SP,16));
+      ldp(RTV, X16, PSX(SP, 16));
       ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
       br(X16);
       bind(rtn);
@@ -1396,8 +1412,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
                         localFlex(state, pc, opand(3))
                       }, True, 1, (FlexOp[]){RG(RTV)});
       releaseReg(jit, tokReg);
-      // The handler's own RSP, not this instruction, consumes RTV/RTS.
-      mov(RTS, IM(Normal));
       ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
       br(X16);
       bind(rtn);
@@ -1407,10 +1421,10 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     case sUnderflow: {
       int32 insSize = 1;
       // underflow from current stack
-      stp(RTV, RTS, PRX(SP,-16));
-      invokeIntrinsic(state, pc, pc, (runtimeFn)detachDropStack, 2, (FlexOp[]){RG(PR),RG(STK)}, False, 0,
+      stp(RTV, XZR, PRX(SP, -16));
+      invokeIntrinsic(state, pc, pc, (runtimeFn)detachDropStack, 2, (FlexOp[]){RG(PR), RG(STK)}, False, 0,
                       (FlexOp[]){});
-      ldp(RTV, RTS, PSX(SP,16));
+      ldp(RTV, X16, PSX(SP, 16));
       ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
       br(X16);
       pc += insSize;
@@ -2274,7 +2288,6 @@ ValueReturn invokeJitMethod(enginePo P, methodPo mtd) {
   int64 argCount = (numArgRegisters - arity) << 2;
   ptrPo exitSP = stk->sp + arity - 1;
 
-  int32 ret = Normal;
   termPo val = voidEnum;
 
   asm("stp x29,x30, [sp, #-16]!\n"
@@ -2305,12 +2318,11 @@ ValueReturn invokeJitMethod(enginePo P, methodPo mtd) {
     "str x29, [x14,#%c[fpOff]]\n"
     "ldp x17,x19, [sp], #16\n"
     "ldp x12,x13, [sp], #16\n"
-    "mov %w[ret], w11\n"
     "mov %[val], x10\n"
     "ldp x10,x11, [sp], #16\n"
     "ldp x8,x9, [sp], #16\n"
     "ldp x29,x30, [sp], #16\n"
-    : [ret] "=r"(ret), [val] "=r" (val)
+    : [val] "=r" (val)
     : [process]"r"(P), [stk] "r"(stk), [code] "r"(code), [ag] "m"(stk->args), [argcount] "r" (argCount),
     [constants] "r"(constAnts),[fp] "m"(stk->fp),
     [argsOff] "i" (OffsetOf(StackRecord, args)), [fpOff] "i" (OffsetOf(StackRecord, fp))
@@ -2318,5 +2330,5 @@ ValueReturn invokeJitMethod(enginePo P, methodPo mtd) {
     "memory");
 
   P->stk->sp = exitSP;
-  return (ValueReturn){.value = val, .status = ret};
+  return (ValueReturn){.value = val, .status = Normal};
 }

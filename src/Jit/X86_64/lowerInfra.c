@@ -361,9 +361,9 @@ void invokeIntrinsic(codeGenPo state, int32 pc, int32 livePc, runtimeFn fn, int3
 
   ArgSpec rsltOps[rsCnt];
   if (rsCnt > 0) {
-    rsltOps[0] = argSpec(RG(RTS), results[0]);
+    rsltOps[0] = argSpec(RG(RAX), results[0]);
     if (rsCnt > 1) {
-      rsltOps[1] = argSpec(RG(RTV), results[1]);
+      rsltOps[1] = argSpec(RG(RDX), results[1]);
     }
   }
   shuffleVars(state->jit, rsltOps, rsCnt, &state->jit->freeRegs);
@@ -488,7 +488,6 @@ void stackCheck(codeGenPo state, int32 pc, int32 arity, int32 lcls) {
   codeLblPo okLbl = newLabel(ctx);
   int32 delta = (arity + lcls + (int32)(FrameCellCount + FrameCellCount)) * pointerSize;
   registerMap savedFree = jit->freeRegs;
-  jit->freeRegs = dropReg(jit->freeRegs, RTS);
   jit->freeRegs = dropReg(jit->freeRegs, RTV);
   mcRegister tmp = findFreeReg(jit);
   jit->freeRegs = dropReg(savedFree, tmp);

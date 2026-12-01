@@ -29,7 +29,7 @@ ValueReturn run(enginePo P) {
   register ptrPo SP = STK->sp;    /* Current 'top' of stack (grows down) */
   register methodPo PROG = STK->prog;
   register ptrPo ARGS = STK->args;
-  ValueReturn RSLT; // Result variable
+  termPo RSLT = voidEnum; // Result register
 
   for (;;) {
     pcCount++; /* increment total number of executed */
@@ -92,7 +92,7 @@ ValueReturn run(enginePo P) {
 #endif
 
         saveRegisters();
-        RSLT = invokeJitMethod(P, mtd);
+        RSLT = invokeJitMethod(P, mtd).value;
         restoreRegisters();
         PC = nextPc;
       }
@@ -152,10 +152,11 @@ ValueReturn run(enginePo P) {
     }
 
     case sEscape: {
-      /* call escape */
-      int32 escNo = operand(1); /* escape number */
-      int32 arity = operand(2);
-      int32 insSize = arity + 3;
+      /* call non-throwing escape */
+      int32 escNo = operand(1);
+      int32 dst = operand(2);
+      int32 arity = operand(3);
+      int32 insSize = arity + 4;
 
 #ifndef NDEBUG
       if (collectStats)
@@ -166,30 +167,31 @@ ValueReturn run(enginePo P) {
       saveRegisters();
       assert(heap.topRoot == 0);
 
+      ValueReturn res;
       switch (arity) {
       case 6:
-        RSLT = ((escValue6)(esc->direct))(P,varble(operand(3)),varble(operand(4)),varble(operand(5)),
-                                          varble(operand(6)), varble(operand(7)),varble(operand(8)));
+        res = ((escValue6)(esc->direct))(P, varble(operand(4)), varble(operand(5)), varble(operand(6)),
+                                         varble(operand(7)), varble(operand(8)), varble(operand(9)));
         break;
       case 5:
-        RSLT = ((escValue5)(esc->direct))(P,varble(operand(3)),varble(operand(4)),varble(operand(5)),
-                                          varble(operand(6)), varble(operand(7)));
+        res = ((escValue5)(esc->direct))(P, varble(operand(4)), varble(operand(5)), varble(operand(6)),
+                                         varble(operand(7)), varble(operand(8)));
         break;
       case 4:
-        RSLT = ((escValue4)(esc->direct))(P,varble(operand(3)),varble(operand(4)),varble(operand(5)),
-                                          varble(operand(6)));
+        res = ((escValue4)(esc->direct))(P, varble(operand(4)), varble(operand(5)), varble(operand(6)),
+                                         varble(operand(7)));
         break;
       case 3:
-        RSLT = ((escValue3)(esc->direct))(P,varble(operand(3)),varble(operand(4)),varble(operand(5)));
+        res = ((escValue3)(esc->direct))(P, varble(operand(4)), varble(operand(5)), varble(operand(6)));
         break;
       case 2:
-        RSLT = ((escValue2)(esc->direct))(P,varble(operand(3)),varble(operand(4)));
+        res = ((escValue2)(esc->direct))(P, varble(operand(4)), varble(operand(5)));
         break;
       case 1:
-        RSLT = ((escValue1)(esc->direct))(P,varble(operand(3)));
+        res = ((escValue1)(esc->direct))(P, varble(operand(4)));
         break;
       case 0:
-        RSLT = (esc->direct)(P);
+        res = (esc->direct)(P);
         break;
       default:
         logMsg(logFile, "unsupported escape arity %d", arity);
@@ -198,35 +200,83 @@ ValueReturn run(enginePo P) {
 
       restoreRegisters();
       assert(heap.topRoot == 0);
-      PC += insSize;
-      continue;
-    }
-    case sRSP: {
-      // Respond to a call or escape
-      if (RSLT.status == Normal) {
-        varble(operand(1)) = RSLT.value;
-        PC += 2;
+      if (res.status == Normal) {
+        varble(dst) = res.value;
+        PC += insSize;
       }
       else {
-        logMsg(logFile, "uncaught exception %T", RSLT.value);
+        logMsg(logFile, "uncaught exception %T", res.value);
         bail();
       }
       continue;
     }
-    case sRSX: {
-      // Respond to an escape that may throw
-      if (RSLT.status == Normal) {
-        varble(operand(2)) = RSLT.value;
-        PC += 3;
+    case sEscapeX: {
+      /* call throwing escape */
+      int32 escNo = operand(1);
+      int32 tok = operand(2);
+      int32 dst = operand(3);
+      int32 arity = operand(4);
+      int32 insSize = arity + 5;
+
+#ifndef NDEBUG
+      if (collectStats)
+        recordEscape(escNo);
+#endif
+
+      escapePo esc = getEscape(escNo);
+      saveRegisters();
+      assert(heap.topRoot == 0);
+
+      ValueReturn res;
+      switch (arity) {
+      case 6:
+        res = ((escValue6)(esc->direct))(P, varble(operand(5)), varble(operand(6)), varble(operand(7)),
+                                         varble(operand(8)), varble(operand(9)), varble(operand(10)));
+        break;
+      case 5:
+        res = ((escValue5)(esc->direct))(P, varble(operand(5)), varble(operand(6)), varble(operand(7)),
+                                         varble(operand(8)), varble(operand(9)));
+        break;
+      case 4:
+        res = ((escValue4)(esc->direct))(P, varble(operand(5)), varble(operand(6)), varble(operand(7)),
+                                         varble(operand(8)));
+        break;
+      case 3:
+        res = ((escValue3)(esc->direct))(P, varble(operand(5)), varble(operand(6)), varble(operand(7)));
+        break;
+      case 2:
+        res = ((escValue2)(esc->direct))(P, varble(operand(5)), varble(operand(6)));
+        break;
+      case 1:
+        res = ((escValue1)(esc->direct))(P, varble(operand(5)));
+        break;
+      case 0:
+        res = (esc->direct)(P);
+        break;
+      default:
+        logMsg(logFile, "unsupported escape arity %d", arity);
+        bail();
+      }
+
+      restoreRegisters();
+      assert(heap.topRoot == 0);
+      if (res.status == Normal) {
+        varble(dst) = res.value;
+        PC += insSize;
       }
       else {
-        integer token = integerVal(varble(operand(1)));
+        integer token = integerVal(varble(tok));
         saveRegisters();
-        termPo caught = findAndUnwindTry(P, token, RSLT.value);
+        termPo caught = findAndUnwindTry(P, token, res.value);
         restoreRegisters();
-        RSLT.value = caught;
-        RSLT.status = Normal;
+        RSLT = caught;
       }
+      continue;
+    }
+    case sRSP: {
+      // Receive result of a call, throw, or fiber transition
+      varble(operand(1)) = RSLT;
+      PC += 2;
       continue;
     }
     case sTCall: {
@@ -332,8 +382,7 @@ ValueReturn run(enginePo P) {
     };
     case sRtn: {
       /* return from procedure */
-      RSLT.value = voidEnum; /* no return value */
-      RSLT.status = Normal;
+      RSLT = voidEnum; /* no return value */
 
       assert(FP > stackFrameBase(STK));
 
@@ -349,8 +398,7 @@ ValueReturn run(enginePo P) {
     }
     case sRet: {
       /* return from function */
-      RSLT.value = varble(operand(1)); /* return value */
-      RSLT.status = Normal;
+      RSLT = varble(operand(1)); /* return value */
 
       assert(FP > stackFrameBase(STK));
 
@@ -412,8 +460,7 @@ ValueReturn run(enginePo P) {
       integer token = integerVal(varble(operand(1)));
       termPo value = varble(operand(2));
       saveRegisters();
-      RSLT.value = findAndUnwindTry(P, token, value);
-      RSLT.status = Normal;
+      RSLT = findAndUnwindTry(P, token, value);
       restoreRegisters();
       assert(SP<=ARGS);
       continue;
@@ -524,8 +571,7 @@ ValueReturn run(enginePo P) {
         check(gval != Null, "undefined global");
         check(stackRoom(1), "unexpected stack overflow");
 
-        RSLT.value = gval;
-        RSLT.status = Normal;
+        RSLT = gval;
         PC += insSize;
         continue;
       }
@@ -682,8 +728,7 @@ ValueReturn run(enginePo P) {
       if (Rhs == 0) {
         integer token = integerVal(varble(operand(1)));
         saveRegisters();
-        RSLT.value = findAndUnwindTry(P, token, divZero);
-        RSLT.status = Normal;
+        RSLT = findAndUnwindTry(P, token, divZero);
         restoreRegisters();
         continue;
       }
@@ -701,8 +746,7 @@ ValueReturn run(enginePo P) {
       if (Rhs == 0) {
         integer token = integerVal(varble(operand(1)));
         saveRegisters();
-        RSLT.value = findAndUnwindTry(P, token, divZero);
-        RSLT.status = Normal;
+        RSLT = findAndUnwindTry(P, token, divZero);
         restoreRegisters();
         continue;
       }
@@ -878,8 +922,7 @@ ValueReturn run(enginePo P) {
       if (Rhs == 0) {
         integer token = integerVal(varble(operand(1)));
         saveRegisters();
-        RSLT.value = findAndUnwindTry(P, token, divZero);
-        RSLT.status = Normal;
+        RSLT = findAndUnwindTry(P, token, divZero);
         restoreRegisters();
         continue;
       }
@@ -899,8 +942,7 @@ ValueReturn run(enginePo P) {
       if (Rhs == 0) {
         integer token = integerVal(varble(operand(1)));
         saveRegisters();
-        RSLT.value = findAndUnwindTry(P, token, divZero);
-        RSLT.status = Normal;
+        RSLT = findAndUnwindTry(P, token, divZero);
         restoreRegisters();
         continue;
       }
@@ -1000,8 +1042,7 @@ ValueReturn run(enginePo P) {
         saveRegisters();
         detachStack(P, stack);
         restoreRegisters();
-        RSLT.value = event;
-        RSLT.status = Normal;
+        RSLT = event;
         continue;
       }
     }
@@ -1019,8 +1060,7 @@ ValueReturn run(enginePo P) {
         saveRegisters();
         attachStack(P, stack);
         restoreRegisters();
-        RSLT.value = event;
-        RSLT.status = Normal;
+        RSLT = event;
         continue;
       }
     }
@@ -1041,8 +1081,7 @@ ValueReturn run(enginePo P) {
         saveRegisters();
         termPo caught = resumeThrow(P, stack, token, value);
         restoreRegisters();
-        RSLT.value = caught;
-        RSLT.status = Normal;
+        RSLT = caught;
         continue;
       }
     }

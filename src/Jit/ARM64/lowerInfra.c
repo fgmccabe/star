@@ -491,7 +491,6 @@ void stackCheck(codeGenPo state, int32 pc, int32 arity, int32 lcls) {
   codeLblPo okLbl = newLabel(ctx);
   int32 delta = (arity + lcls + (int32)(FrameCellCount + FrameCellCount)) * pointerSize;
   registerMap savedFree = jit->freeRegs;
-  jit->freeRegs = dropReg(jit->freeRegs, RTS);
   jit->freeRegs = dropReg(jit->freeRegs, RTV);
   armReg tmp = findFreeReg(jit);
   jit->freeRegs = dropReg(savedFree, tmp);

@@ -457,7 +457,7 @@ compExp(ecll(Lc,Nm,A,_Tp),OLc,RsVr,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-
   genIntrinsic(Op,RsVr,As,Thrw,noToken,Lc,Brks,Tks,Opts,L1,Lx,D1,Dx,C1,Cx).
 compExp(ecll(Lc,Nm,A,_Tp),OLc,RsVr,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-!,
   chLine(Opts,OLc,Lc,C,C0),
-  bindExpsToVars(A,Lc,As,Brks,Tks,Opts,L,Lx,D,Dx,C0,[iEscape(Nm,As),iRSP(RsVr)|Cx]).
+  bindExpsToVars(A,Lc,As,Brks,Tks,Opts,L,Lx,D,Dx,C0,[iEscape(Nm,RsVr,As)|Cx]).
 compExp(xecll(Lc,Nm,A,_Tp,Tk),OLc,RsVr,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-
   isIntrinsic(Nm,_,Op,Thrw),!,
   chLine(Opts,OLc,Lc,C,C0),
@@ -466,7 +466,7 @@ compExp(xecll(Lc,Nm,A,_Tp,Tk),OLc,RsVr,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-
 compExp(xecll(Lc,Nm,A,_Tp,Tk),OLc,RsVr,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-!,
   chLine(Opts,OLc,Lc,C,C0),
   bindExpToVar(Tk,Lc,Brks,Tks,Opts,Tkn,L,L1,D,D1,C0,C1),
-  bindExpsToVars(A,Lc,As,Brks,Tks,Opts,L1,Lx,D1,Dx,C1,[iEscape(Nm,As),iRSX(Tkn,RsVr)|Cx]).
+  bindExpsToVars(A,Lc,As,Brks,Tks,Opts,L1,Lx,D1,Dx,C1,[iEscapeX(Nm,Tkn,RsVr,As)|Cx]).
 compExp(cll(Lc,Nm,A,_Tp),OLc,RsVr,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-!,
   chLine(Opts,OLc,Lc,C,C0),
   bindExpsToVars(A,Lc,As,Brks,Tks,Opts,L,Lx,D,Dx,C0,C1),

@@ -38,11 +38,14 @@ vrRead(Vr,iCall(_,As)) :-
   is_member(Vr,As).
 vrRead(Vr,iTCall(_,As)) :-
   is_member(Vr,As).
-vrRead(Vr,iEscape(_,As)) :-
+vrRead(Vr,iEscape(_,Vr,_)).
+vrRead(Vr,iEscape(_,_,As)) :-
+  is_member(Vr,As).
+vrRead(Vr,iEscapeX(_,Vr,_,_)).
+vrRead(Vr,iEscapeX(_,_,Vr,_)).
+vrRead(Vr,iEscapeX(_,_,_,As)) :-
   is_member(Vr,As).
 % vrRead(Vr,iRSP(Vr)).
-vrRead(Vr,iRSX(Vr,_)).
-vrRead(Vr,iRSX(_,Vr)).
 vrRead(Vr,iOCall(Vr,_)).
 vrRead(Vr,iOCall(_,As)) :-
   is_member(Vr,As),!.
@@ -177,7 +180,6 @@ vrRead(Vr,iDrop(Vr)).
 vrRead(Vr,iLbl(_,I)) :- vrRead(Vr,I).
 
 vrWrite(Vr,iRSP(Vr)).
-vrWrite(Vr,iRSX(_,Vr)).
 vrWrite(Vr,iBlock(Vrs,_)) :- is_member(Vr,Vrs).
 vrWrite(Vr,iTry(_,Vr,_)).
 vrWrite(Vr,iFiber(Vr,_)).
@@ -347,8 +349,7 @@ lblReferenced(Lb,[iCInt(_,Lb,_)|_]).
 lblReferenced(Lb,[iCChar(_,Lb,_)|_]).
 lblReferenced(Lb,[iCFlt(_,Lb,_)|_]).
 lblReferenced(Lb,[iCLit(_,Lb,_)|_]).
-% No iRSX or div/mod clauses: the first operand of each is a resolved
-% local-var try token now, not a block label - see vrRead above.
+% iEscapeX and div/mod take a local-var try token, not a block label.
 lblReferenced(Lb,[iTry(_,_,I)|_]) :-
   lblReferenced(Lb,I).
 lblReferenced(Lb,[iLbl(_,I)|_]) :-

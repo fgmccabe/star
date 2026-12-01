@@ -55,8 +55,8 @@ immediate caller at the head.
 `‹tok, catchPc, P~t~, F~t~, V~t~›`, innermost first.
 
 |`R`
-|Result register holding `‹status, val›`, where
-`status ∈ {Normal, Abnormal}`.
+|Result register holding the value delivered by `Ret`, `Rtn`, `LG`, `Suspend`,
+`Resume`, or exception unwinding, consumed by the next `RSP`.
 
 |`K`
 |Attachment stack of active parent fiber handles beneath `α`.
@@ -168,40 +168,44 @@ P[PC] = TOCall c, a~0~, .., a~n-1~    H[V[c]] = clos(sym, env)
          V  := { 0 := env, 1 := V[a~0~], .., n := V[a~n-1~] } ]
 ----
 
-==== `Escape esc, a~0~, .., a~n-1~`
-Invokes system intrinsic `esc` directly without pushing a Star activation
-frame, placing its outcome in `R`:
+==== `Escape esc, x, a~0~, .., a~n-1~`
+Invokes non-throwing system intrinsic `esc` directly without pushing a Star
+activation frame, binding its result to local slot `x`:
 
 [source,subs="quotes"]
 ----
-P[PC] = Escape esc, a~0~, .., a~n-1~
-(R', H', G') = evalEscape(esc, V[a~0~], .., V[a~n-1~], H, G)
-⇒ σ → σ[ PC := PC + 1, R := R', H := H', G := G' ]
-----
+P[PC] = Escape esc, x, a~0~, .., a~n-1~
+(‹Normal, val›, H', G') = evalEscape(esc, V[a~0~], .., V[a~n-1~], H, G)
+⇒ σ → σ[ PC := PC + 1, V := V[x := val], H := H', G := G' ]
 
-==== `RSP x`
-Binds the normal return value in `R` to local slot `x`:
-
-[source,subs="quotes"]
-----
-P[PC] = RSP x    R = ‹Normal, val›
-⇒ σ → σ[ PC := PC + 1, V := V[x := val] ]
-
-P[PC] = RSP x    R = ‹Abnormal, val›
+P[PC] = Escape esc, x, a~0~, .., a~n-1~
+(‹Abnormal, val›, H', G') = evalEscape(esc, V[a~0~], .., V[a~n-1~], H, G)
 ⇒ σ → Error("uncaught exception")
 ----
 
-==== `RSX tok, x`
-Responds to a throwing `Escape`, unwinding to try-token `V[tok]` if `R` is
-abnormal (where `unwind` is defined in <<vmExceptions>>):
+==== `EscapeX esc, tok, x, a~0~, .., a~n-1~`
+Invokes throwing system intrinsic `esc`; binds its normal result to local slot
+`x`, or unwinds to try-token `V[tok]` on an abnormal outcome (where `unwind` is
+defined in <<vmExceptions>>):
 
 [source,subs="quotes"]
 ----
-P[PC] = RSX tok, x    R = ‹Normal, val›
-⇒ σ → σ[ PC := PC + 1, V := V[x := val] ]
+P[PC] = EscapeX esc, tok, x, a~0~, .., a~n-1~
+(‹Normal, val›, H', G') = evalEscape(esc, V[a~0~], .., V[a~n-1~], H, G)
+⇒ σ → σ[ PC := PC + 1, V := V[x := val], H := H', G := G' ]
 
-P[PC] = RSX tok, x    R = ‹Abnormal, val›
-⇒ σ → unwind(σ, V[tok], val)
+P[PC] = EscapeX esc, tok, x, a~0~, .., a~n-1~
+(‹Abnormal, val›, H', G') = evalEscape(esc, V[a~0~], .., V[a~n-1~], H, G)
+⇒ σ → unwind(σ[ H := H', G := G' ], V[tok], val)
+----
+
+==== `RSP x`
+Binds the value in result register `R` to local slot `x`:
+
+[source,subs="quotes"]
+----
+P[PC] = RSP x
+⇒ σ → σ[ PC := PC + 1, V := V[x := R] ]
 ----
 
 ==== `Entry ar, lcnt`
@@ -226,7 +230,7 @@ P[PC] = Rtn    F = ‹P~c~, PC~c~, V~c~› :: F'
          PC := PC~c~,
          V  := V~c~,
          F  := F',
-         R  := ‹Normal, void› ]
+         R  := void ]
 ----
 
 ==== `Ret v`
@@ -239,7 +243,7 @@ P[PC] = Ret v    F = ‹P~c~, PC~c~, V~c~› :: F'
          PC := PC~c~,
          V  := V~c~,
          F  := F',
-         R  := ‹Normal, V[v]› ]
+         R  := V[v] ]
 ----
 
 === Blocks and Loops
@@ -303,7 +307,7 @@ T = T~1~ ++ [‹tok, catchPc, P~t~, F~t~, V~t~›] ++ T~2~    tok ∉ tokens(T~1
        V  := V~t~,
        F  := F~t~,
        T  := T~2~,
-       R  := ‹Normal, val› ]
+       R  := val ]
 
 tok ∉ tokens(T)    K = p :: K'
 H[p] = fiber(active, P~p~, PC~p~, V~p~, F~p~, T~p~, •)
@@ -446,7 +450,7 @@ it in `R`):
 [source,subs="quotes"]
 ----
 P[PC] = LG glb    G[glb] = val ≠ ⊥
-⇒ σ → σ[ PC := PC + 1, R := ‹Normal, val› ]
+⇒ σ → σ[ PC := PC + 1, R := val ]
 
 P[PC] = LG glb    G[glb] = ⊥
 ⇒ σ → σ[ P  := code(glb),
@@ -683,7 +687,7 @@ H' = suspendChain(H[α := fiber(active, P, PC + 1, V, F, T, •)], S ++ [V[f]])
          F  := F~p~,
          T  := T~p~,
          K  := K',
-         R  := ‹Normal, V[e]›,
+         R  := V[e],
          H  := H' ]
 ----
 
@@ -704,7 +708,7 @@ H' = activateChain(H[α := fiber(active, P, PC + 1, V, F, T, •)], b :: S')
          F  := F~b~,
          T  := T~b~,
          K  := S' ++ (α :: K),
-         R  := ‹Normal, V[e]›,
+         R  := V[e],
          H  := H' ]
 ----
 

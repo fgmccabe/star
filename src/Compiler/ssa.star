@@ -23,11 +23,11 @@ star.compiler.ssa{
     | .iAbort(data, varNm)
     | .iCall(termLbl, cons[varNm])
     | .iOCall(varNm, cons[varNm])
-    | .iEscape(string, cons[varNm])
+    | .iEscape(string, varNm, cons[varNm])
+    | .iEscapeX(string, varNm, varNm, cons[varNm])
     | .iTCall(termLbl, cons[varNm])
     | .iTOCall(varNm, cons[varNm])
     | .iRSP(varNm)
-    | .iRSX(varNm, varNm)
     | .iEntry(cons[varNm], cons[varNm])
     | .iRtn
     | .iRet(varNm)
@@ -173,14 +173,14 @@ star.compiler.ssa{
     valis ([.intgr(2),.intgr(L1),mkTpl(findLocals(V1,Lcs))],Pc+3,Lt1);
   }
   mnem(.iOCall(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(3),findLocal(V0,Lcs),mkTpl(findLocals(V1,Lcs))],Pc+3,Lt0).
-  mnem(.iEscape(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(4),.strg(V0),mkTpl(findLocals(V1,Lcs))],Pc+3,Lt0).
+  mnem(.iEscape(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(4),.strg(V0),findLocal(V1,Lcs),mkTpl(findLocals(V2,Lcs))],Pc+4,Lt0).
+  mnem(.iEscapeX(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(5),.strg(V0),findLocal(V1,Lcs),findLocal(V2,Lcs),mkTpl(findLocals(V3,Lcs))],Pc+5,Lt0).
   mnem(.iTCall(V0, V1), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,.symb(V0));
-    valis ([.intgr(5),.intgr(L1),mkTpl(findLocals(V1,Lcs))],Pc+3,Lt1);
+    valis ([.intgr(6),.intgr(L1),mkTpl(findLocals(V1,Lcs))],Pc+3,Lt1);
   }
-  mnem(.iTOCall(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(6),findLocal(V0,Lcs),mkTpl(findLocals(V1,Lcs))],Pc+3,Lt0).
-  mnem(.iRSP(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(7),findLocal(V0,Lcs)],Pc+2,Lt0).
-  mnem(.iRSX(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(8),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iTOCall(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(7),findLocal(V0,Lcs),mkTpl(findLocals(V1,Lcs))],Pc+3,Lt0).
+  mnem(.iRSP(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(8),findLocal(V0,Lcs)],Pc+2,Lt0).
   mnem(.iEntry(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(9),.intgr(size(V0)),.intgr(size(V1))],Pc+3,Lt0).
   mnem(.iRtn, Pc,Lbls,Lt0,Lcs) => ([.intgr(10)],Pc+1,Lt0).
   mnem(.iRet(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(11),findLocal(V0,Lcs)],Pc+2,Lt0).
@@ -386,9 +386,13 @@ star.compiler.ssa{
     Pc1 = Pc0+1+1+size(V1)+1;
     valis ("#(showPc(Pc0,Sps))OCall #(V0), #(showLocals(V1))",Pc1)
   }
-  showIns(.iEscape(V0, V1), Pc0, Sps) => valof{
-    Pc1 = Pc0+1+1+size(V1)+1;
-    valis ("#(showPc(Pc0,Sps))Escape #(V0), #(showLocals(V1))",Pc1)
+  showIns(.iEscape(V0, V1, V2), Pc0, Sps) => valof{
+    Pc1 = Pc0+1+1+1+size(V2)+1;
+    valis ("#(showPc(Pc0,Sps))Escape #(V0), #(V1), #(showLocals(V2))",Pc1)
+  }
+  showIns(.iEscapeX(V0, V1, V2, V3), Pc0, Sps) => valof{
+    Pc1 = Pc0+1+1+1+1+size(V3)+1;
+    valis ("#(showPc(Pc0,Sps))EscapeX #(V0), #(V1), #(V2), #(showLocals(V3))",Pc1)
   }
   showIns(.iTCall(V0, V1), Pc0, Sps) => valof{
     Pc1 = Pc0+1+1+size(V1)+1;
@@ -401,10 +405,6 @@ star.compiler.ssa{
   showIns(.iRSP(V0), Pc0, Sps) => valof{
     Pc1 = Pc0+1+1;
     valis ("#(showPc(Pc0,Sps))RSP #(V0)",Pc1)
-  }
-  showIns(.iRSX(V0, V1), Pc0, Sps) => valof{
-    Pc1 = Pc0+1+1+1;
-    valis ("#(showPc(Pc0,Sps))RSX #(V0), #(V1)",Pc1)
   }
   showIns(.iEntry(V0, V1), Pc0, Sps) => valof{
     Pc1 = Pc0+1+1+1;
@@ -753,10 +753,23 @@ star.compiler.ssa{
   if ~ {? Vv in V1 *> varInited(Lcls0,Vv) ?} then     throw .exception("Var $(V1) in 'OCall' not inited");
     valis Lcls0
   }
-  validIns(.iEscape(V0, V1), Lcls0, Lbls) => valof{
+  validIns(.iEscape(V0, V1, V2), Lcls0, Lbls) => valof{
  if ~isEscape(V0) then   throw .exception("Unknown escape #(V0)");
-  if ~ {? Vv in V1 *> varInited(Lcls0,Vv) ?} then     throw .exception("Var $(V1) in 'Escape' not inited");
-    valis Lcls0
+   if varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'Escape' already inited");
+   Lcls1 = markInited(Lcls0,V1);
+  if ~ {? Vv in V2 *> varInited(Lcls1,Vv) ?} then     throw .exception("Var $(V2) in 'Escape' not inited");
+    valis Lcls1
+  }
+  validIns(.iEscapeX(V0, V1, V2, V3), Lcls0, Lbls) => valof{
+ if ~isEscape(V0) then   throw .exception("Unknown escape #(V0)");
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'EscapeX' not inited");
+   if varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'EscapeX' already inited");
+   Lcls1 = markInited(Lcls0,V2);
+  if ~ {? Vv in V3 *> varInited(Lcls1,Vv) ?} then     throw .exception("Var $(V3) in 'EscapeX' not inited");
+    valis Lcls1
   }
   validIns(.iTCall(V0, V1), Lcls0, Lbls) => valof{
   if ~ {? Vv in V1 *> varInited(Lcls0,Vv) ?} then     throw .exception("Var $(V1) in 'TCall' not inited");
@@ -772,14 +785,6 @@ star.compiler.ssa{
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'RSP' already inited");
    Lcls1 = markInited(Lcls0,V0);
-    valis Lcls1
-  }
-  validIns(.iRSX(V0, V1), Lcls0, Lbls) => valof{
-   if ~varInited(Lcls0, V0) then
-     throw .exception("Var #(V0) in 'RSX' not inited");
-   if varInited(Lcls0, V1) then
-     throw .exception("Var #(V1) in 'RSX' already inited");
-   Lcls1 = markInited(Lcls0,V1);
     valis Lcls1
   }
   validIns(.iEntry(V0, V1), Lcls0, Lbls) => valof{
@@ -1335,5 +1340,5 @@ star.compiler.ssa{
   hasEntryInstruction([_,..Ins]) => hasEntryInstruction(Ins).
   hasEntryInstruction([]) => .none.
 
-  public opcodeHash = 1392469322623726090.
+  public opcodeHash = 2287452774857419342.
 }

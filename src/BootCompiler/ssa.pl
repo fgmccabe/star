@@ -74,23 +74,25 @@ mnem([iOCall(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(3), Off0, LL1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocals(V1,LsMap,LL1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iEscape(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(4), strg(V0), LL1|Cd],Cdx) :-
-  findLocals(V1,LsMap,LL1),
+mnem([iEscape(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(4), strg(V0), Off1, LL2|Cd],Cdx) :-
+  findLocal(V1,LsMap,Off1),
+  findLocals(V2,LsMap,LL2),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iTCall(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(5),intgr(L0), LL1|Cd],Cdx) :-
+mnem([iEscapeX(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(5), strg(V0), Off1, Off2, LL3|Cd],Cdx) :-
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  findLocals(V3,LsMap,LL3),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iTCall(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(6),intgr(L0), LL1|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   findLocals(V1,LsMap,LL1),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iTOCall(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(6), Off0, LL1|Cd],Cdx) :-
+mnem([iTOCall(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(7), Off0, LL1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocals(V1,LsMap,LL1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iRSP(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(7), Off0|Cd],Cdx) :-
+mnem([iRSP(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(8), Off0|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iRSX(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(8), Off0, Off1|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
 mnem([iEntry(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(9), intgr(LL0), intgr(LL1)|Cd],Cdx) :-
   length(V0,LL0),
@@ -544,8 +546,11 @@ showMnem(iCall(V0, V1),Pc,sq([PcDx,ss(": "),ss("Call"),ss(" "),SS0,ss(" "),VV1])
 showMnem(iOCall(V0, V1),Pc,sq([PcDx,ss(": "),ss("OCall"),ss(" "),ss(V0),ss(" "),VV1])) :- !,
   showCallArgs(V1,VV1),
   showPc(Pc,PcDx).
-showMnem(iEscape(V0, V1),Pc,sq([PcDx,ss(": "),ss("Escape"),ss(" "),ss(V0),ss(" "),VV1])) :- !,
-  showCallArgs(V1,VV1),
+showMnem(iEscape(V0, V1, V2),Pc,sq([PcDx,ss(": "),ss("Escape"),ss(" "),ss(V0),ss(" "),ss(V1),ss(" "),VV2])) :- !,
+  showCallArgs(V2,VV2),
+  showPc(Pc,PcDx).
+showMnem(iEscapeX(V0, V1, V2, V3),Pc,sq([PcDx,ss(": "),ss("EscapeX"),ss(" "),ss(V0),ss(" "),ss(V1),ss(" "),ss(V2),ss(" "),VV3])) :- !,
+  showCallArgs(V3,VV3),
   showPc(Pc,PcDx).
 showMnem(iTCall(V0, V1),Pc,sq([PcDx,ss(": "),ss("TCall"),ss(" "),SS0,ss(" "),VV1])) :- !,
   ssTrm(V0,0,SS0),
@@ -555,8 +560,6 @@ showMnem(iTOCall(V0, V1),Pc,sq([PcDx,ss(": "),ss("TOCall"),ss(" "),ss(V0),ss(" "
   showCallArgs(V1,VV1),
   showPc(Pc,PcDx).
 showMnem(iRSP(V0),Pc,sq([PcDx,ss(": "),ss("RSP"),ss(" "),ss(V0)])) :- !,
-  showPc(Pc,PcDx).
-showMnem(iRSX(V0, V1),Pc,sq([PcDx,ss(": "),ss("RSX"),ss(" "),ss(V0),ss(" "),ss(V1)])) :- !,
   showPc(Pc,PcDx).
 showMnem(iEntry(V0, V1),Pc,sq([PcDx,ss(": "),ss("Entry"),ss(" "),VV0,ss(" "),VV1])) :- !,
   showCallArgs(V0,VV0),
@@ -736,7 +739,7 @@ shLs([],_,[]) :-!.
 shLs([L|Ls],Sep,[Sep,ss(L)|LLs]) :-
   shLs(Ls,ss(", "),LLs).
 
-ssaHash(1392469322623726090).
+ssaHash(2287452774857419342).
 
 bumpPc([Pc|Rest],[Pc1|Rest]) :- Pc1 is Pc+1.
 

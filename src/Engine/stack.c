@@ -659,8 +659,7 @@ termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
   stk->sp = tf->savedSp;
   stk->pc = tf->catchPc;
   stk->tp = tp;
-  // Delivery into the handler's local is the caller's job (RSLT/RTV+RTS,
-  // same as any call result) - we have no way to know where that is from here.
+  // Caller delivers the returned value into the handler's local (RSLT/RTV).
   return value;
 }
 

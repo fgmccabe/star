@@ -20,7 +20,6 @@
 #define STK (X14)
 #define PR (X15)
 #define RTV (X10)
-#define RTS (X11)
 
 typedef struct {
   FlexOp src;

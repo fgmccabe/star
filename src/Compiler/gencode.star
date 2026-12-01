@@ -359,9 +359,7 @@ star.compiler.gencode{
     valis []
   }
 
-  -- A throwing escape still returns its {status,value} pair; the RSX that reads
-  -- it unwinds via the token, which the caller has already bound to TkV. An
-  -- escape's own argument list never carries the token.
+  -- Throwing escapes emit EscapeX with the try token; non-throwing emit Escape.
   compEscape:(option[locn],option[locn],identifier,cons[cExp],ltipe,
     option[identifier],identifier,breakLvls,tailMode,codeCtx) => multi[insOp].
   compEscape(OLc,Lc,Nm,Args,Tp,Tk,Vr,Brks,Last,Ctx) => valof{
@@ -383,13 +381,13 @@ star.compiler.gencode{
       }
     } else if ETp?=escapeType(Nm) && _ ?= raisesType(ETp) then{
       if TkV ?= Tk then{
-	valis ArgCode++[.iEscape(Nm,AV),.iRSX(TkV,Vr)]
+	valis chLine(OLc,Lc)++ArgCode++[.iEscapeX(Nm,TkV,Vr,AV)]
       } else {
 	reportError("invoke throwing escape: #(Nm) with no raise token",Lc);
 	valis []
       }
     } else {
-      valis chLine(OLc,Lc)++ArgCode++[.iEscape(Nm,AV),.iRSP(Vr)]
+      valis chLine(OLc,Lc)++ArgCode++[.iEscape(Nm,Vr,AV)]
     }
   }
 

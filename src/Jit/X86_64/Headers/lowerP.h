@@ -24,7 +24,6 @@ static inline logical isRegisterOp(FlexOp a) { return a.mode == Reg; }
 #define AG  (R13)
 #define STK (R14)
 #define PR (R15)
-#define RTS (RAX)
 #define RTV (RDX)
 #define FP  (RBP)
 #define LR  (R11)
