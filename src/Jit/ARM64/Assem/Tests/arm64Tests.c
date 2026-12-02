@@ -706,9 +706,14 @@ static retCode test_move_no_free() {
   // Verify move(sOff<-sOff) with large dst offset and src.reg in freeRegs preserves src.reg (X0).
   move(ctx, OF(X13, 0x10000LL), OF(X0, 0), mapUnion(fixedRegSet(X0), fixedRegSet(X11)));
   load(ctx, X10, X13, 0x10000LL);
-  // Also exercise negative sOff str() (STUR encoding) into dst[5] via (X1+48)-8.
+  // Also exercise negative sOff str() (STUR) and ldr() (>255 aligned and negative) into dst[5]/dst[6].
   add(X11, X1, IM(48));
   str(X10, OF(X11, -8));
+  ldr(X10, OF(X11, -8));
+  sub(X11, X1, IM(256));
+  str(X10, OF(X11, 304)); // (X1-256)+304 == &dst[6]
+  ldr(X10, OF(X11, 304));
+  str(X10, OF(X1, 48));
 
   // Verify X0 and X1 survived intact.
   ldr(X10, OF(X0, 0));
@@ -720,7 +725,7 @@ static retCode test_move_no_free() {
   discardCtx(ctx);
 
   int64 src[2] = {0x123456789abcdef0LL, 0};
-  int64 dst[6] = {0, 0, 0, 0, 0, 0};
+  int64 dst[7] = {0, 0, 0, 0, 0, 0, 0};
   int64 res = fn(src, dst);
   tryRet(checkReslt(dst[0], 0x123456789abcdef0LL, "move sOff<-sOff zero freeRegs"));
   tryRet(checkReslt(src[1], 0x1122334455667788LL, "move sOff<-imm zero freeRegs"));
@@ -729,6 +734,7 @@ static retCode test_move_no_free() {
   tryRet(checkReslt(dst[3], 0x123456789abcdef0LL, "move sOff<-sOff large dst offset overwrote dst[3]"));
   tryRet(checkReslt(dst[4], 0x0fedcba987654321LL, "load() large offset"));
   tryRet(checkReslt(dst[5], 0x123456789abcdef0LL, "move sOff<-sOff preserved src.reg & negative str()"));
+  tryRet(checkReslt(dst[6], 0x123456789abcdef0LL, "ldr()/str() >255 aligned and negative sOff"));
   tryRet(checkReslt(res, 0x123456789abcdef0LL + 0x123456789abcdef0LL, "preserved base regs"));
   return Ok;
 }

@@ -62,8 +62,6 @@ static void mulFlex_(uint1 w, armReg Rd, armReg Rn, FlexOp S2, assemCtxPo ctx);
 
 static armReg readOperandRegister(codeGenPo state, int32 pc, FlexOp src, logical* allocated);
 
-static armReg operandRegister(codeGenPo state, int32 pc, int32 nextPc, int32 varOx, FlexOp src, armReg avoid);
-
 static void binaryIntOp(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx,
                         aluBinOpFn op);
 
@@ -592,6 +590,8 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       bind(notFound);
       {
         SaveFrameState(state); // popTryFrame aborts; this never falls through
+        if (spilledTp)
+          ldp(tpReg, XZR, PSX(SP, 16));
         invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)popTryFrame, 2,
                         (FlexOp[]){RG(PR), RG(X17)}, True, 0, (FlexOp[]){});
         RestoreFrameState(state);
@@ -1071,17 +1071,12 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       FlexOp left = localFlex(state, pc, opand(2));
       localVarPo dst = localTarget(state, pc, opand(1));
 
-      armReg a1 = findARegister(state, pc);
-      armReg tmp = findARegister(state, pc);
-      loadRegister(state, a1, left);
+      loadRegister(state, X16, left);
+      sub(X17, X16, IM(2));
+      cmp(X16, IM(0));
+      csneg(X16, X16, X17, GE);
 
-      sub(tmp, a1, IM(2));
-      cmp(a1, IM(0));
-      csneg(a1, a1, tmp, GE);
-
-      storeVar(state, pc, RG(a1), dst);
-      releaseReg(jit, tmp);
-      releaseReg(jit, a1);
+      storeVar(state, pc, RG(X16), dst);
       pc += insSize;
       continue;
     }
@@ -1152,22 +1147,17 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       continue;
     }
     case sBNot: {
-      // // L --> ~L
+      // L --> ~L
       int32 insSize = 3;
       FlexOp left = localFlex(state, pc, opand(2));
       localVarPo dst = localTarget(state, pc, opand(1));
 
-      armReg a1 = findARegister(state, pc);
-      loadRegister(state, a1, left);
+      loadRegister(state, X16, left);
+      // NOT(4v+1) = -4v-2; subtract 1 to get tagged(~v) = -4v-3.
+      mvn(X16, X16, LSL, 0);
+      sub(X16, X16, IM(1));
 
-      // NOT(x) = -x-1 for any two's complement x, so NOT(tagged(v)) = -(4v+1)-1 =
-      // -4v-2, one less than the correctly-tagged tagged(~v) = tagged(-v-1) = -4v-3.
-      // Subtract 1 afterward to correct; no untag/retag needed at all.
-      mvn(a1, a1, LSL, 0);
-      sub(a1, a1, IM(1));
-
-      storeVar(state, pc, RG(a1), dst);
-      releaseReg(jit, a1);
+      storeVar(state, pc, RG(X16), dst);
       pc += insSize;
       continue;
     }
@@ -1663,22 +1653,7 @@ armReg readOperandRegister(codeGenPo state, int32 pc, FlexOp src, logical* alloc
   return fresh;
 }
 
-// See the forward declaration comment for the safety argument. `var` is looked up via
-// localSource purely to read its liveness (desc->end); its .src is not used here since
-// `src` (already fetched by the caller via localFlex) is the same thing.
-armReg operandRegister(codeGenPo state, int32 pc, int32 nextPc, int32 varOx, FlexOp src, armReg avoid) {
-  if (isRegisterOp(src) && src.reg != avoid) {
-    localVarPo var = localSource(state, pc, varOx);
-    if (var != Null && var->desc->end <= nextPc) {
-      return src.reg; // last use of this variable -- safe to operate on its register directly
-    }
-  }
-  armReg fresh = findARegister(state, pc);
-  loadRegister(state, fresh, src);
-  return fresh;
-}
-
-// Shared shape for sIMul/sBLsl/sBLsr/sBAsr
+// Shared shape for sIMul/sBLsl/sBLsr/sBAsr (uses X16/X17 so zero freeRegs are needed).
 void binaryIntOp(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx, aluBinOpFn op) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
@@ -1686,20 +1661,18 @@ void binaryIntOp(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 lef
   FlexOp right = localFlex(state, pc, rightOx);
   localVarPo dst = localTarget(state, pc, dstOx);
 
-  armReg a1 = operandRegister(state, pc, nextPc, leftOx, left, XZR);
-  armReg a2 = operandRegister(state, pc, nextPc, rightOx, right, a1);
-  getIntVal(jit, a1);
-  getIntVal(jit, a2);
+  loadRegister(state, X16, left);
+  loadRegister(state, X17, right);
+  getIntVal(jit, X16);
+  getIntVal(jit, X17);
 
-  op(1, a1, a1, RG(a2), ctx);
+  op(1, X16, X16, RG(X17), ctx);
 
-  mkIntVal(jit, a1);
-  storeVar(state, pc, RG(a1), dst);
-  releaseReg(jit, a2);
-  releaseReg(jit, a1);
+  mkIntVal(jit, X16);
+  storeVar(state, pc, RG(X16), dst);
 }
 
-// Shared shape for sIAdd/sISub/sBAnd/sBOr/sBXor
+// Shared shape for sIAdd/sISub/sBAnd/sBOr/sBXor (uses X16/X17 so zero freeRegs are needed).
 void binaryIntOpTagged(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx,
                        aluBinOpFn op, tagFixup fixup) {
   jitCompPo jit = state->jit;
@@ -1708,28 +1681,26 @@ void binaryIntOpTagged(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int
   FlexOp right = localFlex(state, pc, rightOx);
   localVarPo dst = localTarget(state, pc, dstOx);
 
-  armReg a1 = operandRegister(state, pc, nextPc, leftOx, left, XZR);
-  armReg a2 = operandRegister(state, pc, nextPc, rightOx, right, a1);
+  armReg a1 = isRegisterOp(left) ? left.reg : (loadRegister(state, X16, left), X16);
+  armReg a2 = isRegisterOp(right) ? right.reg : (loadRegister(state, X17, right), X17);
 
-  op(1, a1, a1, RG(a2), ctx);
+  op(1, X16, a1, RG(a2), ctx);
 
   switch (fixup) {
   case tagSubOne:
-    sub(a1, a1, IM(intTg));
+    sub(X16, X16, IM(intTg));
     break;
   case tagAddOne:
-    add(a1, a1, IM(intTg));
+    add(X16, X16, IM(intTg));
     break;
   case tagOrOne:
-    orr(a1, a1, IM(intTg));
+    orr(X16, X16, IM(intTg));
     break;
   case tagNone:
     break;
   }
 
-  storeVar(state, pc, RG(a1), dst);
-  releaseReg(jit, a2);
-  releaseReg(jit, a1);
+  storeVar(state, pc, RG(X16), dst);
 }
 
 // Shared shape for sCEq/sIEq, sCLt/sILt, sCGe/sIGe
@@ -1740,25 +1711,15 @@ void binaryIntCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int3
   FlexOp right = localFlex(state, pc, rightOx);
   localVarPo dst = localTarget(state, pc, dstOx);
 
-  logical a1Fresh, a2Fresh;
-  armReg a1 = readOperandRegister(state, pc, left, &a1Fresh);
-  armReg a2 = readOperandRegister(state, pc, right, &a2Fresh);
-
+  armReg a1 = isRegisterOp(left) ? left.reg : (loadRegister(state, X16, left), X16);
+  armReg a2 = isRegisterOp(right) ? right.reg : (loadRegister(state, X17, right), X17);
   cmp(a1, RG(a2));
 
-  if (a2Fresh) releaseReg(jit, a2);
-  if (a1Fresh) releaseReg(jit, a1);
+  loadConstant(jit, trueIndex, X16);
+  loadConstant(jit, falseIndex, X17);
+  csel(X16, X16, X17, cond);
 
-  armReg fl = findARegister(state, pc);
-  armReg tr = findARegister(state, pc);
-  loadConstant(jit, trueIndex, tr);
-  loadConstant(jit, falseIndex, fl);
-
-  csel(tr, tr, fl, cond);
-
-  storeVar(state, pc, RG(tr), dst);
-  releaseReg(jit, tr);
-  releaseReg(jit, fl);
+  storeVar(state, pc, RG(X16), dst);
 }
 
 // Shared shape for sFAdd/sFSub/sFMul: load both operands as floats, apply the FP op, box
@@ -1791,26 +1752,18 @@ void binaryFloatCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, in
   FlexOp right = localFlex(state, pc, rightOx);
   localVarPo dst = localTarget(state, pc, dstOx);
 
-  logical a1Fresh, a2Fresh;
-  armReg a1 = readOperandRegister(state, pc, left, &a1Fresh);
-  armReg a2 = readOperandRegister(state, pc, right, &a2Fresh);
+  armReg a1 = isRegisterOp(left) ? left.reg : (loadRegister(state, X16, left), X16);
+  armReg a2 = isRegisterOp(right) ? right.reg : (loadRegister(state, X17, right), X17);
 
   getFltVal(jit, a1, F0);
   getFltVal(jit, a2, F1);
   fcmp(F0, F1);
-  if (a1Fresh) releaseReg(jit, a1);
-  if (a2Fresh) releaseReg(jit, a2);
 
-  armReg fl = findARegister(state, pc);
-  armReg tr = findARegister(state, pc);
-  loadConstant(jit, trueIndex, tr);
-  loadConstant(jit, falseIndex, fl);
+  loadConstant(jit, trueIndex, X16);
+  loadConstant(jit, falseIndex, X17);
+  csel(X16, X16, X17, cond);
 
-  csel(tr, tr, fl, cond);
-
-  storeVar(state, pc, RG(tr), dst);
-  releaseReg(jit, tr);
-  releaseReg(jit, fl);
+  storeVar(state, pc, RG(X16), dst);
 }
 
 void allocSmallStruct(codeGenPo state, int32 pc, int32 livePc, int32 index, integer amnt) {

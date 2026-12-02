@@ -635,10 +635,12 @@ void ldr_(uint1 w, armReg Rt, FlexOp Sn, assemCtxPo ctx) {
     encodeLdStRegX((2 | w), 0, 1, (int16)(Sn.immediate), 3, Sn.reg, Rt, ctx);
     return;
   case sOff: {
-    check(is9bit(Sn.immediate), "invalid immediate");
-    if (Sn.immediate >= 0)
-      encodeLdSt((2 | w), 0xe5, Sn.immediate >> (2 + w), Sn.reg, Rt, ctx);
+    int32 alignMask = (1 << (w + 2)) - 1;
+    if (Sn.immediate >= 0 && (Sn.immediate & alignMask) == 0 && (Sn.immediate >> (w + 2)) <= 0xfff) {
+      encodeLdSt((2 | w), 0xe5, Sn.immediate >> (w + 2), Sn.reg, Rt, ctx);
+    }
     else {
+      check(is9bit(Sn.immediate), "invalid offset (ldr)");
       encodeLdStRegUnscaled((2 | w), 0, 1, (int16)Sn.immediate, Sn.reg, Rt, ctx);
     }
     return;
