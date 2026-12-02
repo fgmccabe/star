@@ -88,10 +88,6 @@ freeVars(suspend(_,T,M,_),Ex,Q,F,Fv) :-
 freeVars(resume(_,T,M,_),Ex,Q,F,Fv) :-
   freeVars(T,Ex,Q,F,F0),
   freeVars(M,Ex,Q,F0,Fv).
-freeVars(resumeThrow(_,T,X,E,_),Ex,Q,F,Fv) :-
-  freeVars(T,Ex,Q,F,F0),
-  freeVars(X,Ex,Q,F0,F1),
-  freeVars(E,Ex,Q,F1,Fv).
 freeVars(T,_,_,F,F) :-
   locOfCanon(T,Lc),
   reportError("cannot find free vars in %s",[can(T)],Lc).

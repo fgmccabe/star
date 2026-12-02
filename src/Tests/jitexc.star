@@ -2,8 +2,6 @@ test.jitexc{
   import star.
   import star.assert.
 
-  stopped ::= .stopped.
-
   -- High register pressure (8+ live integer locals across sIDiv and sIMod without
   -- intermediate safepoints) plus div-by-zero unwind.
   divPressure:raises errorCode |= (integer,integer,integer,integer,integer,integer,integer,integer) => integer.
@@ -121,26 +119,6 @@ test.jitexc{
       valis _int_plus(1, deepTry(_int_minus(N, 1), DoThrow))
     } catch {
       | .deepBoom do valis -1
-    }
-  }
-
-  -- sResumeThrow: suspend a fiber, then throw into it via `F resume throw V`.
-  fiberCounter:(fiber[integer,integer],integer) => integer.
-  fiberCounter(F,N) => valof{
-    Nx = F suspend N;
-    valis fiberCounter(F, Nx)
-  }
-
-  resumeThrowCheck:() => string.
-  resumeThrowCheck() => valof{
-    try{
-      F = _fiber(fiberCounter);
-      V1 = F resume 1;
-      assert V1 == 1;
-      F resume throw .stopped;
-      unreachable
-    } catch {
-      .stopped do valis "stopped"
     }
   }
 
@@ -299,8 +277,6 @@ test.jitexc{
       _jit_compile("#(__pkg__)@catchThrow", 1);
       _jit_compile("#(__pkg__)@multiPopTry", 1);
       _jit_compile("#(__pkg__)@deepTry", 3);
-      _jit_compile("#(__pkg__)@fiberCounter", 2);
-      _jit_compile("#(__pkg__)@resumeThrowCheck", 0);
       _jit_compile("#(__pkg__)@rsxExact", 1);
       _jit_compile("#(__pkg__)@escXR10", 6);
       _jit_compile("#(__pkg__)@escXR10Throw", 6);
@@ -426,9 +402,6 @@ test.jitexc{
       }
     };
     assert DeepCaught;
-
-    -- sResumeThrow
-    assert resumeThrowCheck() == "stopped";
 
     -- Exact sEscapeX error payload & R10/zero-free-reg sEscapeX regression
     assert rsxExact("not_an_int") == "eINVAL";

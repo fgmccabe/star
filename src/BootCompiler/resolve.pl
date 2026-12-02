@@ -318,10 +318,6 @@ overloadTerm(try(Lc,E,TkV,H),Dict,Opts,St,Stx,try(Lc,EE,TkV,HH)) :-
 overloadTerm(throw(Lc,Tk,E,ErTp),Dict,Opts,St,Stx,throw(Lc,KK,EE,ErTp)) :-
   overloadTerm(Tk,Dict,Opts,St,St0,KK),
   overloadTerm(E,Dict,Opts,St0,Stx,EE).
-overloadTerm(resumeThrow(Lc,F,Tk,E,Tp),Dict,Opts,St,Stx,resumeThrow(Lc,FF,KK,EE,Tp)) :-!,
-  overloadTerm(F,Dict,Opts,St,St0,FF),
-  overloadTerm(Tk,Dict,Opts,St0,St1,KK),
-  overloadTerm(E,Dict,Opts,St1,Stx,EE).
 overloadTerm(T,_,_,St,St,T) :-
   locOfCanon(T,Lc),
   reportError("invalid term to resolve %s",[can(T)],Lc).

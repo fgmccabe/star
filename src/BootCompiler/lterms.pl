@@ -214,10 +214,6 @@ ssTrm(susp(_,T,E,_),Dp,sq([TT,ss(" suspend "),EE])) :-
 ssTrm(resme(_,T,E,_),Dp,sq([TT,ss(" resume "),EE])) :-
   ssTrm(T,Dp,TT),
   ssTrm(E,Dp,EE).
-ssTrm(rsmThrw(_,F,Tk,E,_),Dp,sq([FF,ss(" resume throw ["),KK,ss("] "),EE])) :-
-  ssTrm(F,Dp,FF),
-  ssTrm(Tk,Dp,KK),
-  ssTrm(E,Dp,EE).
 
 dispAct(A) :-
   display:display(lterms:ssAct(A,0)).
@@ -450,10 +446,6 @@ rewriteTerm(AQ,EX,tsk(Lc,F),tsk(Lc,FF)) :-
   rewriteTerm(AQ,EX,F,FF).
 rewriteTerm(AQ,EX,resme(Lc,T,E,Tp),resme(Lc,TT,EE,Tp)) :-
   rewriteTerm(AQ,EX,T,TT),
-  rewriteTerm(AQ,EX,E,EE).
-rewriteTerm(AQ,EX,rsmThrw(Lc,F,Tk,E,Tp),rsmThrw(Lc,FF,KK,EE,Tp)) :-!,
-  rewriteTerm(AQ,EX,F,FF),
-  rewriteTerm(AQ,EX,Tk,KK),
   rewriteTerm(AQ,EX,E,EE).
 rewriteTerm(AQ,EX,susp(Lc,T,E,Tp),susp(Lc,TT,EE,Tp)) :-
   rewriteTerm(AQ,EX,T,TT),
@@ -707,8 +699,6 @@ inTerm(setix(_,_,_,Vl),Nm) :-
   inTerm(Vl,Nm).
 inTerm(ctpl(_,Args),Nm) :-
   is_member(Arg,Args), inTerm(Arg,Nm),!.
-inTerm(rsmThrw(_,F,Tk,E,_),Nm) :-
-  (is_member(F,Nm) ; inTerm(Tk,Nm) ; inTerm(E,Nm)),!.
 inTerm(resme(_,T,_M,_),Nm) :-
   is_member(T,Nm).
 inTerm(resme(_,_T,M,_),Nm) :-
@@ -826,7 +816,6 @@ tipeOf(enum(_),voidType).
 tipeOf(ctpl(_,Args),tplType(AA)) :-
   map(Args,lterms:tipeOf,AA),!.
 tipeOf(resme(_,_,_,T),T).
-tipeOf(rsmThrw(_,_,_,_,T),T).
 tipeOf(susp(_,_,_,T),T).
 tipeOf(whr(_,E,_),T) :-
   tipeOf(E,T).
@@ -1006,9 +995,6 @@ validTerm(tsk(Lc,F),_,D) :-
   validTerm(F,Lc,D).
 validTerm(resme(Lc,T,E,_),_,D) :-
   validTerm(T,Lc,D),
-  validTerm(E,Lc,D).
-validTerm(rsmThrw(Lc,F,_TkNm,E,_),_,D) :-
-  validTerm(F,Lc,D),
   validTerm(E,Lc,D).
 validTerm(susp(Lc,T,E,_),_,D) :-
   validTerm(T,Lc,D),

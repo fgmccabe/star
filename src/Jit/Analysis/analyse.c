@@ -484,15 +484,6 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       pc = nextPc;
       continue;
     }
-    case sResumeThrow: {
-      int32 nextPc = pc + 4;
-      tryRet(recordVariableUse(analysis, scope, operand(1), nextPc));
-      tryRet(recordVariableUse(analysis, scope, operand(2), nextPc));
-      ret = recordVariableUse(analysis, scope, operand(3), nextPc);
-      setSafePoint(analysis, nextPc);
-      pc = nextPc;
-      continue;
-    }
     case sUnderflow: {
       pc++;
       continue;

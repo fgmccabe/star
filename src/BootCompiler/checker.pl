@@ -901,13 +901,6 @@ typeOfExp(A,Tp,Env,Env,suspend(Lc,T,M,Tp),Opts,Path) :-
   fiberType(Tp,MTp,FTp),
   typeOfExp(L,FTp,Env,_,T,Opts,Path),
   typeOfExp(R,MTp,Env,_,M,Opts,Path).
-typeOfExp(A,Tp,Env,Env,resumeThrow(Lc,T,over(Lc,anon(Lc,ErTp),[raises(ErTp)]),ErExp,Tp),Opts,Path) :-
-  isResumeThrow(A,Lc,F,E),!,
-  newTypeVar("Er",ErTp),
-  typeOfExp(E,ErTp,Env,_,ErExp,Opts,Path),
-  newTypeVar("R",RTp),
-  fiberType(RTp,Tp,FTp),
-  typeOfExp(F,FTp,Env,_,T,Opts,Path).
 typeOfExp(A,Tp,Env,Env,resume(Lc,T,M,Tp),Opts,Path) :-
   isResume(A,Lc,L,R),!,
   newTypeVar("M",MTp),
@@ -1147,16 +1140,6 @@ checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doExp(Lc,suspend(Lc,T,M,TTp)),Opts,Path)
   fiberType(TTp,MTp,FTp),
   typeOfExp(L,FTp,Env,_,T,Opts,Path),
   typeOfExp(R,MTp,Env,_,M,Opts,Path),
-  validLastAct(A,Lc,Tp,Last).
-checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,
-	    doExp(Lc,resumeThrow(Lc,T,over(Lc,anon(Lc,ErTp),[raises(ErTp)]),ErExp,TTp)),Opts,Path) :-
-  isResumeThrow(A,Lc,F,E),!,
-  newTypeVar("Er",ErTp),
-  typeOfExp(E,ErTp,Env,_,ErExp,Opts,Path),
-  newTypeVar("T",TTp),
-  newTypeVar("R",RTp),
-  fiberType(RTp,TTp,FTp),
-  typeOfExp(F,FTp,Env,_,T,Opts,Path),
   validLastAct(A,Lc,Tp,Last).
 checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doExp(Lc,resume(Lc,T,M,TTp)),Opts,Path) :-
   isResume(A,Lc,L,R),!,

@@ -1061,27 +1061,6 @@ ValueReturn run(enginePo P) {
         continue;
       }
     }
-    case sResumeThrow: {
-      // Resume the fiber, then throw into it. The saved PC is where we pick
-      // up if the fiber catches it and later suspends back to us.
-      int32 insSize = 4;
-      stackPo stack = C_STACK(varble(operand(1)));
-      integer token = integerVal(varble(operand(2)));
-      termPo value = varble(operand(3));
-
-      if (stackState(stack) != suspended) {
-        logMsg(logFile, "tried to resume %s stack %T", stackStateName(stackState(stack)), stack);
-        bail();
-      }
-      else {
-        PC += insSize;
-        saveRegisters();
-        termPo caught = resumeThrow(P, stack, token, value);
-        restoreRegisters();
-        RSLT = caught;
-        continue;
-      }
-    }
     case sUnderflow: {
       saveRegisters(); // Seal off the current stack
       assert(stackState(STK) == active);

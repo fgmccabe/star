@@ -48,7 +48,6 @@ star.compiler.peephole{
   vrRead(Vr,.iThrow(K,V)) => K==Vr || V==Vr.
   vrRead(Vr,.iPopTry(K)) => K==Vr.
   vrRead(Vr,.iTry(E,K,Is)) => E==Vr || K==Vr || varRead(Vr,Is).
-  vrRead(Vr,.iResumeThrow(F,K,V)) => F==Vr || K==Vr || V==Vr.
 
   vrRead(Vr,.iBlock(As,Is)) => Vr.<.As || varRead(Vr,Is).
   vrRead(Vr,.iResult(_,As)) => Vr .<. As.

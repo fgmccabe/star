@@ -92,7 +92,6 @@ star.compiler.ssa{
     | .iFiber(varNm, varNm)
     | .iSuspend(varNm, varNm)
     | .iResume(varNm, varNm)
-    | .iResumeThrow(varNm, varNm, varNm)
     | .iUnderflow
     | .iLine(data)
     | .iBind(data, data, varNm)
@@ -284,19 +283,18 @@ star.compiler.ssa{
   mnem(.iFiber(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(70),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
   mnem(.iSuspend(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(71),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
   mnem(.iResume(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(72),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iResumeThrow(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(73),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iUnderflow, Pc,Lbls,Lt0,Lcs) => ([.intgr(74)],Pc+1,Lt0).
+  mnem(.iUnderflow, Pc,Lbls,Lt0,Lcs) => ([.intgr(73)],Pc+1,Lt0).
   mnem(.iLine(V0), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V0);
-    valis ([.intgr(75),.intgr(L1)],Pc+2,Lt1);
+    valis ([.intgr(74),.intgr(L1)],Pc+2,Lt1);
   }
   mnem(.iBind(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V0);(Lt2, L2) = findLit(Lt1,V1);
-    valis ([.intgr(76),.intgr(L1),.intgr(L2),findLocal(V2,Lcs)],Pc+4,Lt2);
+    valis ([.intgr(75),.intgr(L1),.intgr(L2),findLocal(V2,Lcs)],Pc+4,Lt2);
   }
   mnem(.iDBug(V0), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V0);
-    valis ([.intgr(77),.intgr(L1)],Pc+2,Lt1);
+    valis ([.intgr(76),.intgr(L1)],Pc+2,Lt1);
   }
 
   mnem(I,Pc,Lbls,Lts,Lcs) => valof{
@@ -666,10 +664,6 @@ star.compiler.ssa{
   showIns(.iResume(V0, V1), Pc0, Sps) => valof{
     Pc1 = Pc0+1+1+1;
     valis ("#(showPc(Pc0,Sps))Resume #(V0), #(V1)",Pc1)
-  }
-  showIns(.iResumeThrow(V0, V1, V2), Pc0, Sps) => valof{
-    Pc1 = Pc0+1+1+1+1;
-    valis ("#(showPc(Pc0,Sps))ResumeThrow #(V0), #(V1), #(V2)",Pc1)
   }
   showIns(.iUnderflow, Pc0, Sps) => valof{
     Pc1 = Pc0+1;
@@ -1307,15 +1301,6 @@ star.compiler.ssa{
      throw .exception("Var #(V1) in 'Resume' not inited");
     valis Lcls0
   }
-  validIns(.iResumeThrow(V0, V1, V2), Lcls0, Lbls) => valof{
-   if ~varInited(Lcls0, V0) then
-     throw .exception("Var #(V0) in 'ResumeThrow' not inited");
-   if ~varInited(Lcls0, V1) then
-     throw .exception("Var #(V1) in 'ResumeThrow' not inited");
-   if ~varInited(Lcls0, V2) then
-     throw .exception("Var #(V2) in 'ResumeThrow' not inited");
-    valis Lcls0
-  }
   validIns(.iUnderflow, Lcls0, Lbls) => valof{
     valis Lcls0
   }
@@ -1340,5 +1325,5 @@ star.compiler.ssa{
   hasEntryInstruction([_,..Ins]) => hasEntryInstruction(Ins).
   hasEntryInstruction([]) => .none.
 
-  public opcodeHash = 2287452774857419342.
+  public opcodeHash = 836839437073422988.
 }

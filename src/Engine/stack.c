@@ -522,11 +522,10 @@ stackPo newStack(enginePo P, logical execJit, termPo lam) {
   return child;
 }
 
-// Checked, not asserted. The interpreter tests this itself before Resume and
-// ResumeThrow, but the JIT calls attachStack (and resumeThrow) straight from
-// lowered code with no test of its own, so with asserts compiled out a fiber
-// that is already running or retired would walk an attachment chain that is
-// not there.
+// Checked, not asserted. The interpreter tests this itself before Resume,
+// but the JIT calls attachStack straight from lowered code with no test of its
+// own, so with asserts compiled out a fiber that is already running or retired
+// would walk an attachment chain that is not there.
 static void checkAttachable(stackPo stk, stackPo top, stackPo bottom) {
   if (bottom == Null) {
     logMsg(logFile, "cannot resume %s fiber %ld: no bottom segment",
@@ -711,11 +710,6 @@ termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
   stk->pc = tf->catchPc;
   // Caller delivers the returned value into the handler's local (RSLT/RTV).
   return value;
-}
-
-termPo resumeThrow(enginePo P, stackPo fiber, integer token, termPo value) {
-  attachStack(P, fiber);
-  return findAndUnwindTry(P, token, value);
 }
 
 void dumpStackStats(ioPo out) {

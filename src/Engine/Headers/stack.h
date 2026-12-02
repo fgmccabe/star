@@ -57,9 +57,6 @@ termPo findAndUnwindTry(enginePo P, integer token, termPo value);
 // Pop every try-frame down to and including the one carrying this tagged token.
 void popTryFrame(enginePo P, termPo tokTerm);
 
-// Resume a suspended fiber and immediately unwind into it.
-termPo resumeThrow(enginePo P, stackPo fiber, integer token, termPo value);
-
 integer stackHwm(stackPo stk);
 integer stackNo(stackPo stk);
 

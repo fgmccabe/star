@@ -481,10 +481,6 @@ liftExp(task(Lc,A,_),tsk(Lc,F),Q,Qx,Map,Opts,Ex,Exx) :-
 liftExp(resume(Lc,T,M,Tp),resme(Lc,TT,MM,Tp),Q,Qx,Map,Opts,Ex,Exx) :-
   liftExp(T,TT,Q,Q1,Map,Opts,Ex,Ex1),
   liftExp(M,MM,Q1,Qx,Map,Opts,Ex1,Exx).
-liftExp(resumeThrow(Lc,F,Tk,E,Tp),rsmThrw(Lc,FF,KK,EE,Tp),Q,Qx,Map,Opts,Ex,Exx) :- !,
-  liftExp(F,FF,Q,Q1,Map,Opts,Ex,Ex1),
-  liftExp(Tk,KK,Q1,Q2,Map,Opts,Ex1,Ex2),
-  liftExp(E,EE,Q2,Qx,Map,Opts,Ex2,Exx).
 liftExp(suspend(Lc,T,M,Tp),susp(Lc,TT,MM,Tp),Q,Qx,Map,Opts,Ex,Exx) :-
   liftExp(T,TT,Q,Q1,Map,Opts,Ex,Ex1),
   liftExp(M,MM,Q1,Qx,Map,Opts,Ex1,Exx).

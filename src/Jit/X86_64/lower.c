@@ -1626,31 +1626,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
-    case sResumeThrow: {
-      // Resume the fiber, then throw into it.
-      int32 insSize = 4;
-      codeLblPo rtn = newLabel(ctx);
-      mcRegister tmp = findMcRegister(state, pc);
-      adr(tmp, rtn);
-      str(tmp, OF(STK, OffsetOf(StackRecord, pc)));
-      releaseReg(jit, tmp);
-
-      mcRegister tokReg = findMcRegister(state, pc);
-      loadRegister(state, tokReg, localFlex(state, pc, opand(2)));
-      getIntVal(jit, tokReg);
-
-      invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)resumeThrow, 4,
-                      (FlexOp[]){
-                        RG(PR), localFlex(state, pc, opand(1)), RG(tokReg),
-                        localFlex(state, pc, opand(3))
-                      }, True, 1, (FlexOp[]){RG(RTV)});
-      releaseReg(jit, tokReg);
-      ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
-      br(X16);
-      bind(rtn);
-      pc += insSize;
-      continue;
-    }
     case sUnderflow: {
       int32 insSize = 1;
       // underflow from current stack
@@ -1788,14 +1763,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
         case sResume: {
           FlexOp con = localFlex(state, pc, operand(state, nextPc, 1));
           FlexOp evt = localFlex(state, pc, operand(state, nextPc, 2));
-          invokeIntrinsic(state, pc, nextPc, (runtimeFn)resumeDebug, 4, (FlexOp[]){
-                            RG(PR), constantFlex(locKey), con, evt
-                          }, False, 0, Null);
-          break;
-        }
-        case sResumeThrow: {
-          FlexOp con = localFlex(state, pc, operand(state, nextPc, 1));
-          FlexOp evt = localFlex(state, pc, operand(state, nextPc, 3));
           invokeIntrinsic(state, pc, nextPc, (runtimeFn)resumeDebug, 4, (FlexOp[]){
                             RG(PR), constantFlex(locKey), con, evt
                           }, False, 0, Null);

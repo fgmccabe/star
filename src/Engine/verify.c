@@ -1100,15 +1100,6 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       pc += insSize;
       continue;
     }
-    case sResumeThrow: {
-      int32 insSize = 4;
-      for (int32 ix = 1; ix <= 3; ix++) {
-        if (!initedLocal(&ctx, operand(ix)))
-          return verifyError(&ctx, ".%d: source var %d not inited", pc, operand(ix));
-      }
-      pc += insSize;
-      continue;
-    }
     case sUnderflow: {
       if (!isLastPC(pc + 1, limit))
         return verifyError(&ctx, ".%d: Underflow should be last instruction in block", pc);

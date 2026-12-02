@@ -712,22 +712,6 @@ H' = activateChain(H[α := fiber(active, P, PC + 1, V, F, T, •)], b :: S')
          H  := H' ]
 ----
 
-==== `ResumeThrow f, tok, val`
-Attaches suspended fiber `V[f]` as in `Resume` and immediately unwinds for
-try-token `V[tok]` with exception `V[val]`, giving `V[f]`'s own try-frames
-first refusal before unwinding outward into the caller:
-
-[source,subs="quotes"]
-----
-P[PC] = ResumeThrow f, tok, val
-H[V[f]] = fiber(suspended, •, •, •, •, •, b :: S')
-H[b] = fiber(suspended, P~b~, PC~b~, V~b~, F~b~, T~b~, •)
-H' = activateChain(H[α := fiber(active, P, PC + 1, V, F, T, •)], b :: S')
-σ~1~ = σ[ α := b, P := P~b~, PC := PC~b~, V := V~b~, F := F~b~, T := T~b~,
-          K := S' ++ (α :: K), H := H' ]
-⇒ σ → unwind(σ~1~, V[tok], V[val])
-----
-
 ==== `Underflow`
 Drops the current stack segment (marking `α` `moribund`) and restores the
 parent segment `p`, preserving `R`:
@@ -772,7 +756,7 @@ P[PC] = Bind name, loc, v
 ==== `dBug loc`
 Invokes the debugger at `const(loc)` prior to executing `P[PC + 1]` (which must
 be one of `Abort`, `Call`, `TCall`, `OCall`, `TOCall`, `Entry`, `Ret`, `Rtn`,
-`Assign`, `LG`, `Fiber`, `Suspend`, `Resume`, or `ResumeThrow`):
+`Assign`, `LG`, `Fiber`, `Suspend`, or `Resume`):
 
 [source,subs="quotes"]
 ----

@@ -567,13 +567,6 @@ compExp(resme(Lc,T,M,_Tp),OLc,RsVr,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-!,
   bindExpToVar(T,Lc,Brks,Tks,Opts,TVr,L,L1,D,D1,C0,C1),
   bindExpToVar(M,Lc,Brks,Tks,Opts,MVr,L1,Lx,D1,Dx,C1,C2),
   genDbg(Opts,Lc,C2,[iResume(TVr,MVr),iRSP(RsVr)|Cx]).
-compExp(rsmThrw(Lc,F,Tk,E,_Tp),OLc,RsVr,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-!,
-  chLine(Opts,OLc,Lc,C,C0),
-  bindExpToVar(F,Lc,Brks,Tks,Opts,FVr,L,L1,D,D1,C0,C1),
-  bindExpToVar(Tk,Lc,Brks,Tks,Opts,TkVr,L1,L2,D1,D2,C1,C2),
-  bindExpToVar(E,Lc,Brks,Tks,Opts,EVr,L2,Lx,D2,Dx,C2,C3),
-  % RSP picks up the fiber's suspend event, if it catches and suspends back.
-  genDbg(Opts,Lc,C3,[iResumeThrow(FVr,TkVr,EVr),iRSP(RsVr)|Cx]).
 compExp(Cond,Lc,RsVr,Brks,Tks,Opts,L,Lx,D,Dx,
 	[iLbl(Ok,iBlock([RsVr],
 			[iLbl(Fl,iBlock([],C1)),iMC(FlVr,enum(False)),

@@ -66,7 +66,6 @@
 	      isThrow/3,mkThrow/3,
 	      isThrows/4,mkThrows/4,
 	      isResume/4,mkResume/4,isSuspend/4,mkSuspend/4,
-	      isResumeThrow/4,mkResumeThrow/4,
 	      isThunk/3,mkThunk/3,isThunkRef/3,mkThunkRef/3,
 	      isDynamic/4,mkDynamic/4,
 	      isRaises/3,mkRaises/3,
@@ -1031,16 +1030,6 @@ isResume(A,Lc,T,M) :-
 
 mkResume(Lc,T,M,A) :-
   binary(Lc,"resume",T,M,A).
-
-% T resume throw E parses as resume(T,throw(E)): throw binds tighter.
-% Must be tried before isResume, which it also matches.
-isResumeThrow(A,Lc,F,V) :-
-  isBinary(A,Lc,"resume",F,R),
-  isThrow(R,_,V).
-
-mkResumeThrow(Lc,F,V,A) :-
-  mkThrow(Lc,V,R),
-  binary(Lc,"resume",F,R,A).
 
 isSuspend(A,Lc,T,M) :-
   isBinary(A,Lc,"suspend",T,M), !.
