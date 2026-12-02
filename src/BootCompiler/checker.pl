@@ -901,6 +901,10 @@ typeOfExp(A,Tp,Env,Env,suspend(Lc,T,M,Tp),Opts,Path) :-
   fiberType(Tp,MTp,FTp),
   typeOfExp(L,FTp,Env,_,T,Opts,Path),
   typeOfExp(R,MTp,Env,_,M,Opts,Path).
+typeOfExp(A,_Tp,Env,Env,void,_,_) :-
+  isResume(A,Lc,_,R),
+  isThrow(R,_,_),!,
+  reportError("cannot throw directly into resume: %s",[ast(A)],Lc).
 typeOfExp(A,Tp,Env,Env,resume(Lc,T,M,Tp),Opts,Path) :-
   isResume(A,Lc,L,R),!,
   newTypeVar("M",MTp),
@@ -1141,6 +1145,10 @@ checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doExp(Lc,suspend(Lc,T,M,TTp)),Opts,Path)
   typeOfExp(L,FTp,Env,_,T,Opts,Path),
   typeOfExp(R,MTp,Env,_,M,Opts,Path),
   validLastAct(A,Lc,Tp,Last).
+checkAction(A,_Tp,_Last,Env,Env,Dcls,Dcls,doNop(Lc),_,_) :-
+  isResume(A,Lc,_,R),
+  isThrow(R,_,_),!,
+  reportError("cannot throw directly into resume: %s",[ast(A)],Lc).
 checkAction(A,Tp,Last,Env,Env,Dcls,Dcls,doExp(Lc,resume(Lc,T,M,TTp)),Opts,Path) :-
   isResume(A,Lc,L,R),!,
   newTypeVar("T",TTp),

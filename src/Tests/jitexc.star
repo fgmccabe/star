@@ -122,6 +122,60 @@ test.jitexc{
     }
   }
 
+  -- Cross-fiber sThrow unwind (findAndUnwindTry -> dropStack) and fiber-internal
+  -- catch via a suspended cancelation closure.
+  fiberThrowBody:raises errorCode |= (fiber[integer,integer],integer) => integer.
+  fiberThrowBody(F, N) => valof{
+    Nx = F suspend N;
+    if _int_lt(Nx, 0) then
+      throw .eINVAL;
+    valis _int_plus(N, Nx)
+  }
+
+  fiberThrowCheck:(integer) => integer.
+  fiberThrowCheck(X) => valof{
+    try{
+      F = _fiber(fiberThrowBody);
+      V1 = F resume 10;
+      assert V1 == 10;
+      valis F resume X
+    } catch {
+      .eINVAL do valis -99
+      | (_:errorCode) do valis -1
+    }
+  }
+
+  cancelEvt ::= .cVal(integer) | .cFn((){}).
+  cancelEx ::= .cancel.
+
+  cancelFiber:(integer) => fiber[cancelEvt,cancelEvt].
+  cancelFiber(Limit) => _fiber((Tsk, _) => valof{
+    try{
+      case Tsk suspend .cFn((){ throw .cancel }) in {
+        | .cFn(C) do C()
+        | .cVal(N) do valis .cVal(N)
+      };
+      unreachable
+    } catch {
+      .cancel do valis .cVal(Limit)
+    }
+  }).
+
+  cancelCheck:(integer,boolean) => integer.
+  cancelCheck(Limit, DoCancel) => valof{
+    CC = cancelFiber(Limit);
+    case CC resume .cVal(0) in {
+      | .cFn(C) do {
+        Res = (DoCancel ?? CC resume .cFn(C) || CC resume .cVal(7));
+        case Res in {
+          | .cVal(V) do valis V
+          | _ do valis -1
+        }
+      }
+      | _ do valis -2
+    }
+  }
+
   -- Exact errorCode payload from sEscapeX abnormal return (verifies RTV not clobbered).
   rsxExact:(string) => string.
   rsxExact(S) => valof{
@@ -277,6 +331,10 @@ test.jitexc{
       _jit_compile("#(__pkg__)@catchThrow", 1);
       _jit_compile("#(__pkg__)@multiPopTry", 1);
       _jit_compile("#(__pkg__)@deepTry", 3);
+      _jit_compile("#(__pkg__)@fiberThrowBody", 3);
+      _jit_compile("#(__pkg__)@fiberThrowCheck", 1);
+      _jit_compile("#(__pkg__)@cancelFiber", 1);
+      _jit_compile("#(__pkg__)@cancelCheck", 2);
       _jit_compile("#(__pkg__)@rsxExact", 1);
       _jit_compile("#(__pkg__)@escXR10", 6);
       _jit_compile("#(__pkg__)@escXR10Throw", 6);
@@ -402,6 +460,12 @@ test.jitexc{
       }
     };
     assert DeepCaught;
+
+    -- Cross-fiber sThrow unwind (dropStack) and fiber-internal cancelation catch
+    assert fiberThrowCheck(5) == 15;
+    assert fiberThrowCheck(-1) == -99;
+    assert cancelCheck(42, .true) == 42;
+    assert cancelCheck(42, .false) == 7;
 
     -- Exact sEscapeX error payload & R10/zero-free-reg sEscapeX regression
     assert rsxExact("not_an_int") == "eINVAL";

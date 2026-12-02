@@ -1132,6 +1132,10 @@ star.compiler.checker{
     Msg = typeOfExp(R,MsgTp,Env,Path);
     valis .susp(Lc,Tsk,Msg,Tp)
   }
+  typeOfExp(A,Tp,Env,Path) where (Lc,_,R) ?= isResume(A) && _ ?= isThrow(R) => valof{
+    reportError("cannot throw directly into resume: $(A)",Lc);
+    valis .anon(Lc,Tp)
+  }
   typeOfExp(A,Tp,Env,Path) where (Lc,L,R) ?= isResume(A) => valof{
     MsgTp = newTypeVar("_M");
     FTp = fiberType(MsgTp,Tp);
@@ -1385,6 +1389,10 @@ star.compiler.checker{
     Msg = typeOfExp(R,MsgTp,Env,Path);
     isValidLastAct(Lc,Tp,Mode);
     valis (.doExp(Lc,.susp(Lc,Tsk,Msg,TTp)),Env,Dcls)
+  }
+  checkAction(A,_Tp,_Mode,Env,Dcls,_Path) where (Lc,_,R) ?= isResume(A) && _ ?= isThrow(R) => valof{
+    reportError("cannot throw directly into resume: $(A)",Lc);
+    valis (.doNop(Lc),Env,Dcls)
   }
   checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,L,R) ?= isResume(A) => valof{
     TTp = newTypeVar("_T");

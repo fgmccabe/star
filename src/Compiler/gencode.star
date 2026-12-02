@@ -317,14 +317,14 @@ star.compiler.gencode{
     valis chLine(OLc,Lc)++TC++EC++[.iThrow(TV,EV)]
   }
   compExp(.cResum(Lc,T,E,Tp),OLc,Vr,Brks,_Last,Ctx) => valof{
-    (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
     (TC,TV) = bindExpToVar(T,Lc,Brks,.notLast,Ctx);
-    valis chLine(OLc,Lc)++EC++TC++[.iResume(TV,EV),.iRSP(Vr)]
+    (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
+    valis chLine(OLc,Lc)++TC++EC++[.iResume(TV,EV),.iRSP(Vr)]
   }
   compExp(.cSusp(Lc,T,E,Tp),OLc,Vr,Brks,_Last,Ctx) => valof{
-    (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
     (TC,TV) = bindExpToVar(T,Lc,Brks,.notLast,Ctx);
-    valis chLine(OLc,Lc)++EC++TC++[.iSuspend(TV,EV),.iRSP(Vr)]
+    (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
+    valis chLine(OLc,Lc)++TC++EC++[.iSuspend(TV,EV),.iRSP(Vr)]
   }
   compExp(.cVarNme(Lc,ONm,V,E),_,Vr,Brks,Last,Ctx) => valof{
     if .cVar(_,.cV(VNm,_)) .= V then

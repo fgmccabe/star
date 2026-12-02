@@ -524,7 +524,7 @@ stackPo newStack(enginePo P, logical execJit, termPo lam) {
 
 // Checked, not asserted. The interpreter tests this itself before Resume,
 // but the JIT calls attachStack straight from lowered code with no test of its
-// own, so with asserts compiled out a fiber that is already running or retired
+// own, so with asserts compiled out a fiber that is already running or moribund
 // would walk an attachment chain that is not there.
 static void checkAttachable(stackPo stk, stackPo top, stackPo bottom) {
   if (bottom == Null) {
