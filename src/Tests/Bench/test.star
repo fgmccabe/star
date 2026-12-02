@@ -28,7 +28,7 @@ test.bench.test{
     try{
       show geomean(runTests());
     } catch {
-      M do logMsg(.severe, "We got exception $(M)")
+      (M:exception) do logMsg(.severe, "We got exception $(M)")
     }
   }
 }

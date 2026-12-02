@@ -37,9 +37,9 @@ star.compiler.dict.mgt{
     .some(Mk(Lc,Refresh,Dict)).
   findVar(_,_,_,_) default => .none.
 
-  public findImplementation:(dict,string) => option[canon].
-  findImplementation(.dict(Scs,Br),Nm) => let{.
-    findImpl([Sc,.._]) where .implEntry(Lc,Vr,Tp) ?= Sc.impls[Nm] =>
+  public findImplementation:(option[locn],dict,string) => option[canon].
+  findImplementation(Lc,.dict(Scs,Br),Nm) => let{.
+    findImpl([Sc,.._]) where .implEntry(_,Vr,Tp) ?= Sc.impls[Nm] =>
       .some(refreshVar(Lc,Vr,.true,Tp,.dict(Scs,Br))).
     findImpl([_,..Rest]) => findImpl(Rest).
     findImpl([]) => .none.

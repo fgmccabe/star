@@ -558,7 +558,7 @@ star.compiler.macro{
       unary(Lc,"_multicat",consList(Lc,[.str(Lc,"cannot coerce \""),V,.str(Lc,"\" to #(T::string)")])));
     EVl = mkValis(Lc,.int(Lc,1));
     valis mkTry(Lc,mkSequence(Lc,S1,S2),[
-	mkProcedure(Lc,.none,.false,mkAnon(Lc),.none,mkSequence(Lc,Log,EVl))])
+	mkProcedure(Lc,.none,.false,mkTypeAnnotation(Lc,mkAnon(Lc),.nme(Lc,"exception")),.none,mkSequence(Lc,Log,EVl))])
   }
 
 /* T -> main(NV1,..,NVk); valis 0

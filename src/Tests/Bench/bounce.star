@@ -22,7 +22,7 @@ test.bench.bounce{
   bounce(B) => valof{
     xLimit = 500;
     yLimit = 500;
-    
+
     bounced := .false;
 
     B.x += B.xVel!;

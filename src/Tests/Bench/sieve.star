@@ -16,9 +16,9 @@ test.bench.sieve{
 
   nonMultiple(P) => (X)=>~divides(P,X).
 
-  divides(X,Y) => (try Y%X==0 catch {_ => .false}).
+  divides(X,Y) => (try Y%X==0 catch {(_:exception) => unreachable}).
 
-  test(count) => 
+  test(count) =>
     verfy([|sieve(count)|],count).
 
   verfy(669,5000) => .true.

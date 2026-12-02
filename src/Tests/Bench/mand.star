@@ -56,7 +56,7 @@ test.bench.mandelbrot{
       valis sum!
     }
     catch{
-      _ do {
+      (_:exception) do {
 	logMsg(.severe, "run-time exception");
 	_exit(10)
       }
@@ -64,7 +64,7 @@ test.bench.mandelbrot{
     valis 0
   }
 
-  test(count) => 
+  test(count) =>
     verfy(mandelbrot(count),count).
 
   verfy(191,500) => .true.
@@ -75,7 +75,7 @@ test.bench.mandelbrot{
   public mandelBenchTest()=>timeOf((){
       test(750)
     }).
-    
+
   main:(integer){}.
   main(Count){
     timer = timer_start(Count, "Mandelbrot benchmark");
@@ -86,4 +86,3 @@ test.bench.mandelbrot{
   }
 }
 
-    

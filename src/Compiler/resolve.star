@@ -780,7 +780,7 @@ star.compiler.resolve{
 
     ImpNm = implementationName(Con);
     Tp = typeOf(Con);
-    if Impl?=findImplementation(Dict,ImpNm) then {
+    if Impl?=findImplementation(Lc,Dict,ImpNm) then {
       if sameType(typeOf(Impl),Tp,Dict) then {
 	if traceResolve! then
 	  showMsg("found implementation $(Impl)\:$(Tp) @ $(Lc)");

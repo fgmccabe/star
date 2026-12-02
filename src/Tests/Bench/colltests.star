@@ -5,7 +5,7 @@ test.bench.collections{
   import star.vector.
   import star.assert.
   import test.lib.timer.
-  
+
   idealIota:(integer,integer)=>map[integer,integer].
   idealIota(Mx,Mx) => [].
   idealIota(Ix,Mx) where Ix<Mx => idealIota(Ix+1,Mx)[Ix->Ix].
@@ -110,7 +110,7 @@ test.bench.collections{
     Count = 10000;
     idxes : cons[integer];
     idxes = iota(0, Count);
-    
+
     valis [testCons(Count,idxes),
       testIdeal(Count,idxes),
       testSkew(Count,idxes),
@@ -122,7 +122,7 @@ test.bench.collections{
   main(Count){
     idxes : cons[integer];
     idxes = iota(0, Count);
-    
+
     showMsg("cons list time:$(testCons(Count,idxes))");
     showMsg("ideal map time:$(testIdeal(Count,idxes))");
     showMsg("skew list time:$(testSkew(Count,idxes))");
@@ -136,7 +136,7 @@ test.bench.collections{
     try {
       main(Count::integer);
       valis 0
-    } catch { _ do {
+    } catch { (_:exception) do {
 	_show("Cannot parse [#(Count)] as an integer");
 	valis 1}}
   }

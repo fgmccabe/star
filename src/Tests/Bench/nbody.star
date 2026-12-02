@@ -35,7 +35,7 @@ test.bench.nbody{
       b.vy := (py/SOLAR_MASS);
       b.vz := (pz/SOLAR_MASS);
     } catch {
-      _ do {}
+      (_:exception) do { unreachable }
     }
   }
 
@@ -105,11 +105,11 @@ test.bench.nbody{
 	iB = ?system[ix];
 	for jx in ix+1..<size(system) do{
 	  jB = ?system[jx];
-	  
+
 	  dx = iB.x! - jB.x!;
 	  dy = iB.y! - jB.y!;
 	  dz = iB.z! - jB.z!;
-	  
+
 	  dSqrd = sqr(dx) + sqr(dy) + sqr(dz);
 	  dist = sqrt(dSqrd);
 	  mag = dt/(dSqrd*dist);
@@ -123,13 +123,13 @@ test.bench.nbody{
 	  jB.vz += dz*iB.mass*mag;
 	}
       };
-      
+
       for b in system do{
 	b.x += dt*b.vx!;
 	b.y += dt*b.vy!;
 	b.z += dt*b.vz!;
       }
-    } catch { _ do { logMsg(.severe,"Math error") }}
+    } catch { (_:exception) do { logMsg(.severe,"Math error") }}
   }
 
   energy:(cons[body])=>float.
@@ -139,15 +139,15 @@ test.bench.nbody{
       for ix in 0..<size(system) do{
 	b = ?system[ix];
 	e += 0.5*(b.mass*(sqr(b.vx!)+sqr(b.vy!)+sqr(b.vz!)));
-	
+
 	for jx in ix+1..<size(system) do{
 	  jb = ?system[jx];
-	  
+
 	  e -= (b.mass*jb.mass)/distance(b,jb)
 	};
       };
       valis e!;
-    } catch{ _ do {
+    } catch{ (_:exception) do {
 	logMsg(.severe,"Math error");
 	valis 0.0
     }
