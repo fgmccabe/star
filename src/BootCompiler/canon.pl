@@ -328,10 +328,10 @@ ssTerm(suspend(_,T,M,_),Dp,sq([TT,ss(" suspend "),MM])) :-!,
 ssTerm(resume(_,T,M,_),Dp,sq([TT,ss(" resume "),MM])) :-!,
   ssTerm(T,Dp,TT),
   ssTerm(M,Dp,MM).
-ssTerm(resumeThrow(_,F,Tk,E,_),Dp,sq([ss("throw ["),KK,ss("] "),EE,ss(" resume "),FF])) :-!,
+ssTerm(resumeThrow(_,F,Tk,E,_),Dp,sq([FF,ss(" resume throw ["),KK,ss("] "),EE])) :-!,
+  ssTerm(F,Dp,FF),
   ssTerm(Tk,Dp,KK),
-  ssTerm(E,Dp,EE),
-  ssTerm(F,Dp,FF).
+  ssTerm(E,Dp,EE).
 ssTerm(thnkRef(_,A,_),Dp,sq([AA,ss("!!")])) :-!,
   ssTerm(A,Dp,AA).
 ssTerm(newSV(_,T),Dp,sq([ss("#"),lp,TT,rp])) :-!,

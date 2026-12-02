@@ -1132,7 +1132,7 @@ star.compiler.checker{
     Msg = typeOfExp(R,MsgTp,Env,Path);
     valis .susp(Lc,Tsk,Msg,Tp)
   }
-  -- before isResume, which also matches `throw V resume F`. No message is sent
+  -- before isResume, which also matches `F resume throw V`. No message is sent
   -- in, so the fiber's own yield type is left free.
   typeOfExp(A,Tp,Env,Path) where (Lc,F,E) ?= isResumeThrow(A) => valof{
     ETp = newTypeVar("Er");
@@ -1395,7 +1395,7 @@ star.compiler.checker{
     isValidLastAct(Lc,Tp,Mode);
     valis (.doExp(Lc,.susp(Lc,Tsk,Msg,TTp)),Env,Dcls)
   }
-  -- before isResume, which also matches `throw V resume F`
+  -- before isResume, which also matches `F resume throw V`
   checkAction(A,Tp,Mode,Env,Dcls,Path) where (Lc,F,E) ?= isResumeThrow(A) => valof{
     ETp = newTypeVar("Er");
     ErExp = typeOfExp(E,ETp,Env,Path);

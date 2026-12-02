@@ -1032,15 +1032,15 @@ isResume(A,Lc,T,M) :-
 mkResume(Lc,T,M,A) :-
   binary(Lc,"resume",T,M,A).
 
-% throw V resume F parses as resume(throw(V),F): throw binds tighter.
+% T resume throw E parses as resume(T,throw(E)): throw binds tighter.
 % Must be tried before isResume, which it also matches.
 isResumeThrow(A,Lc,F,V) :-
-  isBinary(A,Lc,"resume",L,F),
-  isThrow(L,_,V).
+  isBinary(A,Lc,"resume",F,R),
+  isThrow(R,_,V).
 
 mkResumeThrow(Lc,F,V,A) :-
-  mkThrow(Lc,V,L),
-  binary(Lc,"resume",L,F,A).
+  mkThrow(Lc,V,R),
+  binary(Lc,"resume",F,R,A).
 
 isSuspend(A,Lc,T,M) :-
   isBinary(A,Lc,"suspend",T,M), !.

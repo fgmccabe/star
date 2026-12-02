@@ -956,15 +956,15 @@ star.compiler.wff{
   public isResume(A) => isBinary(A,"resume").
   public mkResume(Lc,L,R) => binary(Lc,"resume",L,R).
 
-  -- throw V resume F parses as resume(throw(V),F): throw binds tighter. Must be
+  -- T resume throw E parses as resume(T,throw(E)): throw binds tighter. Must be
   -- tried before isResume, which it also matches.
   public isResumeThrow:(ast) => option[(option[locn],ast,ast)].
-  isResumeThrow(A) where (Lc,L,F) ?= isBinary(A,"resume") &&
-      (_,V) ?= isThrow(L) =>
+  isResumeThrow(A) where (Lc,F,R) ?= isBinary(A,"resume") &&
+      (_,V) ?= isThrow(R) =>
     .some((Lc,F,V)).
   isResumeThrow(_) default => .none.
 
-  public mkResumeThrow(Lc,F,V) => binary(Lc,"resume",mkThrow(Lc,V),F).
+  public mkResumeThrow(Lc,F,V) => binary(Lc,"resume",F,mkThrow(Lc,V)).
 
   public isSuspend(A) where D ?= isBinary(A,"suspend") => .some(D).
   isSuspend(A) where (Lc,M) ?= isUnary(A,"suspend") => .some((Lc,.nme(Lc,"this"),M)).

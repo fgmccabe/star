@@ -124,7 +124,7 @@ test.jitexc{
     }
   }
 
-  -- sResumeThrow: suspend a fiber, then throw into it via `throw V resume F`.
+  -- sResumeThrow: suspend a fiber, then throw into it via `F resume throw V`.
   fiberCounter:(fiber[integer,integer],integer) => integer.
   fiberCounter(F,N) => valof{
     Nx = F suspend N;
@@ -137,8 +137,8 @@ test.jitexc{
       F = _fiber(fiberCounter);
       V1 = F resume 1;
       assert V1 == 1;
-      throw .stopped resume F;
-      valis "not_reached"
+      F resume throw .stopped;
+      unreachable
     } catch {
       .stopped do valis "stopped"
     }

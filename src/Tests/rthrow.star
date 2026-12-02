@@ -1,20 +1,34 @@
 test.rthrow{
   stopped ::= .stopped.
 
-  -- Counts up, suspending each value, forever. Has no handler of its own,
-  -- so a thrown resume unwinds straight through it.
-  --
-  -- This test does NOT distinguish ResumeThrow from a plain Throw: `throw V
-  -- resume F` also parses as `F resume (throw V)`, and a compiler that reads it
-  -- that way throws in the resumer before touching the fiber - same output.
-  -- Check the SSA (-di) for ResumeThrow. A test that really separates the two
-  -- needs the fiber's own handler to get first refusal, which the engine does
-  -- not do yet (the resumer's token does not match the fiber's frames).
-  counter:(fiber[integer,integer],integer) => integer.
+  either[e,o] ::= .either(e) | .other(o).
+
+  counter:all m ~~ (fiber[m,m],m) => m.
   counter(F,N) => valof{
     Nx = F suspend N;
     valis counter(F,Nx)
   }
+
+  cancelable ~> fiber[either[integer,(){}],either[integer,(){}]].
+
+  cancelation ::= .cancel.
+
+  cancelable:(integer) => cancelable.
+  cancelable(Limit) => _fiber((Tsk,_) => valof{
+      try{
+	case (Tsk suspend .other((){ throw .cancel })) in {
+	  .other(C) do {
+	    C()
+	  }
+	};
+	unreachable
+      } catch {
+	.cancel do {
+	  _logmsg("We saw a cancelation");
+	  valis .either(Limit)
+	}
+      }
+    }).
 
   main:(){}.
   main(){
@@ -22,12 +36,18 @@ test.rthrow{
       F = _fiber(counter);
       V1 = F resume 1;
       _logmsg(_int2str(V1));
-      throw .stopped resume F;
-      _logmsg("NOT REACHED")
+      F resume throw .stopped;
+      unreachable
     } catch {
       (E:stopped) do {
         _logmsg("thrown resume surfaced in the resumer")
       }
+    };
+    CC = cancelable(42);
+    if .other(C) .= CC resume .either(0) then {
+      CC resume .other(C)
+    } else{
+      _logmsg("Did not get a canceller");
     }
   }
 }

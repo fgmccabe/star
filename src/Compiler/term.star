@@ -53,7 +53,7 @@ star.compiler.term{
   | .cAbort(option[locn],string)
   | .cTry(option[locn],cExp,cExp,cExp,cExp,ltipe)
   | .cThrw(option[locn],cExp,cExp,ltipe)
-  -- throw V resume F: fiber, token, thrown value
+  -- F resume throw V: fiber, token, thrown value
   | .cRsmThrw(option[locn],cExp,cExp,cExp,ltipe)
   | .cValof(option[locn],aAction,ltipe).
 
@@ -169,7 +169,7 @@ star.compiler.term{
       "(try [#(dspExp(Tk,ShTp,Off))] #(dspExp(B,ShTp,Off)) catch $(E) in #(dspExp(H,ShTp,Off)))"
     | .cThrw(_,Tk,E,_) => "throw [#(dspExp(Tk,ShTp,Off))] #(dspExp(E,ShTp,Off))"
     | .cRsmThrw(_,F,Tk,E,_) =>
-      "throw [#(dspExp(Tk,ShTp,Off))] #(dspExp(E,ShTp,Off)) resume #(dspExp(F,ShTp,Off))"
+      "#(dspExp(F,ShTp,Off)) resume throw [#(dspExp(Tk,ShTp,Off))] #(dspExp(E,ShTp,Off))"
     | .cValof(_,A,_) => "valof #(dspAct(A,ShTp,Off))"
   }
 

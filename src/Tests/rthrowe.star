@@ -15,9 +15,7 @@ test.rthrowe{
       F = _fiber(counter);
       V1 = F resume 1;
       _logmsg(_int2str(V1));
-      -- `throw V resume F` on the right of a definition goes through the
-      -- checker's expression clause, not its action clause
-      V2 = throw .stopped resume F;
+      V2 = F resume throw .stopped;
       _logmsg(_int2str(V2))
     } catch {
       (E:stopped) do {

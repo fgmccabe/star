@@ -214,10 +214,10 @@ ssTrm(susp(_,T,E,_),Dp,sq([TT,ss(" suspend "),EE])) :-
 ssTrm(resme(_,T,E,_),Dp,sq([TT,ss(" resume "),EE])) :-
   ssTrm(T,Dp,TT),
   ssTrm(E,Dp,EE).
-ssTrm(rsmThrw(_,F,Tk,E,_),Dp,sq([ss("throw ["),KK,ss("] "),EE,ss(" resume "),FF])) :-
+ssTrm(rsmThrw(_,F,Tk,E,_),Dp,sq([FF,ss(" resume throw ["),KK,ss("] "),EE])) :-
+  ssTrm(F,Dp,FF),
   ssTrm(Tk,Dp,KK),
-  ssTrm(E,Dp,EE),
-  ssTrm(F,Dp,FF).
+  ssTrm(E,Dp,EE).
 
 dispAct(A) :-
   display:display(lterms:ssAct(A,0)).
