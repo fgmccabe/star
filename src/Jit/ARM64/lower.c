@@ -46,7 +46,7 @@
 
 static retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int32 endPc);
 
-static void pushFrme(codeGenPo state, int32 pc, int32 argOffset);
+static void pushFrme(codeGenPo state, int32 pc, int32 argOffset, armReg tmp);
 static void emitCallInvoke(codeGenPo state, int32 pc, int32 nextPc, int32 key, int32 argPnt);
 static void emitTCallInvoke(codeGenPo state, int32 pc, int32 key, int32 tgtOff);
 static void emitOCallInvoke(codeGenPo state, int32 pc, int32 nextPc, armReg lamReg, int32 argPnt);
@@ -93,7 +93,7 @@ static int32 loadLambdaArguments(codeGenPo state, int32 livePc, int32 argBase, i
 static int32 loadEscapeArguments(codeGenPo state, int32 pc, int32 livePc, int32 arity, int32 argBase);
 static void dropArguments(codeGenPo state, int32 pc);
 static int32 overrideArguments(codeGenPo state, registerMap argRegs, int32 argPc, int32 arity);
-static void adjustAG(codeGenPo state, int32 pc, int32 tgtOff);
+static void adjustAG(codeGenPo state, int32 pc, int32 tgtOff, armReg tmp);
 static localVarPo findPhiVariable(codeGenPo state, int32 pc, int32 vrNo);
 static void storeVar(codeGenPo state, int32 pc, FlexOp val, localVarPo var);
 static FlexOp varSrc(codeGenPo state, int32 pc, localVarPo var);
@@ -277,11 +277,18 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       armReg lamReg = X16;
       FlexOp lam = sourceOperandFlex(state, pc, 1); // Pick up the closure
       loadRegister(state, lamReg, lam);
+
+      codeLblPo haveMtd = newLabel(ctx);
+      srcHasIndex(state, pc, RG(lamReg), closureIndex);
+      beq(haveMtd);
+      bailOut(state, pc, undefinedCode);
+
+      bind(haveMtd);
       int32 tgtOff = overrideArguments(state, lambdaArgRegs(), argPc, numArgs) - 1;
 
       ldr(X0, OF(lamReg, OffsetOf(ClosureRecord, free)));
       if (lineDebugging != noTracing) {
-        str(X0, OF(AG,tgtOff*pointerSize));
+        store(ctx, X0, AG, tgtOff * pointerSize, fixedRegSet(X17));
       }
       emitTOCallInvoke(state, pc, lamReg, tgtOff);
       pc = nextPc;
@@ -298,7 +305,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
 
       int32 tgtOff = loadEscapeArguments(state, pc, nextPc, arity, pc + 4);
       stashEngineState(state->jit, tgtOff, fixedRegSet(X16));
-      adjustAG(state, pc, tgtOff);
       registerMap saveMap = criticalRegs();
       saveRegisters(ctx, saveMap);
       mov(X16, IM((integer)escapeCode(esc)));
@@ -317,8 +323,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       bind(escOk);
       localVarPo tgt = localTarget(state, nextPc, dstVar);
       storeVar(state, nextPc, RG(RTV), tgt);
-      if (!registerInUse(state, RG(RTV)))
-        releaseReg(jit, RTV);
 
       pc = nextPc;
       continue;
@@ -340,7 +344,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
 
       int32 tgtOff = loadEscapeArguments(state, pc, nextPc, arity, pc + 5);
       stashEngineState(state->jit, tgtOff, fixedRegSet(X16));
-      adjustAG(state, pc, tgtOff);
       registerMap saveMap = criticalRegs();
       saveRegisters(ctx, saveMap);
       mov(X16, IM((integer)escapeCode(esc)));
@@ -367,8 +370,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       bind(escOk);
       localVarPo tgt = localTarget(state, nextPc, dstVar);
       storeVar(state, nextPc, RG(RTV), tgt);
-      if (!registerInUse(state, RG(RTV)))
-        releaseReg(jit, RTV);
 
       pc = nextPc;
       continue;
@@ -394,7 +395,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       localVarPo tgt = localTarget(state, pc, opand(1));
       storeVar(state, pc, RG(RTV), tgt);
 
-      if (!registerInUse(state, RG(RTV)))
+      if (!registerInUse(state, RG(RTV)) && !isRegInMap(jit->freeRegs, RTV))
         releaseReg(jit, RTV);
       pc += insSize;
       continue;
@@ -462,11 +463,10 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 insSize = 4;
 
       codeLblPo afterTry = newLabel(ctx);
-      armReg tpReg = findARegister(state, pc);
-      ldr(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
+      ldr(X16, OF(STK, OffsetOf(StackRecord, tp)));
 
       codeLblPo tryOk = newLabel(ctx);
-      cmp(tpReg, IM(MaxTryDepth));
+      cmp(X16, IM(MaxTryDepth));
       blt(tryOk);
       { // tryDepthExceeded aborts, so this never falls through
         SaveFrameState(state);
@@ -476,48 +476,45 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       }
       bind(tryOk);
 
-      armReg entryReg = findARegister(state, pc);
-      armReg tmpReg = findARegister(state, pc);
-      mov(tmpReg, IM(sizeof(TryFrame)));
-      mul(entryReg, tpReg, tmpReg);
-      add(entryReg, entryReg, RG(STK));
+      mov(X17, IM(sizeof(TryFrame)));
+      mul(X17, X16, X17);
+      add(X17, X17, RG(STK));
+
+      // Bump STK->tp now so X16 is free as scratch for the rest of sTry.
+      add(X16, X16, IM(1));
+      str(X16, OF(STK, OffsetOf(StackRecord, tp)));
+
       if (is12bit(OffsetOf(StackRecord, tryMem)))
-        add(entryReg, entryReg, IM(OffsetOf(StackRecord, tryMem)));
+        add(X17, X17, IM(OffsetOf(StackRecord, tryMem)));
       else {
-        mov(tmpReg, IM(OffsetOf(StackRecord, tryMem)));
-        add(entryReg, entryReg, RG(tmpReg));
+        mov(X16, IM(OffsetOf(StackRecord, tryMem)));
+        add(X17, X17, RG(X16));
       }
 
-      adr(tmpReg, afterTry);
-      str(tmpReg, OF(entryReg, OffsetOf(TryFrame, catchPc)));
-      str(FP, OF(entryReg, OffsetOf(TryFrame, savedFp)));
-      str(AG, OF(entryReg, OffsetOf(TryFrame, savedArgs)));
-      mov(tmpReg, IM((uinteger)state->mtd));
-      str(tmpReg, OF(entryReg, OffsetOf(TryFrame, savedProg)));
+      adr(X16, afterTry);
+      str(X16, OF(X17, OffsetOf(TryFrame, catchPc)));
+      str(FP, OF(X17, OffsetOf(TryFrame, savedFp)));
+      str(AG, OF(X17, OffsetOf(TryFrame, savedArgs)));
+      mov(X16, IM((uinteger)state->mtd));
+      str(X16, OF(X17, OffsetOf(TryFrame, savedProg)));
 
       int32 spBytes = lclCount(state->mtd) * pointerSize;
       if (is12bit(spBytes))
-        sub(tmpReg, AG, IM(spBytes));
+        sub(X16, AG, IM(spBytes));
       else {
-        mov(tmpReg, IM(spBytes));
-        sub(tmpReg, AG, RG(tmpReg));
+        mov(X16, IM(spBytes));
+        sub(X16, AG, RG(X16));
       }
-      str(tmpReg, OF(entryReg, OffsetOf(TryFrame, savedSp)));
+      str(X16, OF(X17, OffsetOf(TryFrame, savedSp)));
 
-      ldr(tmpReg, OF(PR, OffsetOf(EngineRecord, tryCount)));
-      str(tmpReg, OF(entryReg, OffsetOf(TryFrame, index)));
-      add(entryReg, tmpReg, IM(1));
-      str(entryReg, OF(PR, OffsetOf(EngineRecord, tryCount)));
-      releaseReg(jit, entryReg);
-
-      add(tpReg, tpReg, IM(1));
-      str(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
-      releaseReg(jit, tpReg);
+      ldr(X16, OF(PR, OffsetOf(EngineRecord, tryCount)));
+      str(X16, OF(X17, OffsetOf(TryFrame, index)));
+      add(X17, X16, IM(1));
+      str(X17, OF(PR, OffsetOf(EngineRecord, tryCount)));
 
       localVarPo tgt = localTarget(state, pc, opand(2));
-      mkIntVal(jit, tmpReg);
-      storeVar(state, pc, RG(tmpReg), tgt);
-      releaseReg(jit, tmpReg);
+      mkIntVal(jit, X16);
+      storeVar(state, pc, RG(X16), tgt);
 
       {
         SaveFrameState(state);
@@ -558,12 +555,18 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       // Pop down to and including the frame this token names: usually the top
       // one, but a jump that leaves several try scopes at once closes them all
       int32 insSize = 2;
-      armReg tokReg = findARegister(state, pc);
-      loadRegister(state, tokReg, localFlex(state, pc, opand(1)));
-      getIntVal(jit, tokReg); // the local is a tagged integer; index is raw
+      loadRegister(state, X17, localFlex(state, pc, opand(1)));
+      getIntVal(jit, X17); // the local is a tagged integer; index is raw
 
-      armReg tpReg = findARegister(state, pc);
-      armReg tmpReg = findARegister(state, pc);
+      logical spilledTp = !haveFreeReg(jit);
+      armReg tpReg;
+      if (!spilledTp) {
+        tpReg = findARegister(state, pc);
+      }
+      else {
+        tpReg = X0;
+        stp(tpReg, XZR, PRX(SP, -16));
+      }
       ldr(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
 
       codeLblPo notFound = newLabel(ctx);
@@ -571,28 +574,29 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       codeLblPo loop = here();
       cbz(tpReg, notFound);
       sub(tpReg, tpReg, IM(1));
-      mov(tmpReg, IM(sizeof(TryFrame)));
-      mul(tmpReg, tpReg, tmpReg);
-      add(tmpReg, tmpReg, RG(STK)); // tryMem is inline in the stack record
+      mov(X16, IM(sizeof(TryFrame)));
+      mul(X16, tpReg, X16);
+      add(X16, X16, RG(STK)); // tryMem is inline in the stack record
       assert(is12bit(OffsetOf(StackRecord, tryMem)));
-      add(tmpReg, tmpReg, IM(OffsetOf(StackRecord, tryMem)));
-      ldr(tmpReg, OF(tmpReg, OffsetOf(TryFrame, index)));
-      cmp(tmpReg, RG(tokReg));
+      add(X16, X16, IM(OffsetOf(StackRecord, tryMem)));
+      ldr(X16, OF(X16, OffsetOf(TryFrame, index)));
+      cmp(X16, RG(X17));
       bne(loop);
       str(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
-      releaseReg(jit, tpReg);
-      releaseReg(jit, tmpReg);
+      if (spilledTp)
+        ldp(tpReg, XZR, PSX(SP, 16));
+      else
+        releaseReg(jit, tpReg);
       b(popped);
 
       bind(notFound);
       {
         SaveFrameState(state); // popTryFrame aborts; this never falls through
         invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)popTryFrame, 2,
-                        (FlexOp[]){RG(PR), RG(tokReg)}, True, 0, (FlexOp[]){});
+                        (FlexOp[]){RG(PR), RG(X17)}, True, 0, (FlexOp[]){});
         RestoreFrameState(state);
       }
       bind(popped);
-      releaseReg(jit, tokReg);
       pc += insSize;
       continue;
     }
@@ -802,7 +806,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
 
       int32 minOffset = stashLiveLocals(state, nextPc, True); // save vars that will be live after the call
       voidOutFrameLocals(state, nextPc, minOffset, state->jit->freeRegs);
-      pushFrme(state, pc, minOffset);
+      pushFrme(state, pc, minOffset, X16);
 
       // Pick up the jit code itself
       ldr(X16, OF(X17, OffsetOf(MethodRec, jit.code)));
@@ -1397,21 +1401,17 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       // Resume the fiber, then throw into it.
       int32 insSize = 4;
       codeLblPo rtn = newLabel(ctx);
-      armReg tmp = findARegister(state, pc);
-      adr(tmp, rtn);
-      str(tmp, OF(STK, OffsetOf(StackRecord, pc)));
-      releaseReg(jit, tmp);
+      adr(X16, rtn);
+      str(X16, OF(STK, OffsetOf(StackRecord, pc)));
 
-      armReg tokReg = findARegister(state, pc);
-      loadRegister(state, tokReg, localFlex(state, pc, opand(2)));
-      getIntVal(jit, tokReg);
+      loadRegister(state, X17, localFlex(state, pc, opand(2)));
+      getIntVal(jit, X17);
 
       invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)resumeThrow, 4,
                       (FlexOp[]){
-                        RG(PR), localFlex(state, pc, opand(1)), RG(tokReg),
+                        RG(PR), localFlex(state, pc, opand(1)), RG(X17),
                         localFlex(state, pc, opand(3))
                       }, True, 1, (FlexOp[]){RG(RTV)});
-      releaseReg(jit, tokReg);
       ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
       br(X16);
       bind(rtn);
@@ -1529,13 +1529,13 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
           bind(haveMtd);
           int32 argPnt = loadLambdaArguments(state, afterCallPc, nextPc + 3, numArgs + 1, lamReg);
 
-          FlexOp lam = localFlex(state, pc, operand(state, nextPc, 1));
+          // Preserve lamReg across ocallDebug (which may clobber X17, while lamSrc's
+          // original register may already have been overwritten by loadLambdaArguments).
+          stp(lamReg, XZR, PRX(SP, -16));
           invokeIntrinsic(state, pc, nextPc, (runtimeFn)ocallDebug, 4, (FlexOp[]){
-                            RG(PR), IM(sOCall), constantFlex(locKey), lam
+                            RG(PR), IM(sOCall), constantFlex(locKey), RG(lamReg)
                           }, False, 0, (FlexOp[]){});
-
-          // lamReg is scratch and may have been clobbered by the intrinsic call; reload it.
-          loadRegister(state, lamReg, lamSrc);
+          ldp(lamReg, XZR, PSX(SP, 16));
           emitOCallInvoke(state, nextPc, afterCallPc, lamReg, argPnt);
           pc = afterCallPc;
           continue;
@@ -1548,18 +1548,25 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
           armReg lamReg = X16;
           FlexOp lamSrc = sourceOperandFlex(state, nextPc, 1); // Pick up the closure
           loadRegister(state, lamReg, lamSrc);
+
+          codeLblPo haveMtd = newLabel(ctx);
+          srcHasIndex(state, pc, RG(lamReg), closureIndex);
+          beq(haveMtd);
+          bailOut(state, pc, undefinedCode);
+
+          bind(haveMtd);
           int32 tgtOff = overrideArguments(state, lambdaArgRegs(), argPc, numArgs) - 1;
 
           ldr(X0, OF(lamReg, OffsetOf(ClosureRecord, free)));
-          str(X0, OF(AG,tgtOff*pointerSize));
+          store(ctx, X0, AG, tgtOff * pointerSize, fixedRegSet(X17));
 
-          FlexOp lam = localFlex(state, pc, operand(state, nextPc, 1));
+          // Preserve lamReg across tocallDebug: overrideArguments may have overwritten
+          // lamSrc's original register or caller stack slot in place.
+          stp(lamReg, XZR, PRX(SP, -16));
           invokeIntrinsic(state, pc, nextPc, (runtimeFn)tocallDebug, 3, (FlexOp[]){
-                            RG(PR), constantFlex(locKey), lam
+                            RG(PR), constantFlex(locKey), RG(lamReg)
                           }, False, 0, (FlexOp[]){});
-
-          // lamReg is scratch and may have been clobbered by the intrinsic call; reload it.
-          loadRegister(state, lamReg, lamSrc);
+          ldp(lamReg, XZR, PSX(SP, 16));
           emitTOCallInvoke(state, nextPc, lamReg, tgtOff);
           pc = afterCallPc;
           continue;
@@ -1832,12 +1839,12 @@ void mkFloat(codeGenPo state, int32 pc, int32 livePc, fpReg dx) {
   fstr(dx, OF(RTV,OffsetOf(FloatRecord,dx)));
 }
 
-void pushFrme(codeGenPo state, int32 pc, int32 argOffset) {
+void pushFrme(codeGenPo state, int32 pc, int32 argOffset, armReg tmp) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
   add(FP, FP, IM(sizeof(StackFrame))); // Bump the current frame
   str(AG, OF(FP, OffsetOf(StackFrame, args)));
-  adjustAG(state, pc, argOffset);
+  adjustAG(state, pc, argOffset, tmp);
 }
 
 // Resolve the callee and branch to it. Arguments must already be staged (see loadArguments).
@@ -1869,7 +1876,7 @@ void emitCallInvoke(codeGenPo state, int32 pc, int32 nextPc, int32 key, int32 ar
     bind(runMtd);
   }
 
-  pushFrme(state, pc, argPnt);
+  pushFrme(state, pc, argPnt, X17);
   blr(X16);
   dropArguments(state, nextPc);
 }
@@ -1901,7 +1908,7 @@ void emitTCallInvoke(codeGenPo state, int32 pc, int32 key, int32 tgtOff) {
 
     bind(runMtd);
   }
-  adjustAG(state, pc, tgtOff);
+  adjustAG(state, pc, tgtOff, X17);
   str(AG, OF(STK, OffsetOf(StackRecord,args)));
 
   // Pick up the old return address
@@ -1914,7 +1921,7 @@ void emitTCallInvoke(codeGenPo state, int32 pc, int32 key, int32 tgtOff) {
 void emitOCallInvoke(codeGenPo state, int32 pc, int32 nextPc, armReg lamReg, int32 argPnt) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
-  pushFrme(state, pc, argPnt);
+  pushFrme(state, pc, argPnt, X16);
 
   ldr(lamReg, OF(lamReg, OffsetOf(ClosureRecord, lbl))); // Pick up the label
   // pick up the pointer to the method
@@ -1944,7 +1951,7 @@ void emitTOCallInvoke(codeGenPo state, int32 pc, armReg lamReg, int32 tgtOff) {
   bailOut(state, pc, undefinedCode);
 
   bind(haveMtd);
-  adjustAG(state, pc, tgtOff);
+  adjustAG(state, pc, tgtOff, X16);
   str(AG, OF(STK, OffsetOf(StackRecord,args)));
   // Pick up the old return address
   ldr(LR, OF(FP, OffsetOf(StackFrame, link)));
@@ -2096,17 +2103,15 @@ int32 overrideArguments(codeGenPo state, registerMap argRegs, int32 argPc, int32
   return tgtOff;
 }
 
-void adjustAG(codeGenPo state, int32 pc, int32 tgtOff) {
+void adjustAG(codeGenPo state, int32 pc, int32 tgtOff, armReg tmp) {
   int32 delta = tgtOff * pointerSize;
   assemCtxPo ctx = assemCtx(state->jit);
   if (delta > 0) {
     if (is12bit(delta))
       add(AG, AG, IM(delta));
     else {
-      armReg tmp = findARegister(state, pc);
       mov(tmp, IM(delta));
       add(AG, AG, RG(tmp));
-      releaseReg(state->jit, tmp);
     }
   }
   else if (delta < 0) {
@@ -2114,10 +2119,8 @@ void adjustAG(codeGenPo state, int32 pc, int32 tgtOff) {
     if (is12bit(delta))
       sub(AG, AG, IM(delta));
     else {
-      armReg tmp = findARegister(state, pc);
       mov(tmp, IM(delta));
       sub(AG, AG, RG(tmp));
-      releaseReg(state->jit, tmp);
     }
   }
 }
@@ -2259,25 +2262,30 @@ localVarPo operandVar(codeGenPo state, int32 pc, int32 ax) {
 void srcHasIndex(codeGenPo state, int32 pc, FlexOp src, int32 index) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
-  armReg tmp = findARegister(state, pc);
+  armReg tmp = (isRegisterOp(src) && src.reg == X16) ? X17 : X16;
   codeLblPo flLbl = newLabel(ctx);
 
   loadRegister(state, tmp, src);
   tst(tmp, IM(0b11));
   bne(flLbl);
 
-  ldrw(tmp, OF(tmp, OffsetOf(TermHead,lblIndex))); // pick up the class
+  ldrw(tmp, OF(tmp, OffsetOf(TermHead, lblIndex))); // pick up the class
 
   if (is12bit(index))
     cmp_w(tmp, IM(index));
-  else {
+  else if (haveFreeReg(jit)) {
     armReg tmp2 = findARegister(state, pc);
     mov_w(tmp2, IM(index));
     cmp_w(tmp, RG(tmp2));
     releaseReg(jit, tmp2);
   }
+  else {
+    stp(X0, XZR, PRX(SP, -16));
+    mov_w(X0, IM(index));
+    cmp_w(tmp, RG(X0));
+    ldp(X0, XZR, PSX(SP, 16));
+  }
   bind(flLbl);
-  releaseReg(jit, tmp);
 }
 
 ValueReturn invokeJitMethod(enginePo P, methodPo mtd) {

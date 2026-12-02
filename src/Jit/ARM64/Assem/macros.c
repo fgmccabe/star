@@ -214,7 +214,7 @@ void move(assemCtxPo ctx, FlexOp dst, FlexOp src, registerMap freeRegs) {
         armReg tmp = nxtAvailReg(avail);
         if (tmp != XZR) {
           load(ctx, tmp, src.reg, src.immediate);
-          store(ctx, tmp, dst.reg, dst.immediate, dropReg(freeRegs, tmp));
+          store(ctx, tmp, dst.reg, dst.immediate, dropReg(avail, tmp));
         }
         else {
           check(src.reg != SP && dst.reg != SP, "cannot spill via SP for SP-based move");

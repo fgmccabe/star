@@ -52,6 +52,18 @@ static void argMove(jitCompPo jit, FlexOp dst, FlexOp src, registerMap* freeRegs
   move(assemCtx(jit), dst, src, *freeRegs);
 }
 
+static logical usesSP(FlexOp op) {
+  switch (op.mode) {
+  case sOff:
+  case preX:
+  case postX:
+  case extnd:
+    return op.reg == SP;
+  default:
+    return False;
+  }
+}
+
 static registerMap opRegs(FlexOp op) {
   switch (op.mode) {
   case reg:
@@ -127,8 +139,7 @@ void shuffleVars(jitCompPo jit, argSpecPo args, int32 arity, registerMap* freeRe
         // stack (at [SP+0]), execute the cycle edges, then restore old dst into the
         // final destination without disturbing any live register.
         for (int32 ix = 0; ix < grpSize; ix++) {
-          check((opRegs(group[ix]->dst) & fixedRegSet(SP)) == 0 &&
-                (opRegs(group[ix]->src) & fixedRegSet(SP)) == 0,
+          check(!usesSP(group[ix]->dst) && !usesSP(group[ix]->src),
                 "cannot spill via SP when cycle operand uses SP");
         }
         if (isRegisterOp(dst)) {

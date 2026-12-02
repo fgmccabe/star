@@ -76,6 +76,12 @@ star.mbox{
     disp(.deadlock) => "deadlocked"
   }
 
+  public retireTask:all e,a ~~ (task[e]) => a.
+  retireTask(Tsk) => valof{
+    Tsk suspend .retired_;
+    unreachable
+  }
+
   spawnTask:all e ~~ (taskFun[e]) => task[e].
   spawnTask(F) => _fiber((Tsk,_)=> .result_(F(Tsk))).
 
@@ -113,36 +119,27 @@ star.mbox{
       while ~isEmpty(Q!) do{
 	if [T,..Rs] .= Q! then{
 	  Q := Rs;
-	  try{
-	    case T resume .go_ahead in {
-	      | .yield_ do {
-		Q:=Q!++[T];
-	      }
-	      | .result_(Rslt) do {
-		while [C,..Cs] .= Q! do{
-		  Q := Cs;
-		  C resume .shut_down_;
-		};
-
-		valis Rslt
-	      }
-	      | .retired_ do { }
-	      | .schedule(Fb) do {
-		Q := Q! ++ [Fb,T]
-	      }
-	      | .blocked(P) do {
-		BlockQ := [(P,T),..BlockQ!]
-	      }
-	      | .requestIO(Io,Rdy) do {
-		IoQ := [(Io,Rdy,T),..IoQ!];
-	      }
+	  case T resume .go_ahead in {
+	    | .yield_ do {
+	      Q:=Q!++[T];
 	    }
-	  }
-	  catch {
-	    | .canceled do {}
-	    | .deadlock do {
-	      logMsg(.severe,"Deadlock exception");
-	      unreachable
+	    | .result_(Rslt) do {
+	      while [C,..Cs] .= Q! do{
+		Q := Cs;
+		C resume .shut_down_;
+	      };
+
+	      valis Rslt
+	    }
+	    | .retired_ do { }
+	    | .schedule(Fb) do {
+	      Q := Q! ++ [Fb,T]
+	    }
+	    | .blocked(P) do {
+	      BlockQ := [(P,T),..BlockQ!]
+	    }
+	    | .requestIO(Io,Rdy) do {
+	      IoQ := [(Io,Rdy,T),..IoQ!];
 	    }
 	  }
 	}
@@ -227,11 +224,7 @@ star.mbox{
 
     Fb = _fiber((this,_)=>valof{
 	try{
-	  try{
-	    C := .either(TFn());	-- this marks the future as resolved
-	  } catch {
-	    (_:mboxException) do {}
-	  };
+	  C := .either(TFn());	-- this marks the future as resolved
 	  valis .retired_
 	} catch {
 	  (Ex:e) do {

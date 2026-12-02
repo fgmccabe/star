@@ -924,7 +924,7 @@ static retCode test_move_no_free() {
   push(BS(R13, 0));
   pop(BS(R12, 0));
 
-  // Exercise large-offset store() (emptyRegSet) and load() with base=R13 (disp==0 SIB).
+  // Exercise large-offset store() with emptyRegSet() and with src/dst in freeRegs on base=R13 (disp==0 SIB).
   // Set R13 = &dst[4] - 0x100000000 so [R13 + 0x100000000] addresses dst[4].
   lea(RG(R13), BS(RCX, 32));
   mov(RG(R11), IM(0x100000000LL));
@@ -933,6 +933,10 @@ static retCode test_move_no_free() {
   store(ctx, R11, R13, 0x100000000LL, emptyRegSet());
   load(ctx, R10, R13, 0x100000000LL);
   mov(BS(RCX, 40), RG(R10));
+
+  // Verify store() excludes src/dst from freeRegs and move() excludes src/dst bases from freeRegs.
+  store(ctx, R11, R13, 0x100000000LL, fixedRegSet(R11) | fixedRegSet(R13));
+  move(ctx, BS(RCX, 48), BS(RAX, 0), fixedRegSet(RAX) | fixedRegSet(RCX));
 
   // Verify RAX and RCX were preserved by returning [RAX+0] + [RCX+0].
   mov(RG(R10), BS(RAX, 0));
@@ -945,15 +949,16 @@ static retCode test_move_no_free() {
 
   ptr2_i64 fn = (ptr2_i64) createCode(ctx);
   int64 src[2] = {0x123456789abcdef0LL, 0};
-  int64 dst[6] = {0, 0, 0, 0, 0, 0};
+  int64 dst[7] = {0, 0, 0, 0, 0, 0, 0};
   int64 res = fn(src, dst);
   tryRet(checkReslt(dst[0], 0x123456789abcdef0LL, "move Based<-Based zero freeRegs"));
   tryRet(checkReslt(src[1], 0x1122334455667788LL, "move Based<-Imm64 zero freeRegs"));
   tryRet(checkReslt(dst[1], 0x1122334455667788LL, "push/pop Based R8/R9"));
   tryRet(checkReslt(dst[2], 0x55aacc33771199eeLL, "RDX canary preserved across zero-free-reg move"));
   tryRet(checkReslt(dst[3], 0x1122334455667788LL, "push/pop Based R13/R12 disp==0"));
-  tryRet(checkReslt(dst[4], 0x0fedcba987654321LL, "store() large offset on R13 zero freeRegs"));
+  tryRet(checkReslt(dst[4], 0x0fedcba987654321LL, "store() large offset on R13 excludes src/dst"));
   tryRet(checkReslt(dst[5], 0x0fedcba987654321LL, "load() large offset on R13"));
+  tryRet(checkReslt(dst[6], 0x123456789abcdef0LL, "move Based<-Based excludes src/dst bases"));
   tryRet(checkReslt(res, 0x123456789abcdef0LL + 0x123456789abcdef0LL, "preserved base regs"));
   return Ok;
 }

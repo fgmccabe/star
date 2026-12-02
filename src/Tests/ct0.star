@@ -34,7 +34,7 @@ test.ct0{
 	      } catch {
 		| (_:mboxException) do {
 		  showMsg("we were canceled");
-		  valis ()
+		  valis retireTask(Tsk)
 		}
 	      }
 	    });

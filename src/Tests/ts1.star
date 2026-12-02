@@ -41,8 +41,7 @@ test.ts1{
 	case suspend .yild(E) in {
 	  | .next do valis ()
 	  | .cancel do throw .end
-	};
-	valis ()
+	}
       }
     } in valof{
       try{

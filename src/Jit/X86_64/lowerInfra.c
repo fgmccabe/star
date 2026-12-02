@@ -215,32 +215,19 @@ void storeFlex(codeGenPo state, int32 pc, FlexOp src, FlexOp tgt) {
     if (isRegisterOp(tgt)) {
       loadRegister(state, tgt.op.reg, src);
     }
-    else if (isRegisterOp(src)) {
-      move(ctx, tgt, src, state->jit->freeRegs);
-    }
-    else if (src.mode == Immediate && tgt.mode == Based && isI32(src.op.imm)) {
-      mov(tgt, src);
-    }
     else {
-      mcRegister tmp = findFreeReg(state->jit);
-      loadRegister(state, tmp, src);
-      move(ctx, tgt,RG(tmp), state->jit->freeRegs);
-      releaseReg(state->jit, tmp);
+      move(ctx, tgt, src, state->jit->freeRegs);
     }
   }
 }
 
 void loadFlex(codeGenPo state, int32 pc, FlexOp src, FlexOp tgt) {
-  assemCtxPo ctx = assemCtx(state->jit);
-  if (isRegisterOp(tgt))
-    loadRegister(state, tgt.op.reg, src);
-  else if (isRegisterOp(src))
-    move(ctx, tgt, src, state->jit->freeRegs);
-  else {
-    mcRegister tmp = findFreeReg(state->jit);
-    loadRegister(state, tmp, src);
-    move(ctx, tgt,RG(tmp), state->jit->freeRegs);
-    releaseReg(state->jit, tmp);
+  if (!sameFlexOp(src, tgt)) {
+    assemCtxPo ctx = assemCtx(state->jit);
+    if (isRegisterOp(tgt))
+      loadRegister(state, tgt.op.reg, src);
+    else
+      move(ctx, tgt, src, state->jit->freeRegs);
   }
 }
 
@@ -339,7 +326,7 @@ void invokeIntrinsic(codeGenPo state, int32 pc, int32 livePc, runtimeFn fn, int3
     };
   }
   shuffleVars(state->jit, operands, arity, &state->jit->freeRegs);
-  voidOutFrameLocals(state, pc, lastSlot); // void out gaps in the locals map
+  voidOutFrameLocals(state, livePc, lastSlot); // void out gaps in the locals map
 
   assert(allStashed(state,livePc));
 

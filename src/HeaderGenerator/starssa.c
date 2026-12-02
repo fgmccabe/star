@@ -443,50 +443,65 @@ void showIns(asmInfoPo info, char* mnem, ssaOp op, char* fmt) {
 }
 
 static void genArgValidation(asmInfoPo info, char* fmt, char* mnem, int32 arity) {
-  int32 vx = 0;
   char* sep = " ";
-  while (vx < arity) {
-    switch (*fmt++) {
+
+  // Validate all input operands against pre-instruction local state before outputs mark destinations initialized.
+  for (int32 vx = 0; vx < arity; vx++) {
+    switch (fmt[vx]) {
     case Slcl: {
       outMsg(O_IO(info->line), "%s  if ~varInited(Lcls%d, V%d) then\n", sep, info->vNo, vx);
       outMsg(O_IO(info->line), "%s    throw .exception(\"Var #(V%d) in '%s' not inited\");\n", sep, vx, mnem);
-      vx++;
-      continue;
-    }
-    case Sglb: {
-      vx++;
       continue;
     }
     case SEs: {
-      int32 vr = vx++;
-      outMsg(O_IO(info->line), "%sif ~isEscape(V%d) then", sep, info->vNo, vr);
-      outMsg(O_IO(info->line), "%s  throw .exception(\"Unknown escape #(V%d)\");\n", sep, vr);
-      continue;
-    }
-    case SoUt: {
-      outMsg(O_IO(info->line), "%s  if varInited(Lcls%d, V%d) then\n", sep, info->vNo, vx);
-      outMsg(O_IO(info->line), "%s    throw .exception(\"Var #(V%d) in '%s' already inited\");\n", sep, vx, mnem);
-      outMsg(O_IO(info->line), "%s  Lcls%d = markInited(Lcls%d,V%d);\n", sep, info->vNo + 1, info->vNo, vx);
-      vx++;
-      info->vNo++;
+      outMsg(O_IO(info->line), "%sif ~isEscape(V%d) then", sep, vx);
+      outMsg(O_IO(info->line), "%s  throw .exception(\"Unknown escape #(V%d)\");\n", sep, vx);
       continue;
     }
     case SpHi: {
       outMsg(O_IO(info->line), "%sif ~varPhi(Lcls%d, V%d) then", sep, info->vNo, vx);
       outMsg(O_IO(info->line), "%s    throw .exception(\"Var #(V%d) in '%s' not phi var\");\n", sep, vx, mnem);
-      vx++;
       continue;
     }
     case Slcls: {
       outMsg(O_IO(info->line), "%s if ~ {? Vv in V%d *> varInited(Lcls%d,Vv) ?} then", sep, vx, info->vNo);
       outMsg(O_IO(info->line), "%s    throw .exception(\"Var $(V%d) in '%s' not inited\");\n", sep, vx, mnem);
-      vx++;
       continue;
     }
     case SoUts: {
       outMsg(O_IO(info->line), "%sif ~ {? Vv in V%d *> varFresh(Lcls%d,Vv) ?} then", sep, vx, info->vNo);
       outMsg(O_IO(info->line), "%s    throw .exception(\"Var #(V%d) in '%s' already inited\");\n", sep, vx, mnem);
-      vx++;
+      continue;
+    }
+    case SlVl: {
+      outMsg(O_IO(info->line), "%sif ~ V%d .<. Lbls then\n", sep, vx);
+      outMsg(O_IO(info->line), "%s  throw .exception(\"Label #(V%d) not in scope\");\n", sep, vx);
+      continue;
+    }
+    case Sglb:
+    case SoUt:
+    case SpHis:
+    case Slit:
+    case Si32:
+    case Slcm:
+    case Sart:
+    case Ssym:
+    case SbLk:
+      continue;
+    default:
+      fprintf(stderr, "Unknown instruction type code\n");
+      exit(1);
+    }
+  }
+
+  // Record output/phi bindings and validate nested blocks.
+  for (int32 vx = 0; vx < arity; vx++) {
+    switch (fmt[vx]) {
+    case SoUt: {
+      outMsg(O_IO(info->line), "%s  if varInited(Lcls%d, V%d) then\n", sep, info->vNo, vx);
+      outMsg(O_IO(info->line), "%s    throw .exception(\"Var #(V%d) in '%s' already inited\");\n", sep, vx, mnem);
+      outMsg(O_IO(info->line), "%s  Lcls%d = markInited(Lcls%d,V%d);\n", sep, info->vNo + 1, info->vNo, vx);
+      info->vNo++;
       continue;
     }
     case SpHis: {
@@ -494,27 +509,11 @@ static void genArgValidation(asmInfoPo info, char* fmt, char* mnem, int32 arity)
              sep, info->vNo + 1, info->vNo, vx);
       outMsg(O_IO(info->aux), "%s  Lcls%d = foldRight(((V,Ls)=>Ls[V->.inited]),Lcls%d,V%d);\n",
              sep, info->vNo + 3, info->vNo + 2, vx);
-      vx++;
       info->vNo++;
       continue;
     }
-    case Slit:
-    case Si32:
-    case Slcm:
-    case Sart:
-    case Ssym: {
-      vx++;
-      continue;
-    }
-    case SlVl: {
-      outMsg(O_IO(info->line), "%sif ~ V%d .<. Lbls then\n", sep, vx);
-      outMsg(O_IO(info->line), "%s  throw .exception(\"Label #(V%d) not in scope\");\n", sep, vx);
-      vx++;
-      continue;
-    }
     case SbLk: {
-      int32 vNo = vx++;
-      outMsg(O_IO(info->line), "    Lcls%d = validBlock(V%d,Lcls%d,Lbls);\n", info->vNo + 1, vNo, info->vNo);
+      outMsg(O_IO(info->line), "    Lcls%d = validBlock(V%d,Lcls%d,Lbls);\n", info->vNo + 1, vx, info->vNo);
       integer lineLen;
       char* line = getTextFromBuffer(info->aux, &lineLen);
       outMsg(O_IO(info->line), "%s", line);
@@ -522,10 +521,8 @@ static void genArgValidation(asmInfoPo info, char* fmt, char* mnem, int32 arity)
       info->vNo++;
       continue;
     }
-
     default:
-      fprintf(stderr, "Unknown instruction type code\n");
-      exit(1);
+      continue;
     }
   }
 }

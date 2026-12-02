@@ -1,4 +1,9 @@
 {
+    "*": {
+	"expect-fail": {
+	    "test.cnstcnst2": "compile"
+	}
+    },
     "sbc-test": {
 	"expect-fail": {
 	    "test.act0": "compile",
@@ -15,11 +20,7 @@
 	    "test.wordle": "run"
 	}
     },
-    "sc-test" : {
-	"expect-fail" : {
-	    "test.cnstcnst2": "compile"
-	}
-    },
+    "sc-test" : {},
     "jit-test" : {
 	"like" : "sc-test"
     },

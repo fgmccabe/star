@@ -755,20 +755,20 @@ star.compiler.ssa{
   }
   validIns(.iEscape(V0, V1, V2), Lcls0, Lbls) => valof{
  if ~isEscape(V0) then   throw .exception("Unknown escape #(V0)");
+  if ~ {? Vv in V2 *> varInited(Lcls0,Vv) ?} then     throw .exception("Var $(V2) in 'Escape' not inited");
    if varInited(Lcls0, V1) then
      throw .exception("Var #(V1) in 'Escape' already inited");
    Lcls1 = markInited(Lcls0,V1);
-  if ~ {? Vv in V2 *> varInited(Lcls1,Vv) ?} then     throw .exception("Var $(V2) in 'Escape' not inited");
     valis Lcls1
   }
   validIns(.iEscapeX(V0, V1, V2, V3), Lcls0, Lbls) => valof{
  if ~isEscape(V0) then   throw .exception("Unknown escape #(V0)");
    if ~varInited(Lcls0, V1) then
      throw .exception("Var #(V1) in 'EscapeX' not inited");
+  if ~ {? Vv in V3 *> varInited(Lcls0,Vv) ?} then     throw .exception("Var $(V3) in 'EscapeX' not inited");
    if varInited(Lcls0, V2) then
      throw .exception("Var #(V2) in 'EscapeX' already inited");
    Lcls1 = markInited(Lcls0,V2);
-  if ~ {? Vv in V3 *> varInited(Lcls1,Vv) ?} then     throw .exception("Var $(V3) in 'EscapeX' not inited");
     valis Lcls1
   }
   validIns(.iTCall(V0, V1), Lcls0, Lbls) => valof{
@@ -901,11 +901,11 @@ star.compiler.ssa{
     valis Lcls1
   }
   validIns(.iMv(V0, V1), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'Mv' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'Mv' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'Mv' not inited");
     valis Lcls1
   }
   validIns(.iLG(V0), Lcls0, Lbls) => valof{
@@ -923,47 +923,47 @@ star.compiler.ssa{
     valis Lcls1
   }
   validIns(.iLdSav(V0, V1, V2), Lcls0, Lbls) => valof{
+ if ~ V1 .<. Lbls then
+   throw .exception("Label #(V1) not in scope");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'LdSav' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'LdSav' already inited");
    Lcls1 = markInited(Lcls0,V0);
- if ~ V1 .<. Lbls then
-   throw .exception("Label #(V1) not in scope");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'LdSav' not inited");
     valis Lcls1
   }
   validIns(.iTstSav(V0, V1), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'TstSav' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'TstSav' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'TstSav' not inited");
     valis Lcls1
   }
   validIns(.iStSav(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'StSav' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'StSav' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'StSav' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'StSav' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'StSav' not inited");
     valis Lcls1
   }
   validIns(.iCell(V0, V1), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'Cell' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'Cell' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'Cell' not inited");
     valis Lcls1
   }
   validIns(.iGet(V0, V1), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'Get' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'Get' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'Get' not inited");
     valis Lcls1
   }
   validIns(.iAssign(V0, V1), Lcls0, Lbls) => valof{
@@ -974,11 +974,11 @@ star.compiler.ssa{
     valis Lcls0
   }
   validIns(.iNth(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'Nth' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'Nth' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'Nth' not inited");
     valis Lcls1
   }
   validIns(.iStNth(V0, V1, V2), Lcls0, Lbls) => valof{
@@ -989,308 +989,308 @@ star.compiler.ssa{
     valis Lcls0
   }
   validIns(.iIAdd(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'IAdd' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'IAdd' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'IAdd' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'IAdd' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'IAdd' not inited");
     valis Lcls1
   }
   validIns(.iISub(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'ISub' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'ISub' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'ISub' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'ISub' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'ISub' not inited");
     valis Lcls1
   }
   validIns(.iIMul(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'IMul' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'IMul' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'IMul' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'IMul' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'IMul' not inited");
     valis Lcls1
   }
   validIns(.iIDiv(V0, V1, V2, V3), Lcls0, Lbls) => valof{
    if ~varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'IDiv' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'IDiv' not inited");
+   if ~varInited(Lcls0, V3) then
+     throw .exception("Var #(V3) in 'IDiv' not inited");
    if varInited(Lcls0, V1) then
      throw .exception("Var #(V1) in 'IDiv' already inited");
    Lcls1 = markInited(Lcls0,V1);
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'IDiv' not inited");
-   if ~varInited(Lcls1, V3) then
-     throw .exception("Var #(V3) in 'IDiv' not inited");
     valis Lcls1
   }
   validIns(.iIMod(V0, V1, V2, V3), Lcls0, Lbls) => valof{
    if ~varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'IMod' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'IMod' not inited");
+   if ~varInited(Lcls0, V3) then
+     throw .exception("Var #(V3) in 'IMod' not inited");
    if varInited(Lcls0, V1) then
      throw .exception("Var #(V1) in 'IMod' already inited");
    Lcls1 = markInited(Lcls0,V1);
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'IMod' not inited");
-   if ~varInited(Lcls1, V3) then
-     throw .exception("Var #(V3) in 'IMod' not inited");
     valis Lcls1
   }
   validIns(.iIAbs(V0, V1), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'IAbs' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'IAbs' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'IAbs' not inited");
     valis Lcls1
   }
   validIns(.iIEq(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'IEq' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'IEq' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'IEq' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'IEq' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'IEq' not inited");
     valis Lcls1
   }
   validIns(.iILt(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'ILt' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'ILt' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'ILt' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'ILt' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'ILt' not inited");
     valis Lcls1
   }
   validIns(.iIGe(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'IGe' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'IGe' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'IGe' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'IGe' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'IGe' not inited");
     valis Lcls1
   }
   validIns(.iCEq(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'CEq' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'CEq' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'CEq' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'CEq' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'CEq' not inited");
     valis Lcls1
   }
   validIns(.iCLt(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'CLt' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'CLt' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'CLt' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'CLt' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'CLt' not inited");
     valis Lcls1
   }
   validIns(.iCGe(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'CGe' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'CGe' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'CGe' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'CGe' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'CGe' not inited");
     valis Lcls1
   }
   validIns(.iBAnd(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'BAnd' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'BAnd' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'BAnd' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'BAnd' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'BAnd' not inited");
     valis Lcls1
   }
   validIns(.iBOr(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'BOr' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'BOr' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'BOr' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'BOr' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'BOr' not inited");
     valis Lcls1
   }
   validIns(.iBXor(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'BXor' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'BXor' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'BXor' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'BXor' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'BXor' not inited");
     valis Lcls1
   }
   validIns(.iBLsl(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'BLsl' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'BLsl' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'BLsl' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'BLsl' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'BLsl' not inited");
     valis Lcls1
   }
   validIns(.iBLsr(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'BLsr' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'BLsr' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'BLsr' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'BLsr' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'BLsr' not inited");
     valis Lcls1
   }
   validIns(.iBAsr(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'BAsr' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'BAsr' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'BAsr' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'BAsr' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'BAsr' not inited");
     valis Lcls1
   }
   validIns(.iBNot(V0, V1), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'BNot' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'BNot' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'BNot' not inited");
     valis Lcls1
   }
   validIns(.iFAdd(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'FAdd' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'FAdd' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'FAdd' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'FAdd' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'FAdd' not inited");
     valis Lcls1
   }
   validIns(.iFSub(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'FSub' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'FSub' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'FSub' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'FSub' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'FSub' not inited");
     valis Lcls1
   }
   validIns(.iFMul(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'FMul' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'FMul' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'FMul' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'FMul' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'FMul' not inited");
     valis Lcls1
   }
   validIns(.iFDiv(V0, V1, V2, V3), Lcls0, Lbls) => valof{
    if ~varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'FDiv' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'FDiv' not inited");
+   if ~varInited(Lcls0, V3) then
+     throw .exception("Var #(V3) in 'FDiv' not inited");
    if varInited(Lcls0, V1) then
      throw .exception("Var #(V1) in 'FDiv' already inited");
    Lcls1 = markInited(Lcls0,V1);
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'FDiv' not inited");
-   if ~varInited(Lcls1, V3) then
-     throw .exception("Var #(V3) in 'FDiv' not inited");
     valis Lcls1
   }
   validIns(.iFMod(V0, V1, V2, V3), Lcls0, Lbls) => valof{
    if ~varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'FMod' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'FMod' not inited");
+   if ~varInited(Lcls0, V3) then
+     throw .exception("Var #(V3) in 'FMod' not inited");
    if varInited(Lcls0, V1) then
      throw .exception("Var #(V1) in 'FMod' already inited");
    Lcls1 = markInited(Lcls0,V1);
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'FMod' not inited");
-   if ~varInited(Lcls1, V3) then
-     throw .exception("Var #(V3) in 'FMod' not inited");
     valis Lcls1
   }
   validIns(.iFAbs(V0, V1), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'FAbs' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'FAbs' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'FAbs' not inited");
     valis Lcls1
   }
   validIns(.iFEq(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'FEq' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'FEq' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'FEq' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'FEq' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'FEq' not inited");
     valis Lcls1
   }
   validIns(.iFLt(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'FLt' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'FLt' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'FLt' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'FLt' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'FLt' not inited");
     valis Lcls1
   }
   validIns(.iFGe(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'FGe' not inited");
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'FGe' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'FGe' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'FGe' not inited");
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'FGe' not inited");
     valis Lcls1
   }
   validIns(.iAlloc(V0, V1, V2), Lcls0, Lbls) => valof{
+  if ~ {? Vv in V2 *> varInited(Lcls0,Vv) ?} then     throw .exception("Var $(V2) in 'Alloc' not inited");
    if varInited(Lcls0, V1) then
      throw .exception("Var #(V1) in 'Alloc' already inited");
    Lcls1 = markInited(Lcls0,V1);
-  if ~ {? Vv in V2 *> varInited(Lcls1,Vv) ?} then     throw .exception("Var $(V2) in 'Alloc' not inited");
     valis Lcls1
   }
   validIns(.iClosure(V0, V1, V2), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V2) then
+     throw .exception("Var #(V2) in 'Closure' not inited");
    if varInited(Lcls0, V1) then
      throw .exception("Var #(V1) in 'Closure' already inited");
    Lcls1 = markInited(Lcls0,V1);
-   if ~varInited(Lcls1, V2) then
-     throw .exception("Var #(V2) in 'Closure' not inited");
     valis Lcls1
   }
   validIns(.iFiber(V0, V1), Lcls0, Lbls) => valof{
+   if ~varInited(Lcls0, V1) then
+     throw .exception("Var #(V1) in 'Fiber' not inited");
    if varInited(Lcls0, V0) then
      throw .exception("Var #(V0) in 'Fiber' already inited");
    Lcls1 = markInited(Lcls0,V0);
-   if ~varInited(Lcls1, V1) then
-     throw .exception("Var #(V1) in 'Fiber' not inited");
     valis Lcls1
   }
   validIns(.iSuspend(V0, V1), Lcls0, Lbls) => valof{

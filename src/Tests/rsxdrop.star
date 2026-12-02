@@ -2,10 +2,9 @@ test.rsxdrop{
   import star.
   import star.assert.
 
-  -- the escape's result is discarded, so the RSX after it is doing nothing but
-  -- the exception check. A peephole that reads only the RSX's token operand
-  -- sees Ignored as never-read, drops every instruction writing it - the RSX
-  -- included - and loses the check, leaving RSLT abnormal for a later RSP.
+  -- the escape's result is discarded, so EscapeX is doing nothing but
+  -- the exception check. A peephole that sees Ignored as never-read and drops
+  -- every instruction writing it would drop EscapeX and lose the check.
   f:(string)=>string.
   f(S) => valof{
     try{

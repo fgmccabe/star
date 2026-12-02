@@ -300,6 +300,12 @@ void encodeFpLdStOffX(uint8 sz, uint8 opc, uint16 imm, armReg Rn, fpReg Rd, asse
   emitU32(ctx, ins);
 }
 
+void encodeFpLdStUnscaled(uint8 sz, uint8 opc, int16 imm, armReg Rn, fpReg Rd, assemCtxPo ctx) {
+  uint32 ins = two_bt(sz, 30) | six_bt(0b111100, 24) | two_bt(opc, 22) | nin_bt(imm, 12) | fiv_bt(Rn, 5) |
+               fiv_bt(Rd, 0);
+  emitU32(ctx, ins);
+}
+
 void encodeLdStOrd(uint8 w, uint1 L, armReg Rs, uint1 o0, armReg Rt2, armReg Rn, armReg Rt, assemCtxPo ctx) {
   uint32 ins = two_bt(w, 30) | svn_bt(0x11, 23) | one_bt(L, 22) |
                fiv_bt(Rs, 16) | one_bt(o0, 15) | fiv_bt(Rt2, 10) | fiv_bt(Rn, 5) | fiv_bt(Rt, 0);

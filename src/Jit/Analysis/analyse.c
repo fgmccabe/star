@@ -452,7 +452,10 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
 
       for (int32 ax = 0; ret == Ok && ax < arity; ax++)
         ret = recordVariableUse(analysis, scope, operand(ax+4), nextPc);
-      setSafePoint(analysis, (arity > 2 ? pc : nextPc));
+      if (arity > 2)
+        setPreSafePoint(analysis, pc);
+      else
+        setSafePoint(analysis, nextPc);
       pc = nextPc;
       continue;
     }
@@ -496,7 +499,7 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
     }
     case sLine: {
       if (lineDebugging > generalTracing) {
-        setSafePoint(analysis, pc);
+        setPreSafePoint(analysis, pc);
       }
       pc += 2;
       continue;
@@ -505,14 +508,14 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       int32 nextPc = pc + 4;
       ret = recordVariableUse(analysis, scope, operand(3), nextPc);
       if (lineDebugging > generalTracing) {
-        setSafePoint(analysis, pc);
+        setPreSafePoint(analysis, pc);
       }
       pc = nextPc;
       continue;
     }
     case sdBug: {
       if (lineDebugging > noTracing) {
-        setSafePoint(analysis, pc);
+        setPreSafePoint(analysis, pc);
       }
       pc += 2;
       continue;

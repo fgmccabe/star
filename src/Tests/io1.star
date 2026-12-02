@@ -7,13 +7,8 @@ test.io1{
   readAll:(task[()],inHandle) => ().
   readAll(this,I) => valof{
     try{
-      try{
-	while Ch.=rdCharAsync(I) do{
-	  showMsg("char: $(Ch)");
-	}
-      }  catch {
-	(_:mboxException) do
-	throw .ioError
+      while Ch.=rdCharAsync(I) do{
+	showMsg("char: $(Ch)");
       }
     } catch {
       | .ioError do showMsg("bad io")

@@ -26,12 +26,14 @@ static retCode test_ldrfp() {
 
   fldr(F5, OF(X23,96));
   fldr(F5, OF(X23,16));
+  fldr(F5, OF(X23,-16));
   fldr(F5, PSX(X23,16));
   fldr(F5, PRX(X21,16));
 
   uint8 tgt[] = {
     0xe5, 0x32, 0x40, 0xfd,
     0xe5, 0x0a, 0x40, 0xfd,
+    0xe5, 0x02, 0x5f, 0xfc, // ldur d5, [x23, #-16]
     0xe5, 0x06, 0x41, 0xfc,
     0xa5, 0x0e, 0x41, 0xfc,
   };
@@ -43,12 +45,14 @@ static retCode test_strfp() {
 
   fstr(F5, OF(X23,96));
   fstr(F5, OF(X23,16));
+  fstr(F5, OF(X23,-16));
   fstr(F5, PSX(X23,16));
   fstr(F5, PRX(X21,16));
 
   uint8 tgt[] = {
     0xe5, 0x32, 0x0, 0xfd, // str d5,[x23, #96]
     0xe5, 0x0a, 0x00, 0xfd, // str d5,[X23, #16]
+    0xe5, 0x02, 0x1f, 0xfc, // stur d5, [x23, #-16]
     0xe5, 0x06, 0x01, 0xfc, // str d5, [x23], #16
     0xa5, 0x0e, 0x01, 0xfc, // str d5, [x21, #16]!
   };

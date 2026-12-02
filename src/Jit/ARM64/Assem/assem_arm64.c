@@ -1219,9 +1219,17 @@ void str_(uint1 w, armReg Rt, FlexOp Sn, assemCtxPo ctx) {
   case preX:
     encodeLdStRegX((2 | w), 0, 0, (int16)Sn.immediate, 3, Sn.reg, Rt, ctx);
     return;
-  case sOff:
-    encodeLdSt((2 | w), 0xe4, Sn.immediate >> (w + 2), Sn.reg, Rt, ctx);
+  case sOff: {
+    int32 alignMask = (1 << (w + 2)) - 1;
+    if (Sn.immediate >= 0 && (Sn.immediate & alignMask) == 0 && (Sn.immediate >> (w + 2)) <= 0xfff) {
+      encodeLdSt((2 | w), 0xe4, Sn.immediate >> (w + 2), Sn.reg, Rt, ctx);
+    }
+    else {
+      check(is9bit(Sn.immediate), "invalid offset (str)");
+      encodeLdStRegUnscaled((2 | w), 0, 0, (int16)Sn.immediate, Sn.reg, Rt, ctx);
+    }
     return;
+  }
   default:
     check(False, "unsupported address mode (str)");
   }
@@ -1276,11 +1284,19 @@ void strf_(uint1 w, fpReg Rt, FlexOp Sn, assemCtxPo ctx) {
   case preX:
     encodeFpLdStPreX((2 | w), 0x0, Sn.immediate, Sn.reg, Rt, ctx);
     return;
-  case sOff:
-    encodeFpLdStOffX((2 | w), 0x0, Sn.immediate >> (w + 2), Sn.reg, Rt, ctx);
+  case sOff: {
+    int32 alignMask = (1 << (w + 2)) - 1;
+    if (Sn.immediate >= 0 && (Sn.immediate & alignMask) == 0 && (Sn.immediate >> (w + 2)) <= 0xfff) {
+      encodeFpLdStOffX((2 | w), 0x0, Sn.immediate >> (w + 2), Sn.reg, Rt, ctx);
+    }
+    else {
+      check(is9bit(Sn.immediate), "invalid offset (strf)");
+      encodeFpLdStUnscaled((2 | w), 0x0, (int16)Sn.immediate, Sn.reg, Rt, ctx);
+    }
     return;
+  }
   default:
-    check(False, "unsupported address mode (str)");
+    check(False, "unsupported address mode (strf)");
   }
 }
 
@@ -1293,11 +1309,19 @@ void ldrf_(uint1 w, fpReg Rt, FlexOp Sn, assemCtxPo ctx) {
   case preX:
     encodeFpLdStPreX((2 | w), 0x1, Sn.immediate, Sn.reg, Rt, ctx);
     return;
-  case sOff:
-    encodeFpLdStOffX((2 | w), 0x1, Sn.immediate >> (w + 2), Sn.reg, Rt, ctx);
+  case sOff: {
+    int32 alignMask = (1 << (w + 2)) - 1;
+    if (Sn.immediate >= 0 && (Sn.immediate & alignMask) == 0 && (Sn.immediate >> (w + 2)) <= 0xfff) {
+      encodeFpLdStOffX((2 | w), 0x1, Sn.immediate >> (w + 2), Sn.reg, Rt, ctx);
+    }
+    else {
+      check(is9bit(Sn.immediate), "invalid offset (ldrf)");
+      encodeFpLdStUnscaled((2 | w), 0x1, (int16)Sn.immediate, Sn.reg, Rt, ctx);
+    }
     return;
+  }
   default:
-    check(False, "unsupported address mode (str)");
+    check(False, "unsupported address mode (ldrf)");
   }
 }
 

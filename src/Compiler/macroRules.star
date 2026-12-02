@@ -682,8 +682,7 @@ star.compiler.macro.rules{
   asyncMacro(A,.typeterm) where
       (Lc,T) ?= isAsync(A) =>
     .active(reConstrain([mkDynamic(Lc,.nme(Lc,"this"),
-	  squareTerm(Lc,.nme(Lc,"task"),[.nme(Lc,"_")]))/*,
-	mkRaises(Lc,.nme(Lc,"mboxException"))*/],
+	  squareTerm(Lc,.nme(Lc,"task"),[.nme(Lc,"_")]))],
       T)).
   asyncMacro(_,_) default => .inactive.
 }

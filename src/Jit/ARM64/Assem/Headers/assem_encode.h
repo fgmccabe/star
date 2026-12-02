@@ -32,6 +32,7 @@ void encodeLdSt(uint8 sz, uint8 opc, uint16 imm, armReg Rn, armReg Rd, assemCtxP
 void encodeFpLdStPreX(uint8 sz, uint8 opc, uint16 imm, armReg Rn, fpReg Rd, assemCtxPo ctx);
 void encodeFpLdStPostX(uint8 sz, uint8 opc, uint16 imm, armReg Rn, fpReg Rd, assemCtxPo ctx);
 void encodeFpLdStOffX(uint8 sz, uint8 opc, uint16 imm, armReg Rn, fpReg Rd, assemCtxPo ctx);
+void encodeFpLdStUnscaled(uint8 sz, uint8 opc, int16 imm, armReg Rn, fpReg Rd, assemCtxPo ctx);
 
 void encodeALd3Reg(uint8 sz, uint8 opc, uint1 a, uint1 r, uint1 N, armReg Rs, uint8 opt, armReg Rn, armReg Rt,
                    assemCtxPo ctx);

@@ -16,8 +16,8 @@ test.ct1{
 	postMsg(Count!>0,Chnnl);
 	Count := Count!-1
       }
-    } catch { (_:mboxException) do showMsg("something went wrong") };
-    valis ()
+    } catch { (_:mboxException) do { showMsg("something went wrong"); assert .false } };
+    valis retireTask(this)
   }
 
   pong:(emitter[boolean]) => (task[()])=>().
@@ -29,9 +29,10 @@ test.ct1{
 	showMsg("received ping");
 	Count := Count!+1
       }
-    } catch { (_:mboxException) do showMsg("something went wrong") };
+    } catch { (_:mboxException) do { showMsg("something went wrong"); assert .false } };
 
     showMsg("received $(Count!) pings");
+    assert Count! == 10;
     valis ()
   }
 

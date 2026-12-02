@@ -21,6 +21,7 @@ void initAnalysis() {
 
 void tearDownAnalysis(const analysisPo results) {
   deleteSet(results->safes);
+  deleteSet(results->preSafes);
   eraseHash(results->vars);
 }
 
@@ -29,9 +30,11 @@ void setupAnalysis(analysisPo analysis) {
 
   hashPo vars = newVarTable();
   setPo safes = newSet();
+  setPo preSafes = newSet();
 
   analysis->vars = vars;
   analysis->safes = safes;
+  analysis->preSafes = preSafes;
 }
 
 retCode showVarDesc(ioPo out, varDescPo var) {
@@ -51,10 +54,12 @@ retCode showVars(ioPo out, analysisPo analysis) {
 }
 
 void showAnalysis(ioPo out, analysisPo analysis) {
-  outMsg(out, "Analysis:\n");\
+  outMsg(out, "Analysis:\n");
   showVars(out, analysis);
   outMsg(out, "Safe points: ");
   showSet(out, analysis->safes);
+  outMsg(out, "\nPre-safe points: ");
+  showSet(out, analysis->preSafes);
   outMsg(out, "\n%_");
 }
 
@@ -138,11 +143,19 @@ static varDescPo newVar(analysisPo analysis, scopePo scope, int32 varNo, varKind
 }
 
 logical isSafe(analysisPo analysis, varDescPo var) {
-  return !inSetRange(analysis->safes, var->start, var->end);
+  if (inSetRange(analysis->preSafes, var->start, var->end))
+    return False;
+  if (var->start + 1 < var->end && inSetRange(analysis->safes, var->start + 1, var->end))
+    return False;
+  return True;
 }
 
 void setSafePoint(analysisPo analysis, int32 pc) {
   addToSet(analysis->safes, pc);
+}
+
+void setPreSafePoint(analysisPo analysis, int32 pc) {
+  addToSet(analysis->preSafes, pc);
 }
 
 varAllocationState varState(varDescPo var) {

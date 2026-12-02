@@ -131,7 +131,7 @@ test.jitexc{
     }
   }
 
-  -- Assert exact errorCode payload from sRSX abnormal return (verifies RTV not clobbered).
+  -- Exact errorCode payload from sEscapeX abnormal return (verifies RTV not clobbered).
   rsxExact:(string) => string.
   rsxExact(S) => valof{
     try{
@@ -142,6 +142,59 @@ test.jitexc{
       | .divZero do valis "divZero"
       | (_:errorCode) do valis "other"
     }
+  }
+
+  -- sEscapeX with escape argument S allocated into R10 (X16):
+  -- A..E (RSI..R9) + tok (RDI) + K1 (RAX) + K2 (RBX) are all live when S is defined,
+  -- so S gets R10 (X16), then A..E/K1/K2 retire into U (memory, live across sEscapeX)
+  -- before _str2int(S). Verifies X86_64 sEscapeX does not clobber R10 before
+  -- loadEscapeArguments and preserves the normal return value.
+  escXR10:raises errorCode |= (integer,integer,integer,integer,integer) => integer.
+  escXR10(A,B,C,D,E) => valof{
+    K1 = 101;
+    K2 = 102;
+    S = "42";
+    U = _int_plus(_int_plus(_int_plus(A, B), _int_plus(C, D)),
+                  _int_plus(E, _int_plus(K1, K2)));
+    N = _str2int(S);
+    valis _int_plus(U, N)
+  }
+
+  escXR10Throw:raises errorCode |= (integer,integer,integer,integer,integer) => integer.
+  escXR10Throw(A,B,C,D,E) => valof{
+    K1 = 101;
+    K2 = 102;
+    S = "not_a_number";
+    U = _int_plus(_int_plus(_int_plus(A, B), _int_plus(C, D)),
+                  _int_plus(E, _int_plus(K1, K2)));
+    N = _str2int(S);
+    valis _int_plus(U, N)
+  }
+
+  -- Cross-call sEscapeX throw (try token passed in parameter A[0]) with caller locals
+  -- live across the call into both normal and catch paths.
+  escXCallee:raises errorCode |= (string) => integer.
+  escXCallee(S) => _int_plus(_str2int(S), 10).
+
+  escXCallerLive:(integer,integer,string) => integer.
+  escXCallerLive(X,Y,S) => valof{
+    L1 = _int_times(X, 7);
+    L2 = _int_plus(Y, 13);
+    try{
+      N = escXCallee(S);
+      valis _int_plus(_int_plus(L1, L2), N)
+    } catch {
+      .eINVAL do valis _int_minus(L1, L2)
+      | (_:errorCode) do valis -1
+    }
+  }
+
+  -- Non-throwing sEscape with both discarded and used results.
+  escNonThrow:(string,string) => integer.
+  escNonThrow(A,B) => valof{
+    _ = _str_concat(A, B);
+    S = _str_concat(A, B);
+    valis _str_len(S)
   }
 
   -- sFAbs with live integer values (no intermediate safepoints; exercises allocated scratch reg).
@@ -196,6 +249,24 @@ test.jitexc{
     valis rotZeroFree(N1, B, C, D, E, A, T1, T2, T3, I)
   }
 
+  -- Exhausts all 12 allocatable ARM64 regs (X0..X11) and all 10 X86_64 regs at sTCall
+  -- while rotating 7 register args (A..G -> X1..X7 on ARM64) with zero free registers.
+  rotZeroFree12:(integer,integer,integer,integer,integer,integer,integer,integer,
+                 integer,integer,integer,integer,integer) => integer.
+  rotZeroFree12(0,A,B,C,D,E,F,G,H,I,J,K,L) =>
+    _int_plus(_int_plus(_int_plus(A, _int_times(B, 10)), _int_plus(_int_times(C, 100), _int_times(D, 1000))),
+              _int_plus(_int_plus(_int_times(E, 10000), _int_times(F, 100000)),
+                        _int_plus(_int_times(G, 1000000),
+                                  _int_plus(_int_plus(H, I), _int_plus(_int_plus(J, K), L))))).
+  rotZeroFree12(N,A,B,C,D,E,F,G,H,I,J,K,L) => valof{
+    N1 = _int_minus(N, 1);
+    T1 = _int_plus(H, 1);
+    T2 = _int_plus(I, 1);
+    T3 = _int_plus(J, 1);
+    T4 = 104;
+    valis rotZeroFree12(N1, B, C, D, E, F, G, A, T1, T2, T3, T4, L)
+  }
+
   -- Allocate floats in a tight loop through sFMod to force GC during fltMod.
   -- 1.0e14 has ULP 0.015625 so +_int2flt(N) is exact; 10^14 mod 3 == 1, so each
   -- triple of consecutive N contributes (2 + 0 + 1) = 3.0 -> exact sum == N.
@@ -217,11 +288,17 @@ test.jitexc{
       _jit_compile("#(__pkg__)@fiberCounter", 2);
       _jit_compile("#(__pkg__)@resumeThrowCheck", 0);
       _jit_compile("#(__pkg__)@rsxExact", 1);
+      _jit_compile("#(__pkg__)@escXR10", 6);
+      _jit_compile("#(__pkg__)@escXR10Throw", 6);
+      _jit_compile("#(__pkg__)@escXCallee", 2);
+      _jit_compile("#(__pkg__)@escXCallerLive", 3);
+      _jit_compile("#(__pkg__)@escNonThrow", 2);
       _jit_compile("#(__pkg__)@fabsLive", 7);
       _jit_compile("#(__pkg__)@makeAdder", 1);
       _jit_compile("#(__pkg__)@ocallPressure", 7);
       _jit_compile("#(__pkg__)@rot7", 8);
       _jit_compile("#(__pkg__)@rotZeroFree", 10);
+      _jit_compile("#(__pkg__)@rotZeroFree12", 13);
       _jit_compile("#(__pkg__)@fmodGc", 3)
     } catch {
       (_:errorCode) do { assert .false }
@@ -322,9 +399,32 @@ test.jitexc{
     -- sResumeThrow
     assert resumeThrowCheck() == "stopped";
 
-    -- Exact RSX error payload
+    -- Exact sEscapeX error payload & R10/zero-free-reg sEscapeX regression
     assert rsxExact("not_an_int") == "eINVAL";
     assert rsxExact("42") == "ok";
+    try{
+      -- (1+2+3+4+5) + (101+102) + 42 = 15 + 203 + 42 = 260
+      assert escXR10(1, 2, 3, 4, 5) == 260
+    } catch {
+      (_:errorCode) do { assert .false }
+    };
+    CaughtEsc = valof{
+      try{
+        _ = escXR10Throw(1, 2, 3, 4, 5);
+        valis .false
+      } catch {
+        .eINVAL do valis .true
+        | (_:errorCode) do valis .false
+      }
+    };
+    assert CaughtEsc;
+
+    -- Cross-call sEscapeX (token in A[0]) with caller locals live across call/throw
+    assert escXCallerLive(10, 5, "32") == 130;
+    assert escXCallerLive(10, 5, "bad") == 52;
+
+    -- Non-throwing sEscape (discarded + used results)
+    assert escNonThrow("hello", "world") == 10;
 
     -- sFAbs under live integer pressure: |-3.5| == 3.5 and live sum == 71
     (AbV, LiveSum) = fabsLive(1,2,3,4,5,6,-3.5);
@@ -345,6 +445,10 @@ test.jitexc{
     assert rotZeroFree(5, 1, 2, 3, 4, 5, 0, 0, 0, 0) == 554429;
     -- 1 rotation: (2,3,4,5,1), F=1, G=1, H=103, I=0 -> (2+30+400+5000+10000) + 100000 + 104 = 115536
     assert rotZeroFree(1, 1, 2, 3, 4, 5, 0, 0, 0, 0) == 115536;
+
+    -- 12-register zero-free cyclic permutation (exhausts ARM64 X0..X11 and X86_64)
+    assert rotZeroFree12(7, 1, 2, 3, 4, 5, 6, 7, 0, 0, 0, 0, 5) == 7654451;
+    assert rotZeroFree12(1, 1, 2, 3, 4, 5, 6, 7, 0, 0, 0, 0, 5) == 1765544;
 
     -- sFMod GC stress loop: 300000 iterations (~2.4M float words > 2M-word nursery)
     try{

@@ -921,7 +921,6 @@ star.compiler.term{
     onMatch(_,_,P,E)=>sum1([P,E]).
     onResum(_,_,T,M,_)=>sum1([T,M]).
     onSusp(_,_,T,M,_)=>sum1([T,M]).
-    onRetyr(_,_,T,M,_)=>sum1([T,M]).
     onVarNme(_,_,_,_,E)=>sum1([E]).
     onTry(_,_,B,Tk,_,H,_)=>sum1([B,Tk,H]).
     onValof(_,_,A,_)=>A.
@@ -1505,7 +1504,6 @@ star.compiler.term{
     onMatch(_,_,P,E)=>P||E.
     onResum(_,_,T,M,_)=>T||M.
     onSusp(_,_,T,M,_)=>T||M.
-    onRetyr(_,_,T,M,_)=>T||M.
     onVarNme(_,_,_,_,E)=>E.
     onAbort((_,ET),Lc,Ms)=>ET(.cAbort(Lc,Ms)).
     onTry(_,_,B,Tk,E,H,_)=>B||Tk||E||H.

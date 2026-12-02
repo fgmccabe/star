@@ -3,14 +3,18 @@ test.sieve{
   import star.assert.
   import star.mbox.
 
-  gen:raises mboxException |=(receiver[integer]) => taskFun[integer].
+  gen:(receiver[integer]) => taskFun[integer].
   gen(Chnnl) => (this)=>valof{
     Ix := 1;
-    while .true do{
-      Ix := Ix!+2;
-      postMsg(Ix!,Chnnl)
+    try{
+      while .true do{
+	Ix := Ix!+2;
+	postMsg(Ix!,Chnnl)
+      }
+    } catch {
+      | .canceled do {}
     };
-    unreachable
+    valis retireTask(this)
   }
 
   divides(X,Y) => (try X%Y==0 catch {(_:exception) => .false}).
@@ -24,19 +28,23 @@ test.sieve{
     valis ()
   }
 
-  sieve:raises mboxException |= (task[integer],integer,integer,emitter[integer]) => integer.
+  sieve:(task[integer],integer,integer,emitter[integer]) => integer.
   sieve(this,Cnt,Mx,Chnnl) => valof{
-    Nxt = collectMsg(Chnnl);
-    if Cnt<Mx then{
-      showMsg("Next prime is $(Nxt), $(Cnt) out of $(Mx)");
-      (PChnl,NChnl) = newSlot();
-      subTask(this,(T)=>sieve(T,Cnt+1,Mx,PChnl));
-      filter(Nxt,Chnnl,NChnl);
-      throw .canceled
-    } else{
-      showMsg("collected $(Mx) primes");
-      valis Nxt
-    }
+    try{
+      Nxt = collectMsg(Chnnl);
+      if Cnt<Mx then{
+	showMsg("Next prime is $(Nxt), $(Cnt) out of $(Mx)");
+	(PChnl,NChnl) = newSlot();
+	subTask(this,(T)=>sieve(T,Cnt+1,Mx,PChnl));
+	filter(Nxt,Chnnl,NChnl)
+      } else{
+	showMsg("collected $(Mx) primes");
+	valis Nxt
+      }
+    } catch {
+      | .canceled do {}
+    };
+    valis retireTask(this)
   }
 
   _main:(cons[string]) => integer.
@@ -46,16 +54,18 @@ test.sieve{
   main:(integer)=>integer.
   main(Cnt) => valof{
     (FstCh,IChnnl) = newSlot();
-    try{
-      Gn = gen(IChnnl);
-      Sv:raises mboxException |= (task[integer])=>integer;
-      Sv = (Tsk)=>sieve(Tsk,0,Cnt,FstCh);
+    Gn = gen(IChnnl);
+    Sv = (Tsk)=>sieve(Tsk,0,Cnt,FstCh);
 
+    try{
       Eras = taskManager([Gn,Sv]);
       showMsg("final result $(Eras)");
+      if Cnt == 100 then {
+	assert Eras == 557
+      }
     } catch {
-      | .deadlock do showMsg("Sieve got deadlocked")
-      | .canceled do {}
+      | .deadlock do { showMsg("Sieve got deadlocked"); assert .false }
+      | .canceled do { showMsg("Sieve canceled unexpectedly"); assert .false }
     };
     valis 0
   }

@@ -27,18 +27,15 @@ test.ac8{
 	    }
 	  } in {
 	    showMsg("p1");
-	    if X>5 then
-	      _throw(10)
+	    if X>5 then {
+	      _throw(10);
+	      unreachable
+	    }
 	    else
 	    valis .ok(3*X)
-	  };
-	  valis .err(0);		-- Never used.
+	  }
 	});
       case TT resume () in {
-	| .err(E) do {
-	  showMsg("err $(E)");
-	  valis -E
-	}
 	| .ok(V) do
 	valis 5*V
       }
@@ -52,8 +49,12 @@ test.ac8{
 
   main:(){}.
   main(){
-    showMsg("f(1) = $(f(1))");
-    showMsg("f(10) = $(f(10))")
+    R1 = f(1);
+    R2 = f(10);
+    showMsg("f(1) = $(R1)");
+    showMsg("f(10) = $(R2)");
+    assert R1 == 15;
+    assert R2 == -10
   }
 }
 

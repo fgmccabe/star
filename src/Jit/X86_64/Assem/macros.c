@@ -162,10 +162,11 @@ void move(assemCtxPo ctx, FlexOp dst, FlexOp src, registerMap freeRegs) {
           return;
         case Based: {
           if (src.op.based.disp != dst.op.based.disp || src.op.based.base != dst.op.based.base) {
-            mcRegister tmp = nxtAvailReg(dropReg(dropReg(freeRegs, src.op.based.base), dst.op.based.base));
+            registerMap avail = dropReg(dropReg(freeRegs, src.op.based.base), dst.op.based.base);
+            mcRegister tmp = nxtAvailReg(avail);
             if (tmp != XZR) {
               load(ctx, tmp, src.op.based.base, src.op.based.disp);
-              store(ctx, tmp, dst.op.based.base, dst.op.based.disp, dropReg(freeRegs, tmp));
+              store(ctx, tmp, dst.op.based.base, dst.op.based.disp, dropReg(avail, tmp));
             }
             else {
               check(src.op.based.base != RSP && dst.op.based.base != RSP,

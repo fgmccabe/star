@@ -1,9 +1,11 @@
 test.dyn1{
   import star.
   import star.assert.
-  import star.mbox.
 
-  -- Experiments in throwing
+  -- Experiments in throwing across a fiber boundary
+
+  errEx ::= .errEx(integer).
+  msgEx ::= .msgEx(string).
 
   fa: (_throw:(all e ~~ (integer)=>e)) |= (integer)=>integer.
   fa(X) => valof{
@@ -30,29 +32,58 @@ test.dyn1{
 	  let{
 	    _throw(E) => valof{
 	      showMsg("retiring...");
-	      throw .canceled
+	      throw .errEx(E)
 	    }
 	  } in {
 	    showMsg("starting f($(X))");
 	    valis .ok(fe(X))
 	  }
 	}) resume () in {
-	| .err(E) do {
-	  showMsg("We got exception $(E)");
-	  valis -E
-	}
 	| .ok(V) do
-	valis 5*V
-	}
+	  valis 5*V
+      }
     }
     catch {
-      .canceled do {}
+      .errEx(E) do {
+	showMsg("We got exception $(E)");
+	valis -E
+      }
     }
   }
+
+  -- Multi-raises test (two distinct raises constraints caught across nested try + fiber).
+  fs: raises msgEx, raises errEx |= (integer) => integer.
+  fs(X) => valof{
+    if X < 0 then
+      throw .msgEx("negative arg");
+    if X > 100 then
+      throw .errEx(10);
+    valis X * 4
+  }
+
+  fm:(integer) => integer.
+  fm(X) => valof{
+    try{
+      try{
+	valis _fiber((_,_) => fs(X)) resume ()
+      } catch {
+	.msgEx(_) do valis -1
+      }
+    } catch {
+      .errEx(I) do valis I
+    }
+  }
+
   main:(){}.
   main(){
-    show f(1);
-    show f(10);
+    R1 = f(1);
+    R2 = f(10);
+    show R1;
+    show R2;
+    assert R1 == 15;
+    assert R2 == -10;
+    assert fm(-1) == -1;
+    assert fm(10) == 40;
+    assert fm(200) == 10
   }
 }
-

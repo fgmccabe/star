@@ -535,11 +535,6 @@ star.compiler.wasm.gen{
     C(Ctx,_AStk,Cde) => Cont.C(Ctx,Stk,Cde++[.iResume,frameIns(Stk)]).
   }
 
-  retireCont:(stack) => Cont.
-  retireCont(Stk) => cont{
-    C(Ctx,_AStk,Cde) => (Stk,Cde++[.iRetire]).
-  }
-
   nullCont = cont{
     C(_,Stk,Cde) => (Stk,Cde).
   }
@@ -934,7 +929,6 @@ star.compiler.wasm.gen{
     | .aLbld(_,_,B) => collectActLcls(B,Mp)
     | .aBreak(_,_) => Mp
     | .aValis(_,X) => collectExpLcls(X,Mp)
-    | .aRetire(_,F,X) => collectExpLcls(X,collectExpLcls(F,Mp))
     | .aDo(_,X) => collectExpLcls(X,Mp)
     | .aSetNth(_,R,_,V) => collectExpLcls(R,collectExpLcls(V,Mp))
     | .aDefn(_,V,X) => collectExpLcls(X,collectExpLcls(V,Mp))

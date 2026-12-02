@@ -127,7 +127,7 @@ static logical validTarget(verifyCtxPo ctx, int32 vrNo) {
 }
 
 static int32 localInitedPC(verifyCtxPo ctx, int32 vrNo) {
-  return ctx->locals[ctx->argPnt + vrNo].pc;
+  return validLocal(ctx, vrNo) ? ctx->locals[ctx->argPnt + vrNo].pc : -1;
 }
 
 retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, int32 resltCnt) {
@@ -210,6 +210,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       int32 insWidth = 2;
       int32 nextPc = pc + insWidth;
       int32 callRsltVr = operand(1);
+      if (!validLocal(&ctx, callRsltVr))
+        return verifyError(&ctx, ".%d: result variable %d not valid", pc, callRsltVr);
       if (!validTarget(&ctx, callRsltVr))
         return verifyError(&ctx, "%d: result variable %d already assigned at %d", pc, callRsltVr,
                            localInitedPC(&ctx, callRsltVr));
@@ -303,7 +305,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       int32 dstVr = operand(2);
       int32 arity = escapeArity(esc);
       if (arity != operand(3))
-        return verifyError(&ctx, ".%d: invalid number of arguments: %d", pc, esc);
+        return verifyError(&ctx, ".%d: invalid number of arguments: %d (expected %d)", pc, operand(3), arity);
 
       int32 insWidth = arity + 4;
 
@@ -313,6 +315,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
           return verifyError(&ctx, ".%d: argument %d (local %d) not initialized", pc, ix, argVr);
       }
 
+      if (!validLocal(&ctx, dstVr))
+        return verifyError(&ctx, ".%d: result variable %d not valid", pc, dstVr);
       if (!validTarget(&ctx, dstVr))
         return verifyError(&ctx, "%d: result variable %d already assigned at %d", pc, dstVr,
                            localInitedPC(&ctx, dstVr));
@@ -335,7 +339,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       int32 dstVr = operand(3);
       int32 arity = escapeArity(esc);
       if (arity != operand(4))
-        return verifyError(&ctx, ".%d: invalid number of arguments: %d", pc, esc);
+        return verifyError(&ctx, ".%d: invalid number of arguments: %d (expected %d)", pc, operand(4), arity);
 
       int32 insWidth = arity + 5;
 
@@ -345,6 +349,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
           return verifyError(&ctx, ".%d: argument %d (local %d) not initialized", pc, ix, argVr);
       }
 
+      if (!validLocal(&ctx, dstVr))
+        return verifyError(&ctx, ".%d: result variable %d not valid", pc, dstVr);
       if (!validTarget(&ctx, dstVr))
         return verifyError(&ctx, "%d: result variable %d already assigned at %d", pc, dstVr,
                            localInitedPC(&ctx, dstVr));
@@ -642,6 +648,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       if (lit == Null)
         return verifyError(&ctx, ".%d: invalid constant: %t", pc, lit);
 
+      if (!validLocal(&ctx, tgtVr))
+        return verifyError(&ctx, ".%d: result var %d not valid", pc, tgtVr);
       if (!validTarget(&ctx, tgtVr))
         return verifyError(&ctx, "%d: result var %d already initialized at %d", pc, tgtVr, localInitedPC(&ctx, tgtVr));
 
@@ -657,6 +665,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       if (!initedLocal(&ctx, srcVr))
         return verifyError(&ctx, ".%d: source var %d not inited", pc, srcVr);
 
+      if (!validLocal(&ctx, tgtVr))
+        return verifyError(&ctx, ".%d: result var %d not valid", pc, tgtVr);
       if (!validTarget(&ctx, tgtVr))
         return verifyError(&ctx, "%d: result var %d already assigned at %d", pc, tgtVr, localInitedPC(&ctx, tgtVr));
 

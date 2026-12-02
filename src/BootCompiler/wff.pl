@@ -1234,8 +1234,6 @@ actionFold(A,_,A) :-
 actionFold(A,_,A) :-
   isSuspend(A,_,_,_),!.
 actionFold(A,_,A) :-
-  isRetire(A,_,_,_),!.
-actionFold(A,_,A) :-
   isRoundTerm(A,_,_,_),!.
 actionFold(T,_,T) :-
   locOfAst(T,Lc),

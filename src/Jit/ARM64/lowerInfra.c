@@ -205,14 +205,8 @@ void storeFlex(codeGenPo state, int32 pc, FlexOp src, FlexOp tgt) {
     if (isRegisterOp(tgt)) {
       loadRegister(state, tgt.reg, src);
     }
-    else if (isRegisterOp(src)) {
-      move(ctx, tgt, src, state->jit->freeRegs);
-    }
     else {
-      armReg tmp = findFreeReg(state->jit);
-      loadRegister(state, tmp, src);
-      move(ctx, tgt,RG(tmp), state->jit->freeRegs);
-      releaseReg(state->jit, tmp);
+      move(ctx, tgt, src, state->jit->freeRegs);
     }
   }
 }
@@ -222,14 +216,8 @@ void loadFlex(codeGenPo state, int32 pc, FlexOp src, FlexOp tgt) {
     assemCtxPo ctx = assemCtx(state->jit);
     if (isRegisterOp(tgt))
       loadRegister(state, tgt.reg, src);
-    else if (isRegisterOp(src))
+    else
       move(ctx, tgt, src, state->jit->freeRegs);
-    else {
-      armReg tmp = findFreeReg(state->jit);
-      loadRegister(state, tmp, src);
-      move(ctx, tgt,RG(tmp), state->jit->freeRegs);
-      releaseReg(state->jit, tmp);
-    }
   }
 }
 
@@ -329,7 +317,7 @@ void invokeIntrinsic(codeGenPo state, int32 pc, int32 livePc, runtimeFn fn, int3
   }
   shuffleVars(state->jit, operands, arity, &state->jit->freeRegs);
   registerMap usedArgRegs = systemArgRegs() & ~argRegs;
-  voidOutFrameLocals(state, pc, lastSlot, state->jit->freeRegs & ~usedArgRegs);
+  voidOutFrameLocals(state, livePc, lastSlot, state->jit->freeRegs & ~usedArgRegs);
 
   assert(allStashed(state,livePc));
 
@@ -495,7 +483,7 @@ void stackCheck(codeGenPo state, int32 pc, int32 arity, int32 lcls) {
   armReg tmp = findFreeReg(jit);
   jit->freeRegs = dropReg(savedFree, tmp);
 
-  if (is16bit(delta))
+  if (is12bit(delta))
     sub(tmp, AG, IM(delta));
   else {
     mov(tmp, IM(delta));
@@ -527,7 +515,13 @@ void stashEngineState(jitCompPo jit, int32 stackLevel, registerMap freeRegs) {
   str(AG, OF(STK, OffsetOf(StackRecord, args)));
   armReg currSP = nxtAvailReg(freeRegs);
   if (stackLevel != 0) {
-    sub(currSP, AG, IM(-stackLevel*pointerSize));
+    integer delta = -stackLevel * pointerSize;
+    if (is12bit(delta))
+      sub(currSP, AG, IM(delta));
+    else {
+      mov(currSP, IM(delta));
+      sub(currSP, AG, RG(currSP));
+    }
     str(currSP, OF(STK, OffsetOf(StackRecord, sp)));
   }
   else {

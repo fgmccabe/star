@@ -42,7 +42,8 @@ void clearJitContext(jitCompPo jit) {
 mcRegister findFreeReg(jitCompPo jit) {
   mcRegister rg = nxtAvailReg(jit->freeRegs);
   check(rg!=XZR, "no available registers");
-  jit->freeRegs = dropReg(jit->freeRegs, rg);
+  if (rg != XZR)
+    jit->freeRegs = dropReg(jit->freeRegs, rg);
   return rg;
 }
 
@@ -55,7 +56,9 @@ void reserveReg(jitCompPo jit, mcRegister rg) {
 }
 
 void releaseReg(jitCompPo jit, mcRegister rg) {
-  jit->freeRegs = freeReg(jit->freeRegs, rg);
+  check(rg != XZR, "cannot release XZR");
+  if (rg != XZR)
+    jit->freeRegs = freeReg(jit->freeRegs, rg);
 }
 
 logical haveFreeReg(jitCompPo jit) {

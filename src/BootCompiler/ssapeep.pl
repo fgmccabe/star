@@ -71,8 +71,6 @@ vrRead(Vr,iSuspend(Vr,_)).
 vrRead(Vr,iSuspend(_,Vr)).
 vrRead(Vr,iResume(Vr,_)).
 vrRead(Vr,iResume(_,Vr)).
-vrRead(Vr,iRetire(Vr,_)).
-vrRead(Vr,iRetire(_,Vr)).
 vrRead(Vr,iResumeThrow(Vr,_,_)).
 vrRead(Vr,iResumeThrow(_,Vr,_)).
 vrRead(Vr,iResumeThrow(_,_,Vr)).

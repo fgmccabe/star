@@ -527,7 +527,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
 
       int32 tgtOff = loadEscapeArguments(state, pc, nextPc, arity, pc + 4);
       stashEngineState(state->jit, tgtOff, fixedRegSet(X16));
-      adjustAG(state, pc, tgtOff);
       registerMap saveMap = criticalRegs();
       saveRegisters(ctx, saveMap);
       mov(RG(RAX), RG(RSP));
@@ -549,10 +548,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       bind(escOk);
       localVarPo tgt = localTarget(state, nextPc, dstVar);
       storeVar(state, nextPc, RG(RTV), tgt);
-      if (!registerInUse(state, RG(RTV))) {
-        if (!isRegInMap(jit->freeRegs, RTV))
-          releaseReg(jit, RTV);
-      }
 
       pc = nextPc;
       continue;
@@ -567,14 +562,28 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       escapePo esc = getEscape(escNo);
       assert(arity == escapeArity(esc));
 
-      // Unbox and save try token across the C call.
-      loadRegister(state, X16, localFlex(state, pc, tokVar));
-      getIntVal(jit, X16);
-      push(RG(X16));
+      // Unbox and save try token across the C call without clobbering any live register
+      // (on X86_64, X16/R10 is allocatable and may hold an escape argument).
+      FlexOp tokSrc = localFlex(state, pc, tokVar);
+      if (haveFreeReg(jit)) {
+        mcRegister tokReg = findMcRegister(state, pc);
+        loadRegister(state, tokReg, tokSrc);
+        getIntVal(jit, tokReg);
+        push(RG(tokReg));
+        releaseReg(jit, tokReg);
+      }
+      else {
+        mcRegister save = (isRegisterOp(tokSrc) && tokSrc.op.reg == RAX) ? RCX : RAX;
+        push(RG(save)); // slot for unboxed try token
+        push(RG(save)); // preserve save register
+        loadRegister(state, save, tokSrc);
+        getIntVal(jit, save);
+        mov(BS(RSP, 8), RG(save));
+        pop(RG(save));
+      }
 
       int32 tgtOff = loadEscapeArguments(state, pc, nextPc, arity, pc + 5);
       stashEngineState(state->jit, tgtOff, fixedRegSet(X16));
-      adjustAG(state, pc, tgtOff);
       registerMap saveMap = criticalRegs();
       saveRegisters(ctx, saveMap);
       mov(RG(RAX), RG(RSP));
@@ -594,7 +603,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       cbz_w(RAX, escOk);
       {
         SaveFrameState(state);
-        jit->freeRegs = dropReg(jit->freeRegs, RTV);
+        jit->freeRegs = dropReg(dropReg(jit->freeRegs, RTV), X16);
         invokeIntrinsic(state, nextPc, nextPc, (runtimeFn)findAndUnwindTry, 3,
                         (FlexOp[]){RG(PR), RG(X16), RG(RTV)}, True, 1, (FlexOp[]){RG(RTV)});
         ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
@@ -605,10 +614,6 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       bind(escOk);
       localVarPo tgt = localTarget(state, nextPc, dstVar);
       storeVar(state, nextPc, RG(RTV), tgt);
-      if (!registerInUse(state, RG(RTV))) {
-        if (!isRegInMap(jit->freeRegs, RTV))
-          releaseReg(jit, RTV);
-      }
 
       pc = nextPc;
       continue;
@@ -1983,6 +1988,8 @@ int32 loadLambdaArguments(codeGenPo state, int32 pc, int32 livePc, int32 argBase
 }
 
 int32 loadEscapeArguments(codeGenPo state, int32 pc, int32 livePc, int32 arity, int32 argBase) {
+  // SysV AMD64 passes PR in RDI and up to 5 Star args in RSI, RDX, RCX, R8, R9.
+  assert(arity <= 5);
   ArgSpec operands[arity + 1];
 
   operands[0] = argSpec(RG(PR), RG(RDI));
@@ -1993,14 +2000,9 @@ int32 loadEscapeArguments(codeGenPo state, int32 pc, int32 livePc, int32 arity, 
   for (int32 ix = 0; ix < arity; ix++) {
     FlexOp argSrc = sourceOperandFlex(state, argBase, ix);
     mcRegister ax = nxtAvailArgReg(argRegs);
-    int32 argSlot = currVarLimit - arity + ix;
-    if (ax != XZR) {
-      argRegs = dropReg(argRegs, ax);
-      operands[ix + 1] = argSpec(argSrc, RG(ax));
-    }
-    else {
-      operands[ix + 1] = argSpec(argSrc, OF(AG,argSlot*pointerSize));
-    }
+    assert(ax != XZR);
+    argRegs = dropReg(argRegs, ax);
+    operands[ix + 1] = argSpec(argSrc, RG(ax));
   }
   shuffleVars(state->jit, operands, arity + 1, &state->jit->freeRegs);
 

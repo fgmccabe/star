@@ -13,6 +13,7 @@ typedef struct analysis_
 {
   hashPo vars;
   setPo safes;
+  setPo preSafes;
 } AnalysisRecord;
 
 typedef struct block_scope_* scopePo;
@@ -50,6 +51,7 @@ retCode showRanges(ioPo out, arrayPo vars);
 
 logical isSafe(analysisPo analysis, varDescPo var);
 void setSafePoint(analysisPo analysis, int32 pc);
+void setPreSafePoint(analysisPo analysis, int32 pc);
 
 void markVarAsRegister(varDescPo var);
 void markVarAsMemory(varDescPo var);

@@ -772,7 +772,7 @@ P[PC] = Bind name, loc, v
 ==== `dBug loc`
 Invokes the debugger at `const(loc)` prior to executing `P[PC + 1]` (which must
 be one of `Abort`, `Call`, `TCall`, `OCall`, `TOCall`, `Entry`, `Ret`, `Rtn`,
-`Assign`, `LG`, `Fiber`, `Suspend`, `Resume`, or `Retire`):
+`Assign`, `LG`, `Fiber`, `Suspend`, `Resume`, or `ResumeThrow`):
 
 [source,subs="quotes"]
 ----

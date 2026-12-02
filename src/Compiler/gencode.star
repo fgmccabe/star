@@ -215,7 +215,7 @@ star.compiler.gencode{
     compEscape(OLc,Lc,Nm,Args,Tp,.none,Vr,Brks,Last,Ctx).
   compExp(.cXECall(Lc,Nm,Args,Tp,Tk),OLc,Vr,Brks,Last,Ctx) => valof{
     (TkCode,TkV) = bindExpToVar(Tk,Lc,Brks,.notLast,Ctx);
-    valis TkCode++compEscape(OLc,Lc,Nm,Args,Tp,.some(TkV),Vr,Brks,Last,Ctx)
+    valis chLine(OLc,Lc)++TkCode++compEscape(Lc,Lc,Nm,Args,Tp,.some(TkV),Vr,Brks,Last,Ctx)
   }
   compExp(.cOCall(Lc,Lm,Args,_Tp),OLc,Vr,Brks,Last,Ctx) => valof{
     (ArgCode,AV) = bindExpsToVars(Args,Lc,Brks,Ctx);
