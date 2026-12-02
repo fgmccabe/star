@@ -1,17 +1,15 @@
 cmake_minimum_required(VERSION 3.20)
 project(compiler)
 
-set(REPO_DIR "${CMAKE_BINARY_DIR}/.star-repo/")
-set(TEMP_REPO "${CMAKE_BINARY_DIR}/.temp-repo/")
+set(REPO_DIR "${CMAKE_BINARY_DIR}/.star-repo")
+set(TEMP_REPO "${CMAKE_BINARY_DIR}/.temp-repo")
 
 set(TEMP_MANIFEST ${TEMP_REPO}/manifest)
 set(MANIFEST ${REPO_DIR}/manifest)
 
 file(MAKE_DIRECTORY ${TEMP_REPO})
-set_property(DIRECTORY PROPERTY ADDITIONAL_MAKE_CLEAN_FILES "${TEMP_REPO}")
-
 file(MAKE_DIRECTORY ${REPO_DIR})
-set_property(DIRECTORY PROPERTY ADDITIONAL_MAKE_CLEAN_FILES "${REPO_DIR}/*")
+set_property(DIRECTORY APPEND PROPERTY ADDITIONAL_CLEAN_FILES "${TEMP_REPO}" "${REPO_DIR}")
 
 set(SBC "${CMAKE_CURRENT_BINARY_DIR}/../BootCompiler/sbc")
 set(SC "${STAR}" "${STAR_COMPILER_FLAGS}" "-r" "${TEMP_REPO}/" "star.compiler")
@@ -26,12 +24,14 @@ add_custom_command(OUTPUT ${TEMP_MANIFEST}
         DEPENDS ${COMPILER_DEPS}
         COMMENT "Build into ${TEMP_REPO}"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMAND ${SBC} "-w" "${CMAKE_CURRENT_SOURCE_DIR}/" "-r" "${TEMP_REPO}" "star.compiler"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${TEMP_REPO}"
+        COMMAND ${SBC} "-w" "${CMAKE_CURRENT_SOURCE_DIR}/" "-r" "${TEMP_REPO}/" "star.compiler"
   )
 
 add_custom_command(OUTPUT ${MANIFEST}
   DEPENDS ${COMPILER_DEPS} ${STAR} ${TEMP_MANIFEST}
-  COMMAND ${STAR} "-r" "${TEMP_REPO}" "-h2g" "star.compiler" "-R" "${REPO_DIR}/" "-W" "${CMAKE_CURRENT_SOURCE_DIR}/" "star.compiler"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${REPO_DIR}"
+  COMMAND ${STAR} "-r" "${TEMP_REPO}/" "-h2g" "star.compiler" "-R" "${REPO_DIR}/" "-W" "${CMAKE_CURRENT_SOURCE_DIR}/" "star.compiler"
   )
 
 add_custom_target(compiler

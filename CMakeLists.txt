@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(Star)
 
+set(_cpack_bin_pkg "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${CPACK_SYSTEM_NAME}")
+set(_cpack_src_pkg "${CPACK_SOURCE_PACKAGE_FILE_NAME}")
 include(CPack)
 include(InstallRequiredSystemLibraries)
 
@@ -19,5 +21,13 @@ set(CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})
 
 add_custom_target(dist
   COMMAND cpack --C Release)
+
+set(_cpack_clean_files "${CMAKE_BINARY_DIR}/_CPack_Packages")
+foreach(_ext sh tar.gz tar.bz2 tar.xz tar.Z zip dmg pkg deb rpm)
+  list(APPEND _cpack_clean_files
+    "${CMAKE_BINARY_DIR}/${_cpack_bin_pkg}.${_ext}"
+    "${CMAKE_BINARY_DIR}/${_cpack_src_pkg}.${_ext}")
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY ADDITIONAL_CLEAN_FILES ${_cpack_clean_files})
 
 
