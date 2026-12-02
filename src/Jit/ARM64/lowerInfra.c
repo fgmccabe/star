@@ -243,7 +243,7 @@ static void voidOutSlot(codeGenPo state, int32 pc, int32 offset, registerMap fre
 }
 
 void voidOutFrameLocals(codeGenPo state, int32 pc, int32 minOffset, registerMap freeRegs) {
-  for (int32 ix = -1; ix > minOffset; ix--) {
+  for (int32 ix = -1; ix >= minOffset; ix--) {
     voidOutSlot(state, pc, ix, freeRegs);
   }
   for (int32 ix = 0; ix < mtdArity(state->mtd); ix++)
@@ -477,7 +477,8 @@ void stackCheck(codeGenPo state, int32 pc, int32 arity, int32 lcls) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
   codeLblPo okLbl = newLabel(ctx);
-  int32 delta = (arity + lcls + mtdTryDepth(state->mtd) * (int32)TryFrameCellCount +
+  int32 callArgs = maximum(arity, mtdMaxCallArgs(state->mtd));
+  int32 delta = (callArgs + lcls + mtdTryDepth(state->mtd) * (int32)TryFrameCellCount +
                  (int32)(FrameCellCount + FrameCellCount)) * pointerSize;
   registerMap savedFree = jit->freeRegs;
   jit->freeRegs = dropReg(jit->freeRegs, RTV);

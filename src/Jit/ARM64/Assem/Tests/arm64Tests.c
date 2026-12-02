@@ -400,6 +400,8 @@ static retCode test_ld() {
 
   ldtr(X0, X1, -8);
   ldr(X15, OF(X20, -16));
+  ldr(X15, OF(X20, 304));
+  ldr(X15, OF(X20, 4));
 
   uint8 tgt[] = {0x86, 0x00, 0xa3, 0x38,// ldaddab
                  0x86, 0x00, 0xe3, 0x38,// ldaddalb
@@ -464,7 +466,9 @@ static retCode test_ld() {
                  0x2d, 0x7d, 0x5f, 0x08,
                  0x2d, 0x7d, 0x5f, 0x48,
                  0x20, 0x88, 0x5f, 0xf8, //ldtr
-                 0x8f, 0x02, 0x5f, 0xf8, // ldur
+                 0x8f, 0x02, 0x5f, 0xf8, // ldur (-16)
+                 0x8f, 0x9a, 0x40, 0xf9, // ldr unsigned offset (304)
+                 0x8f, 0x42, 0x40, 0xf8, // ldur unaligned (4)
   };
   return checkCode(tgt, NumberOf(tgt), ctx);
 }
@@ -650,6 +654,9 @@ static retCode test_st() {
   stur(X29, X3, -8);
   sturb(X29, X3, -8);
   sturh(X29, X3, -8);
+  str(X1, OF(X3, 304));
+  str(X1, OF(X3, -8));
+  str(X1, OF(X3, 4));
 
   uint8 tgt[] = {0x61, 0x08, 0x82, 0xa8, // stp
                  0x61, 0x08, 0x82, 0xa9,
@@ -673,6 +680,9 @@ static retCode test_st() {
                  0x7d, 0x80, 0x1f, 0xf8, // stur
                  0x7d, 0x80, 0x1f, 0x38,
                  0x7d, 0x80, 0x1f, 0x78,
+                 0x61, 0x98, 0x00, 0xf9, // str unsigned offset (304)
+                 0x61, 0x80, 0x1f, 0xf8, // stur negative (-8)
+                 0x61, 0x40, 0x00, 0xf8, // stur unaligned (4)
   };
   return checkCode(tgt, NumberOf(tgt), ctx);
 }
@@ -706,14 +716,22 @@ static retCode test_move_no_free() {
   // Verify move(sOff<-sOff) with large dst offset and src.reg in freeRegs preserves src.reg (X0).
   move(ctx, OF(X13, 0x10000LL), OF(X0, 0), mapUnion(fixedRegSet(X0), fixedRegSet(X11)));
   load(ctx, X10, X13, 0x10000LL);
-  // Also exercise negative sOff str() (STUR) and ldr() (>255 aligned and negative) into dst[5]/dst[6].
+  str(X10, OF(X1, 64)); // dst[8]
+
+  // Exercise negative sOff str() (STUR) and ldr() (LDUR) independently without tautology.
+  mov(X10, IM(0x0123456789abcdefLL));
   add(X11, X1, IM(48));
-  str(X10, OF(X11, -8));
+  str(X10, OF(X11, -8)); // writes dst[5]
+  mov(X10, IM(0));
   ldr(X10, OF(X11, -8));
-  sub(X11, X1, IM(256));
-  str(X10, OF(X11, 304)); // (X1-256)+304 == &dst[6]
-  ldr(X10, OF(X11, 304));
-  str(X10, OF(X1, 48));
+  str(X10, OF(X1, 48)); // writes dst[6]
+
+  // Exercise >255 aligned sOff str() and ldr() in-bounds on dst[38] (offset 304).
+  mov(X10, IM(0x2468ace013579bdfLL));
+  str(X10, OF(X1, 304)); // writes dst[38]
+  mov(X10, IM(0));
+  ldr(X10, OF(X1, 304));
+  str(X10, OF(X1, 56)); // writes dst[7]
 
   // Verify X0 and X1 survived intact.
   ldr(X10, OF(X0, 0));
@@ -725,7 +743,7 @@ static retCode test_move_no_free() {
   discardCtx(ctx);
 
   int64 src[2] = {0x123456789abcdef0LL, 0};
-  int64 dst[7] = {0, 0, 0, 0, 0, 0, 0};
+  int64 dst[40] = {0};
   int64 res = fn(src, dst);
   tryRet(checkReslt(dst[0], 0x123456789abcdef0LL, "move sOff<-sOff zero freeRegs"));
   tryRet(checkReslt(src[1], 0x1122334455667788LL, "move sOff<-imm zero freeRegs"));
@@ -733,8 +751,11 @@ static retCode test_move_no_free() {
   tryRet(checkReslt(dst[1], 0x1122334455667788LL, "move excludes src/dst base regs from freeRegs"));
   tryRet(checkReslt(dst[3], 0x123456789abcdef0LL, "move sOff<-sOff large dst offset overwrote dst[3]"));
   tryRet(checkReslt(dst[4], 0x0fedcba987654321LL, "load() large offset"));
-  tryRet(checkReslt(dst[5], 0x123456789abcdef0LL, "move sOff<-sOff preserved src.reg & negative str()"));
-  tryRet(checkReslt(dst[6], 0x123456789abcdef0LL, "ldr()/str() >255 aligned and negative sOff"));
+  tryRet(checkReslt(dst[8], 0x123456789abcdef0LL, "move sOff<-sOff preserved src.reg"));
+  tryRet(checkReslt(dst[5], 0x0123456789abcdefLL, "negative sOff str()"));
+  tryRet(checkReslt(dst[6], 0x0123456789abcdefLL, "negative sOff ldr()"));
+  tryRet(checkReslt(dst[38], 0x2468ace013579bdfLL, ">255 aligned sOff str()"));
+  tryRet(checkReslt(dst[7], 0x2468ace013579bdfLL, ">255 aligned sOff ldr()"));
   tryRet(checkReslt(res, 0x123456789abcdef0LL + 0x123456789abcdef0LL, "preserved base regs"));
   return Ok;
 }

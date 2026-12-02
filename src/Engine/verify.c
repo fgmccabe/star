@@ -38,7 +38,10 @@ typedef struct verify_context_ {
   varPo locals;
   int32 lclCount;
   int32 argPnt;
-  int32 tryDepth;
+  int32 entryTryDepth;
+  int32 activeTryDepth;
+  int32* tryTokens;
+  logical isTryBody;
   verifyCtxPo parent;
   char* errorMsg;
   long msgLen;
@@ -49,7 +52,8 @@ static retCode verifyBlock(int32 from,
                            int32 pc,
                            int32 limit,
                            verifyCtxPo verifyCtx,
-                           int32 resltCnt);
+                           int32 resltCnt,
+                           logical isTryBody);
 
 retCode verifyMethod(methodPo mtd, char* errorMsg, long msgLen) {
   if (traceVerify > noTracing)
@@ -59,6 +63,7 @@ retCode verifyMethod(methodPo mtd, char* errorMsg, long msgLen) {
   Var locals[lclCnt];
   int32 argPnt = lclCount(mtd);
   int32 maxArgCnt = 0;
+  int32 tryTokens[mtdTryDepth(mtd) + 1];
 
   VerifyContext mtdCtx = {
     .errorMsg = errorMsg, .msgLen = msgLen,
@@ -68,7 +73,10 @@ retCode verifyMethod(methodPo mtd, char* errorMsg, long msgLen) {
     .locals = locals,
     .lclCount = lclCnt,
     .argPnt = argPnt,
-    .tryDepth = 0,
+    .entryTryDepth = 0,
+    .activeTryDepth = 0,
+    .tryTokens = tryTokens,
+    .isTryBody = False,
     .resltCnt = 0
   };
 
@@ -86,7 +94,7 @@ retCode verifyMethod(methodPo mtd, char* errorMsg, long msgLen) {
     locals[ax + argPnt].pc = 0;
   }
 
-  return verifyBlock(0, 0, codeSize(mtd), &mtdCtx, 0);
+  return verifyBlock(0, 0, codeSize(mtd), &mtdCtx, 0, False);
 }
 
 static retCode checkBreak(verifyCtxPo ctx, int32 pc, int32 tgt, int32 returnCount) {
@@ -97,9 +105,14 @@ static retCode checkBreak(verifyCtxPo ctx, int32 pc, int32 tgt, int32 returnCoun
   }
 
   if (tgtCtx != Null) {
+    if (tgtCtx->isTryBody)
+      return verifyError(ctx, ".%d: cannot break to Try block at %d", pc, tgt);
     if (returnCount != tgtCtx->resltCnt)
       return verifyError(tgtCtx, ".%d: exiting block incorrect number of returns (%d actual  vs %d expected)", pc,
                          returnCount, tgtCtx->resltCnt);
+    if (ctx->activeTryDepth != tgtCtx->entryTryDepth)
+      return verifyError(ctx, ".%d: exiting block with mismatched try depth (%d actual vs %d expected)", pc,
+                         ctx->activeTryDepth, tgtCtx->entryTryDepth);
   }
   else
     return verifyError(ctx, ".%d: break target not found", pc);
@@ -132,9 +145,10 @@ static int32 localInitedPC(verifyCtxPo ctx, int32 vrNo) {
   return validLocal(ctx, vrNo) ? ctx->locals[ctx->argPnt + vrNo].pc : -1;
 }
 
-retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, int32 resltCnt) {
+retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, int32 resltCnt, logical isTryBody) {
   ssaInsPo code = verifyCtx->mtd->instructions;
 
+  int32 startTryDepth = verifyCtx->activeTryDepth + (isTryBody ? 1 : 0);
   VerifyContext ctx = {
     .errorMsg = verifyCtx->errorMsg, .msgLen = verifyCtx->msgLen,
     .mtd = verifyCtx->mtd,
@@ -146,7 +160,10 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
     .resltCnt = resltCnt,
     .locals = verifyCtx->locals,
     .lclCount = verifyCtx->lclCount,
-    .tryDepth = verifyCtx->tryDepth,
+    .entryTryDepth = startTryDepth,
+    .activeTryDepth = startTryDepth,
+    .tryTokens = verifyCtx->tryTokens,
+    .isTryBody = isTryBody,
   };
 
   while (pc < limit) {
@@ -225,7 +242,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       continue;
     }
     case sTCall: {
-      if (ctx.tryDepth > 0)
+      if (ctx.activeTryDepth > 0)
         return verifyError(&ctx, ".%d: TCall not allowed inside Try block", pc);
       int32 constant = operand(1);
       if (!isDefinedConstant(constant))
@@ -254,8 +271,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       if (!isLastPC(pc + insWidth, limit))
         return verifyError(&ctx, ".%d: TCall should be last instruction in block", pc);
 
-      pc += insWidth;
-      continue;
+      return Ok;
     }
     case sOCall: {
       int32 lamVr = operand(1);
@@ -280,7 +296,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       continue;
     }
     case sTOCall: {
-      if (ctx.tryDepth > 0)
+      if (ctx.activeTryDepth > 0)
         return verifyError(&ctx, ".%d: TOCall not allowed inside Try block", pc);
       int32 lamVr = operand(1);
       int32 arity = operand(2);
@@ -300,8 +316,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
 
       if (!isLastPC(pc + insWidth, limit))
         return verifyError(&ctx, ".%d: TOCall should be last instruction in block", pc);
-      pc += insWidth;
-      continue;
+      return Ok;
     }
     case sEscape: {
       int32 escNo = operand(1);
@@ -381,7 +396,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       continue;
     }
     case sRet: {
-      if (ctx.tryDepth > 0)
+      if (ctx.activeTryDepth > 0)
         return verifyError(&ctx, ".%d: Ret not allowed inside Try block", pc);
       int32 rtnVr = operand(1);
       int32 insWidth = 2;
@@ -390,8 +405,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
         return verifyError(&ctx, ".%d: return var %d not initialized", pc, rtnVr);
       if (!isLastPC(pc + insWidth, limit))
         return verifyError(&ctx, ".%d: Ret should be last instruction in block", pc);
-      pc += insWidth;
-      continue;
+      return Ok;
     }
     case sThrow: {
       int32 insWidth = 3;
@@ -401,18 +415,16 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
         return verifyError(&ctx, ".%d: thrown value var %d not inited", pc, operand(2));
       if (!isLastPC(pc + insWidth, limit))
         return verifyError(&ctx, ".%d: Throw should be last instruction in block", pc);
-      pc += insWidth;
-      continue;
+      return Ok;
     }
     case sRtn: {
-      if (ctx.tryDepth > 0)
+      if (ctx.activeTryDepth > 0)
         return verifyError(&ctx, ".%d: Rtn not allowed inside Try block", pc);
       int32 insWidth = 1;
 
       if (!isLastPC(pc + insWidth, limit))
         return verifyError(&ctx, ".%d: Ret/XRet should be last instruction in block", pc);
-      pc += insWidth;
-      continue;
+      return Ok;
     }
     case sBlock: {
       int32 arity = operand(1);
@@ -429,10 +441,10 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
         }
       }
 
-      if (blockLen <= 0)
-        return verifyError(&ctx, "%d: valof block length: %d must be > 0", pc, blockLen);
+      if (blockLen < arity + 3 || nextPc > limit)
+        return verifyError(&ctx, "%d: valof block length: %d out of bounds", pc, blockLen);
 
-      if (verifyBlock(pc, pc + arity + 3, nextPc, &ctx, arity) == Ok) {
+      if (verifyBlock(pc, pc + arity + 3, nextPc, &ctx, arity, False) == Ok) {
         for (int32 ix = 0; ix < arity; ix++) {
           int32 argVr = operand(ix+2);
           initLocal(&ctx, pc, argVr);
@@ -454,18 +466,24 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       if (initedLocal(&ctx, errSlot))
         return verifyError(&ctx, ".%d: error variable %d already used, last written at %d", pc, errSlot,
                            localInitedPC(&ctx, errSlot));
+      if (!validLocal(&ctx, tokVr))
+        return verifyError(&ctx, ".%d: token variable %d not valid", pc, tokVr);
       if (!validTarget(&ctx, tokVr))
         return verifyError(&ctx, ".%d: token variable %d already inited", pc, tokVr);
 
-      if (blockLen <= 0)
-        return verifyError(&ctx, "%d: try block length: %d must be > 0", pc, blockLen);
+      if (blockLen < 4 || nextPc >= limit)
+        return verifyError(&ctx, "%d: try block length: %d out of bounds", pc, blockLen);
+
+      if (ctx.activeTryDepth >= mtdTryDepth(ctx.mtd))
+        return verifyError(&ctx, ".%d: try nesting exceeds method tryDepth %d", pc, mtdTryDepth(ctx.mtd));
 
       initLocal(&ctx, pc, tokVr);
 
       // errSlot is initialized by RSP(errSlot) at nextPc, not by Try itself.
-      ctx.tryDepth++;
-      retCode tryRet = verifyBlock(pc, pc + 4, nextPc, &ctx, 0);
-      ctx.tryDepth--;
+      int32 prevTok = ctx.tryTokens[ctx.activeTryDepth];
+      ctx.tryTokens[ctx.activeTryDepth] = tokVr;
+      retCode tryRet = verifyBlock(pc, pc + 4, nextPc, &ctx, 0, True);
+      ctx.tryTokens[ctx.activeTryDepth] = prevTok;
       if (tryRet == Ok) {
         pc = nextPc;
         continue;
@@ -504,15 +522,26 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       if (!isLastPC(pc + insSize, limit))
         return verifyError(&ctx, ".%d: Result should be last instruction in block", pc);
 
-      pc += insSize;
-      continue;
+      return Ok;
     }
     case sPopTry: {
       int32 insSize = 2;
+      int32 tokVr = operand(1);
 
-      if (!initedLocal(&ctx, operand(1)))
-        return verifyError(&ctx, ".%d: try token var %d not inited", pc, operand(1));
+      if (!initedLocal(&ctx, tokVr))
+        return verifyError(&ctx, ".%d: try token var %d not inited", pc, tokVr);
 
+      int32 foundIx = -1;
+      for (int32 ix = ctx.activeTryDepth - 1; ix >= 0; ix--) {
+        if (ctx.tryTokens[ix] == tokVr) {
+          foundIx = ix;
+          break;
+        }
+      }
+      if (foundIx < 0)
+        return verifyError(&ctx, ".%d: try token var %d is not an active local try frame", pc, tokVr);
+
+      ctx.activeTryDepth = foundIx;
       // Not a block terminator - the try's own Result/Break still follows.
       pc += insSize;
       continue;
@@ -647,7 +676,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       }
       if (!isLastPC(pc, limit))
         return verifyError(&ctx, ".%d: Case should be last instruction in block", pc);
-      continue;
+      return Ok;
     }
     case sMC: {
       int32 insSize = 3;
@@ -1148,6 +1177,11 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       return verifyError(&ctx, ".%d: unknown instruction", pc);
     }
   }
+  if (isTryBody)
+    return verifyError(&ctx, ".%d: Try block cannot fall through", from);
+  if (ctx.activeTryDepth != ctx.entryTryDepth)
+    return verifyError(&ctx, ".%d: block falls through with mismatched try depth (%d actual vs %d expected)",
+                       limit, ctx.activeTryDepth, ctx.entryTryDepth);
   return Ok;
 }
 

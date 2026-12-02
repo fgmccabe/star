@@ -23,7 +23,7 @@ test.trybrk{
     valis "broke out"
   }
 
-  -- 400 iterations: a leaked frame hits MaxTryDepth long before the end
+  -- 400 iterations: a leaked frame grows FP linearly and exhausts the stack
   main:(){}
   main(){
     for Ix in 1..<400 do{

@@ -147,7 +147,9 @@ P[PC] = OCall c, a~0~, .., a~n-1~    H[V[c]] = clos(sym, env)
 ----
 
 ==== `TCall sym, a~0~, .., a~n-1~`
-Tail-calls `sym`, reusing the current activation frame (`F` is unchanged):
+Tail-calls `sym`, reusing the current activation frame (`F` is unchanged). Not
+permitted while any `Try` scope is active in the current activation (enforced
+by the bytecode verifier):
 
 [source,subs="quotes"]
 ----
@@ -158,7 +160,9 @@ P[PC] = TCall sym, a~0~, .., a~n-1~
 ----
 
 ==== `TOCall c, a~0~, .., a~n-1~`
-Tail-calls the closure at `V[c]` (`F` is unchanged):
+Tail-calls the closure at `V[c]` (`F` is unchanged). Not permitted while any
+`Try` scope is active in the current activation (enforced by the bytecode
+verifier):
 
 [source,subs="quotes"]
 ----
@@ -221,7 +225,8 @@ P[PC] = Entry ar, lcnt
 
 ==== `Rtn`
 Returns from a procedure without a result value, popping the caller's frame
-from `F`:
+from `F`. Not permitted while any `Try` scope is active in the current
+activation (enforced by the bytecode verifier):
 
 [source,subs="quotes"]
 ----
@@ -234,7 +239,9 @@ P[PC] = Rtn    F = ‹P~c~, PC~c~, V~c~› :: F'
 ----
 
 ==== `Ret v`
-Returns value `V[v]` from a function, popping the caller's frame from `F`:
+Returns value `V[v]` from a function, popping the caller's frame from `F`. Not
+permitted while any `Try` scope is active in the current activation (enforced
+by the bytecode verifier):
 
 [source,subs="quotes"]
 ----
@@ -346,9 +353,11 @@ P[PC] = Try err, tok, len
 ----
 
 ==== `PopTry tok`
-Pops try-frames on the active fiber down to and including the frame carrying
-`V[tok]` (so a jump leaving several nested `Try` scopes needs only one `PopTry`
-for the outermost exited scope):
+Pops try-frames installed by the current activation on the active fiber down to
+and including the frame carrying `V[tok]` (so a jump leaving several nested
+`Try` scopes needs only one `PopTry` for the outermost exited scope). The
+bytecode verifier requires `tok` to name an active `Try` scope of the current
+method and requires `Try` depths to match at every block exit:
 
 [source,subs="quotes"]
 ----

@@ -3,8 +3,7 @@ test.deeptry{
 
   -- Recurse deep enough to force glueOnStack while main's try frame is live,
   -- then throw from the bottom: the unwind has to cross segment boundaries
-  -- back to a try whose savedFp/savedArgs/savedSp were captured in an
-  -- older segment.
+  -- back to a try frame interleaved on an older stack segment.
   -- not a tail call, so the frames really pile up; the default stack is 256
   -- words, so a few thousand of them cross several segment boundaries
   deep:raises stopped |= (integer) => integer.

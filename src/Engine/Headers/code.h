@@ -27,6 +27,7 @@ int32 codeOffset(methodPo mtd, ssaInsPo pc);
 
 int32 lclCount(methodPo mtd);
 int32 mtdTryDepth(methodPo mtd);
+int32 mtdMaxCallArgs(methodPo mtd);
 
 #ifndef NOJIT
 logical hasJitCode(methodPo mtd);

@@ -49,7 +49,7 @@ star.compiler.checker{
 	(BrDfs,BrDcs) = pullBrDefs(ThEnv);
 	(AllX,All) = squashDecls(ThDecls);
 
-	checkMain(Defs,ThEnv);
+	checkMain(All,ThEnv);
 
 	RDefs = (errorFree() ??
 	  overloadProgram([BrDfs,..Defs],declareDecls(All++BrDcs,PkgEnv))* || []);
@@ -1544,12 +1544,21 @@ star.compiler.checker{
   genArgTps(A) where (_,Els) ?= isRndTpl(A) =>
     genTpVars(Els).
 
-  checkMain:(cons[cons[canonDef]],dict){}.
-  checkMain(Gps,Env){
-    if (Lc,Tp) ?= {! (Lc,funTypeRes(MnTp)) | Gp in Gps && .funDef(Lc,"_main",_,_,MnTp) in Gp !} then{
-      if ~sameType(unitTp,Tp,Env) then{
-        reportError("Main program should return (), not $(Tp)",Lc);
+  checkMain:(cons[decl],dict){}.
+  checkMain(Decls,Env){
+    MainTp = .funType([lstType(strType)],intType);
+    for D in Decls do{
+      case D in {
+        | .funDec(Lc,"_main",_,MnTp) do {
+          if ~sameType(MainTp,MnTp,Env) then
+            reportError("_main should have type $(MainTp), not $(MnTp)",Lc)
+        }
+        | .varDec(Lc,"_main",_,MnTp) do {
+          if ~sameType(MainTp,MnTp,Env) then
+            reportError("_main should have type $(MainTp), not $(MnTp)",Lc)
+        }
+        | _ do {}
+      }
     }
-  }
   }
 }

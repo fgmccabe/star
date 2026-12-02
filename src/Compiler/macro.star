@@ -449,6 +449,7 @@ star.compiler.macro{
 
   buildMain:(cons[ast])=>cons[ast].
   buildMain(Els) where (Lc,Tp) ?= head(lookForSignature(Els,"main")) &&
+      ~_?=head(lookForSignature(Els,"_main")) &&
       ~_?=head(lookForDefinition(Els,"_main")) =>
     synthesizeMain(Lc,Tp,Els).
   buildMain(Els) default => Els.
@@ -457,13 +458,16 @@ star.compiler.macro{
   lookForSignature(Els,Nm) => {(Lc,Tp) | El in Els && (Lc,Nm,Vz,Tp)?=isTypeDecl(El)}.
 
   lookForDefinition:(cons[ast],string)=>cons[(option[locn],ast)].
-  lookForDefinition(Els,Nm) => {(Lc,El) | El in Els && (Lc,Nm) ?= ruleName(El)}.
+  lookForDefinition(Els,Nm) => {(Lc,El) | El in Els && (Lc,Nm) ?= ruleName(visibilityOf(El).0)}.
 
   isTypeDecl(A) where (Lc,N,Tp) ?= isTypeDeclaration(A) && (Nm,Vz) .= visibilityOf(N) && (_,Id)?=isName(Nm) =>
     .some((Lc,Id,Vz,Tp)).
   isTypeDecl(A) where (Lc,I) ?= isPublic(A) &&
       (_,N,Tp) ?= isTypeDeclaration(I) &&
       (_,Id) ?= isName(N) => .some((Lc,Id,.pUblic,Tp)).
+  isTypeDecl(A) where (Lc,I) ?= isPrivate(A) &&
+      (_,N,Tp) ?= isTypeDeclaration(I) &&
+      (_,Id) ?= isName(N) => .some((Lc,Id,.priVate,Tp)).
   isTypeDecl(_) default => .none.
 
   /*
@@ -472,35 +476,36 @@ star.compiler.macro{
   becomes
 
    _main([A1,..,Ak]) => valof{
-     try{
-       V1 = _coerce(A1):t1;
-       try{
+     if .some(V1) .= (try .some(A1::t1) catch { (_:exception) => .none }) then
        ...
-          main(V1,..,Vk);
-          valis 0
-       } catch { _ do {
-           _show("Cant coerce [#(Ak)] into a tk");
-           valis 1
-         }
-       }
-      ...
-    } catch { _ do {
-       _show("Cant coerce [#(Ak)] into a tk");
+         main(V1,..,Vk);
+         valis 0
+       ...
+     else {
+       _logmsg(_str_multicat(["cannot coerce \"", A1, "\" to t1"]));
        valis 1
      }
    }
-  }
-  _main(_) default => valof{
-    _show("Expecting k args");
-    valis 1
-  }
+   _main(_) => valof{
+     _logmsg("incorrect args, should be (t1,..,tk)");
+     valis 1
+   }
 */
 
   synthesizeMain:(option[locn],ast,cons[ast])=>cons[ast].
-  synthesizeMain(Lc,Tp,Defs) where (_,Lhs,Rhs) ?= isFuncType(Tp) && (_,Tps)?=isRndTpl(Lhs) => valof{
+  synthesizeMain(Lc,Tp,Defs) where (_,Lhs,_) ?= isFuncType(Tp) && (_,Tps)?=isRndTpl(Lhs) =>
+    buildMainDef(Lc,Lhs,Tps,synth_main_fun,Defs).
+  synthesizeMain(Lc,Tp,Defs) where (_,Lhs,_,_) ?= isThrwFunctionType(Tp) && (_,Tps)?=isRndTpl(Lhs) =>
+    buildMainDef(Lc,Lhs,Tps,synth_main_fun,Defs).
+  synthesizeMain(Lc,Tp,Defs) where (_,Lhs,_) ?= isPrcType(Tp) && (_,Tps)?=isRndTpl(Lhs) =>
+    buildMainDef(Lc,Lhs,Tps,synth_main_prc,Defs).
+  synthesizeMain(_,_,Defs) default => Defs.
+
+  buildMainDef:(option[locn],ast,cons[ast],(option[locn],cons[ast])=>ast,cons[ast])=>cons[ast].
+  buildMainDef(Lc,Lhs,Tps,Synth,Defs) => valof{
     (Vs,NVs) = synthVrs(Lc,Tps,[],[]);
 
-    Action = synthCoercion(Lc,Tps,Vs,NVs,NVs,synth_main_fun);
+    Action = synthCoercion(Lc,Tps,Vs,NVs,NVs,Synth);
 
     MLhs = nAry(Lc,"_main",[consList(Lc,Vs)]);
 
@@ -513,25 +518,7 @@ star.compiler.macro{
 	  mkValis(Lc,.int(Lc,1))]));
     Annot = mkTypeDeclaration(Lc,.nme(Lc,"_main"),equation(Lc,rndTuple(Lc,
 	  [squareTerm(Lc,.nme(Lc,"cons"),[.nme(Lc,"string")])]),.nme(Lc,"integer")));
-    valis [unary(Lc,"public",Annot),Main,FallBack,..Defs].
-  }
-  synthesizeMain(Lc,Tp,Defs) where (_,Lhs,_) ?= isPrcType(Tp) && (_,Tps)?=isRndTpl(Lhs) => valof{
-    (Vs,NVs) = synthVrs(Lc,Tps,[],[]);
-
-    Action = synthCoercion(Lc,Tps,Vs,NVs,NVs,synth_main_prc);
-
-    MLhs = nAry(Lc,"_main",[consList(Lc,Vs)]);
-
-    Valof = mkValof(Lc,[Action]);
-    Main = equation(Lc,MLhs,Valof);
-    XX = genName(Lc,"XX");
-    FallBack = equation(Lc,nAry(Lc,"_main",[XX]),
-      mkValof(Lc,[
-	  unary(Lc,"_logmsg",.str(Lc,"incorrect args, should be #(Lhs::string)")),
-	  mkValis(Lc,.int(Lc,1))]));
-    Annot = mkTypeDeclaration(Lc,.nme(Lc,"_main"),equation(Lc,rndTuple(Lc,
-	  [squareTerm(Lc,.nme(Lc,"cons"),[.nme(Lc,"string")])]),.nme(Lc,"integer")));
-    valis [unary(Lc,"public",Annot),Main,FallBack,..Defs].
+    valis [Annot,Main,FallBack,..Defs]
   }
 
   synthVrs(Lc,[],Vs,NVs) => (reverse(Vs),reverse(NVs)).
@@ -542,23 +529,24 @@ star.compiler.macro{
   }
 
 
-/* T -> try {
-     NV = _coerce(V):T; Inner; }
-   catch {
-    _ do {_logmsg("Cannot coerce [#(V)] to T"); valis 1}
+/* T -> if .some(NV) .= (try .some(V::T) catch { (_:exception) => .none }) then
+     Inner
+   else {
+     _logmsg(_str_multicat(["cannot coerce \"", V, "\" to T"]));
+     valis 1
    }
 */
 
   synthCoercion:(option[locn],cons[ast],cons[ast],cons[ast],cons[ast],(option[locn],cons[ast])=>ast)=>ast.
   synthCoercion(Lc,[],[],[],Vrs,C) => C(Lc,Vrs).
   synthCoercion(Lc,[T,..Ts],[V,..Vs],[NV,..NVs],Vrs,C) => valof{
-    S1 = mkDefn(Lc,NV,mkCoercion(Lc,V,T));
+    TryC = mkTry(Lc,mkSome(Lc,mkCoercion(Lc,V,T)),[
+	equation(Lc,mkTypeAnnotation(Lc,mkAnon(Lc),.nme(Lc,"exception")),enum(Lc,"none"))]);
     S2 = synthCoercion(Lc,Ts,Vs,NVs,Vrs,C);
     Log = unary(Lc,"_logmsg",
-      unary(Lc,"_multicat",consList(Lc,[.str(Lc,"cannot coerce \""),V,.str(Lc,"\" to #(T::string)")])));
+      unary(Lc,"_str_multicat",consList(Lc,[.str(Lc,"cannot coerce \""),V,.str(Lc,"\" to #(T::string)")])));
     EVl = mkValis(Lc,.int(Lc,1));
-    valis mkTry(Lc,mkSequence(Lc,S1,S2),[
-	mkProcedure(Lc,.none,.false,mkTypeAnnotation(Lc,mkAnon(Lc),.nme(Lc,"exception")),.none,mkSequence(Lc,Log,EVl))])
+    valis mkIfThenElse(Lc,mkOptionMatch(Lc,NV,TryC),S2,mkBlock(Lc,[Log,EVl]))
   }
 
 /* T -> main(NV1,..,NVk); valis 0

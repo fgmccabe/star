@@ -319,12 +319,12 @@ star.compiler.gencode{
   compExp(.cResum(Lc,T,E,Tp),OLc,Vr,Brks,_Last,Ctx) => valof{
     (TC,TV) = bindExpToVar(T,Lc,Brks,.notLast,Ctx);
     (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
-    valis chLine(OLc,Lc)++TC++EC++[.iResume(TV,EV),.iRSP(Vr)]
+    valis chLine(OLc,Lc)++TC++EC++genDbg(Lc,[.iResume(TV,EV),.iRSP(Vr)])
   }
   compExp(.cSusp(Lc,T,E,Tp),OLc,Vr,Brks,_Last,Ctx) => valof{
     (TC,TV) = bindExpToVar(T,Lc,Brks,.notLast,Ctx);
     (EC,EV) = bindExpToVar(E,Lc,Brks,.notLast,Ctx);
-    valis chLine(OLc,Lc)++TC++EC++[.iSuspend(TV,EV),.iRSP(Vr)]
+    valis chLine(OLc,Lc)++TC++EC++genDbg(Lc,[.iSuspend(TV,EV),.iRSP(Vr)])
   }
   compExp(.cVarNme(Lc,ONm,V,E),_,Vr,Brks,Last,Ctx) => valof{
     if .cVar(_,.cV(VNm,_)) .= V then

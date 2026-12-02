@@ -212,6 +212,8 @@ retCode decodeOperands(ioPo in, arrayPo ar, int32 basePc, int32* pc, int32* coun
       int32 vrCount;
       retCode ret = decodeTplCount(in, &vrCount, brk->errorMsg, brk->msgSize);
       if (ret == Ok) {
+        if (*stackHeight < vrCount + 1)
+          *stackHeight = vrCount + 1;
         appendEntry(ar, &vrCount);
         (*pc)++;
         (*count)--;
@@ -230,8 +232,6 @@ retCode decodeOperands(ioPo in, arrayPo ar, int32 basePc, int32* pc, int32* coun
         }
         continue;
       }
-      if (*stackHeight < vrCount)
-        *stackHeight = vrCount;
       return ret;
     }
     case glb: {
@@ -396,7 +396,7 @@ retCode loadCode(ioPo in, packagePo owner, char* errorMsg, long msgSize) {
             gcAddRoot((ptrPo)&lbl);
 
             int32 stkLimit = stackHeight + lclCount + (int32)FrameCellCount + maxTryDepth * (int32)TryFrameCellCount;
-            methodPo mtd = defineMtd(insCount, instructions, lclCount, maxTryDepth, stkLimit, lbl);
+            methodPo mtd = defineMtd(insCount, instructions, lclCount, maxTryDepth, stackHeight, stkLimit, lbl);
             if (enableVerify) {
               char errMsg[MAXLINE];
               if (verifyMethod(mtd, errMsg, NumberOf(errMsg)) != Ok) {

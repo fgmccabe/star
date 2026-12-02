@@ -112,7 +112,7 @@ static retCode showSig(ioPo out, stackPo stk, methodPo mtd, int32 conIx) {
 // Figuring out if we should stop is surprisingly complicated
 static logical shouldWeStop(enginePo p, ssaOp op) {
   stackPo stk = p->stk;
-  framePo f = currFrame(stk);
+  framePo f = currCallFrame(stk);
   logical atLine = ((op == sLine || op == sBind) ? tracing >= detailedTracing : True);
   methodPo prog = locateMethod((uinteger)stk->pc);
 
@@ -124,7 +124,11 @@ static logical shouldWeStop(enginePo p, ssaOp op) {
 
   case stepOver:
   case stepOut: {
-    if (p->waterMark == f) {
+    logical unwoundPast = (p->waterMark != Null &&
+                           p->waterMark >= stackFrameBase(stk) &&
+                           (ptrPo)p->waterMark <= stackLimit(stk) &&
+                           f < p->waterMark);
+    if (p->waterMark == f || unwoundPast) {
       if (p->traceCount > 0)
         p->traceCount--;
       if (p->traceCount == 0) {
@@ -251,7 +255,7 @@ static DebugWaitFor dbgSingle(char* line, enginePo p, termPo lc, void* cl) {
 
 static DebugWaitFor dbgOver(char* line, enginePo p, termPo lc, void* cl) {
   p->traceCount = cmdCount(line, 0);
-  p->waterMark = p->stk->fp;
+  p->waterMark = currCallFrame(p->stk);
   p->tracing = False;
 
   resetDeflt("N");
@@ -546,7 +550,7 @@ static DebugWaitFor dbgDropFrame(char* line, enginePo p, termPo lc, void* cl) {
   integer frameNo = 0;
   framePo frame = stk->fp;
 
-  while (frameNo < count && validFP(stk, frame)) {
+  while (frameNo < count && currCallFrame(stk) > stackFrameBase(stk) && validFP(stk, frame)) {
     frame = dropFrame(stk);
     frameNo++;
   }

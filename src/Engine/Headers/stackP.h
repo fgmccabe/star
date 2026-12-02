@@ -6,13 +6,15 @@
 #define STAR_STACKP_H
 
 #include <assert.h>
+#include <stddef.h>
 #include "stack.h"
 #include "engine.h"
 #include "heap.h"
 #include "labelsP.h"
 
 /* A Stack memory has a value stack growing down from the top, and
- * activation frames growing from the base.
+ * interleaved CallFrames (StackFrame) and TryFrames growing up from the base.
+ * FP points to the next free frame slot above the top frame.
  *
  * |-----------|
  * |           |
@@ -28,12 +30,15 @@
  * |-----------|   <- SP
  *      ..
  *      ,,
- * |-----------|
- * |  ARGS     |
- * |  PROG     |
- * |  PC       |  <- FP
- * |===========|
+ * |-----------|   <- FP (next free frame slot)
+ * |  ARGS/TOK |   (low bit 0: CallFrame.args; low bit 1: TryFrame.token)
+ * |  PROG/PRV |
+ * |  PC/CATCH |
+ * |===========|   <- stkMem
  *
+ * Note: TryFrame.catchPc stores a bytecode PC in interpreter mode or a native
+ * code address in JIT mode. Interpreter and JIT frames must not mix on the
+ * same unwind path.
  */
 typedef struct stack_frame_ *framePo;
 typedef struct stack_frame_ {
@@ -53,6 +58,11 @@ typedef struct try_frame_ {
 } TryFrame;
 
 _Static_assert(sizeof(TryFrame) == sizeof(StackFrame), "TryFrame and StackFrame sizes match");
+_Static_assert(offsetof(StackFrame, args) == sizeof(StackFrame) - sizeof(uinteger),
+               "StackFrame.args must occupy the final word for frame-tag discrimination");
+_Static_assert(offsetof(TryFrame, token) == sizeof(TryFrame) - sizeof(uinteger),
+               "TryFrame.token must occupy the final word for frame-tag discrimination");
+_Static_assert((intTg & 1u) != 0, "intTg must set bit 0 to distinguish TryFrame from CallFrame");
 
 #define TryFrameCellCount (CellCount(sizeof(TryFrame)))
 
@@ -109,6 +119,14 @@ static inline tryPo topTryFrame(framePo fp) {
   return (tryPo)((char*)fp - sizeof(TryFrame));
 }
 
+// Return FP normalized past any enclosing TryFrames on top of the current CallFrame.
+static inline framePo currCallFrame(stackPo stk) {
+  framePo fp = stk->fp;
+  while (fp > stackFrameBase(stk) && isTryFrameTop(fp))
+    fp = (framePo)topTryFrame(fp);
+  return fp;
+}
+
 static inline logical validFP(stackPo stk, framePo fp) {
   return fp <= stk->fp && fp >= stackFrameBase(stk) && (ptrPo)fp <= stk->sp;
 }
@@ -119,7 +137,7 @@ static inline logical validStkPtr(stackPo stk, ptrPo p) {
 
 static inline logical stackHasSpace(stackPo stk, integer amount) {
   assert(amount >= 0);
-  return stk->sp - amount >= (ptrPo)(stk->fp);
+  return stk->sp >= (ptrPo)(stk->fp) && (stk->sp - (ptrPo)(stk->fp)) >= amount;
 }
 
 framePo dropFrame(stackPo stk);

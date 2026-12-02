@@ -60,13 +60,29 @@ macroRl("async",type,macroRules:asyncMacro).
 
 build_main(As,Bs) :-
   look_for_signature(As,"main",Lc,Ms,Tp),
-  \+look_for_signature(As,"_main",_,_,_),!,
+  \+has_signature(As,"_main"),
+  \+has_definition(As,"_main"),!,
   synthesize_main(Lc,Ms,Tp,As,Bs).
 build_main(A,A).
 
+has_signature([St|_],Nm) :-
+  (isTypeDecl(St,_,V,_) ;
+   (isPublic(St,_,I),isTypeDecl(I,_,V,_)) ;
+   (isPrivate(St,_,I),isTypeDecl(I,_,V,_))),
+  isIden(V,_,Nm),!.
+has_signature([_|As],Nm) :-
+  has_signature(As,Nm).
+
+has_definition([St|_],Nm) :-
+  (isPublic(St,_,I) -> S0=I ; isPrivate(St,_,I) -> S0=I ; S0=St),
+  ruleName(S0,var(Nm),_),!.
+has_definition([_|As],Nm) :-
+  has_definition(As,Nm).
+
 look_for_signature([St|_],Nm,Lc,Ms,T) :-
   (isTypeDecl(St,Lc,V,T) ;
-   (isPublic(St,_,I),isTypeDecl(I,Lc,V,T))),
+   (isPublic(St,_,I),isTypeDecl(I,Lc,V,T)) ;
+   (isPrivate(St,_,I),isTypeDecl(I,Lc,V,T))),
   isIden(V,_,Nm),
   (isFuncType(T,_,L,_) ; isProcType(T,_,L,_)),
   isTuple(L,_,Ms),!.
@@ -79,28 +95,20 @@ look_for_signature([_|As],Nm,Lc,Ms,Tp) :-
   becomes
 
    _main([A1,..,Ak]) => valof{
-     try{
-       V1 = _coerce(A1):t1;
-       try{
+     if .some(V1) .= (try .some(A1::t1) catch { (_:exception) => .none }) then
        ...
-          main(V1,..,Vk);
-          valis 0
-       } catch { _ do {
-           _show("Cant coerce [#(Ak)] into a tk");
-           valis 1
-         }
-       }
-      ...
-    } catch { _ do {
-       _show("Cant coerce [#(Ak)] into a tk");
+         main(V1,..,Vk);
+         valis 0
+       ...
+     else {
+       _show(_str_multicat(["Cannot coerce ", A1, " to t1"]));
        valis 1
      }
    }
-  }
-  _main(_) default => valof{
-    _show("Expecting k args");
-    valis 1
-  }
+   _main(_) => valof{
+     _show("Expecting k arguments");
+     valis 1
+   }
 */
 
 
@@ -156,33 +164,38 @@ synthesize_coercion(Lc,[],[],[],Vrs,Inner,C) :-
   call(Inner,Lc,Vrs,C).
 
   
-/* T -> try {
-     NV = _coerce(V):T; Inner; }
-   catch {
-    _ do {_logmsg("Cannot coerce [#(V)] to T"); valis 1}
+/* T -> if .some(NV) .= (try .some(V::T) catch { (_:exception) => .none }) then
+     Inner
+   else {
+     _show(_str_multicat(["Cannot coerce ", V, " to T"]));
+     valis 1
    }
 */
 synthesize_coercion(Lc,[T|Ts],[V|Vs],[NV|Vx],Vrs,Inner,C) :-
   genIden(Lc,V),
   genIden(Lc,NV),
   coerce(Lc,V,T,O),
-  mkDefn(Lc,NV,O,S1),
+  mkConApply(Lc,name(Lc,"some"),[O],SomeO),
+  mkEnum(Lc,"none",None),
+  mkAnon(Lc,Anon),
+  mkTypeDecl(Lc,Anon,name(Lc,"exception"),CLhs),
+  eqn(Lc,CLhs,None,Ctch),
+  mkTry(Lc,SomeO,[Ctch],TryC),
+  mkConApply(Lc,name(Lc,"some"),[NV],SomeNV),
+  match(Lc,SomeNV,TryC,Cond),
   synthesize_coercion(Lc,Ts,Vs,Vx,Vrs,Inner,S2),
-  mkSequence(Lc,[S1,S2],Body),
   mkEnum(Lc,"nil",Nil),
   ast2String(Lc,T,Tp),
   mkConApply(Lc,name(Lc,"cons"),[Tp,Nil],M0),
-  mkConApply(Lc,name(Lc,"cons"),[string(Lc,"to "),M0],M1),
+  mkConApply(Lc,name(Lc,"cons"),[string(Lc," to "),M0],M1),
   mkConApply(Lc,name(Lc,"cons"),[V,M1],M2),
   mkConApply(Lc,name(Lc,"cons"),[string(Lc,"Cannot coerce "),M2],M3),
   unary(Lc,"_str_multicat",M3,Msg),
   roundTerm(Lc,name(Lc,"_show"),[Msg],Log),
   mkValis(Lc,integer(Lc,1),Vl),
   mkSequence(Lc,[Log,Vl],CB),
-  mkAnon(Lc,Anon),
-  mkTypeDecl(Lc,Anon,name(Lc,"exception"),CLhs),
-  mkProcedure(Lc,CLhs,none,CB,Ctch),
-  mkTry(Lc,Body,[Ctch],C).
+  braceTuple(Lc,[CB],ElseAct),
+  mkIfThenElse(Lc,Cond,S2,ElseAct,C).
 
 list_pttrn(Lc,[],Arg) :-!,
   mkEnum(Lc,"nil",Arg).

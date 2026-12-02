@@ -141,6 +141,8 @@ framePo previousFrame(stackPo stk, framePo fp) {
     fp = (framePo)topTryFrame(fp);
   if (fp > stackFrameBase(stk))
     fp = topCallFrame(fp);
+  while (fp > stackFrameBase(stk) && isTryFrameTop(fp))
+    fp = (framePo)topTryFrame(fp);
   return fp;
 }
 
@@ -330,6 +332,7 @@ termPo stkFinalizer(builtinClassPo class, termPo o) {
   stackPo tsk = C_STACK(o);
   if (tsk->stkMem != Null) {
     tsk->state = moribund;
+    tsk->tryFp = Null;
     releaseBlock(stackRegion, (voidPtr)tsk->stkMem);
     tsk->stkMem = Null;
   }
@@ -435,6 +438,9 @@ void stackTrace(enginePo p, ioPo out, stackPo stk, integer depth,
       }
     }
 
+    if (maxDepth <= 0)
+      break;
+
     stk = stk->attachment;
     if (stk != Null) {
       fp = stk->fp;
@@ -442,16 +448,17 @@ void stackTrace(enginePo p, ioPo out, stackPo stk, integer depth,
       pc = stk->pc;
     }
   }
-  while (stk != Null && maxDepth > 0);
+  while (stk != Null);
 
   if (maxDepth <= 0 && stk != Null) {
+    integer hidden = 0;
     do {
       while (fp > stackFrameBase(stk)) {
         if (isTryFrameTop(fp)) {
           fp = (framePo)topTryFrame(fp);
         }
         else {
-          frameNo++;
+          hidden++;
           fp = topCallFrame(fp);
         }
       }
@@ -462,8 +469,10 @@ void stackTrace(enginePo p, ioPo out, stackPo stk, integer depth,
     }
     while (stk != Null);
 
-    outMsg(out, "...\n");
-    outMsg(out, "%ld frames\n", frameNo);
+    if (hidden > 0) {
+      outMsg(out, "...\n");
+      outMsg(out, "%ld frames\n", frameNo + hidden);
+    }
   }
 }
 
@@ -500,7 +509,7 @@ stackPo glueOnStack(enginePo P, logical execJit, integer size, integer arity) {
 }
 
 void handleStackOverflow(enginePo P, integer delta, int32 saveCnt) {
-  glueOnStack(P, True, (P->stk->sze * 3) / 2 + delta, saveCnt);
+  glueOnStack(P, True, (P->stk->sze * 3) / 2 + CellCount(delta), saveCnt);
 }
 
 stackPo spinupStack(enginePo P, logical execJit, integer size) {
@@ -706,6 +715,9 @@ termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
   stk->tryFp = tf->prevTry;
   stk->args = savedArgs;
   stk->prog = prog;
+  // Safe for GC: slots in [savedArgs - lclCount(prog), savedArgs) were either
+  // initialized/voided by the installing frame or hold valid terms (voidEnum
+  // in interpreter; sEntry/voidOutFrameLocals invariants in JIT).
   stk->sp = savedArgs - lclCount(prog);
   stk->pc = tf->catchPc;
   // Caller delivers the returned value into the handler's local (RSLT/RTV).

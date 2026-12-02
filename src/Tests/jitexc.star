@@ -319,6 +319,91 @@ test.jitexc{
   fmodGc(0, Acc) => Acc.
   fmodGc(N, Acc) => fmodGc(_int_minus(N, 1), _flt_plus(Acc, _flt_mod(_flt_plus(1.0e14, _int2flt(N)), 3.0))).
 
+  -- Zero-free-register sTry, sPopTry, and sThrow on X86_64:
+  -- A..F occupy all 6 arg regs, K1..K4 occupy RAX/RBX/R10/R11 (all 10 allocatable regs live)
+  -- right across sTry, normal sPopTry (mem-resident token), and sThrow.
+  tryZeroFree:(integer,integer,integer,integer,integer,integer,boolean) => integer.
+  tryZeroFree(A,B,C,D,E,F,DoThrow) => valof{
+    K1 = 101;
+    K2 = 102;
+    K3 = 103;
+    K4 = 104;
+    try{
+      if DoThrow then
+        throw -1;
+      valis _int_plus(_int_plus(_int_plus(A, B), _int_plus(C, D)),
+                      _int_plus(_int_plus(E, F), _int_plus(_int_plus(K1, K2), _int_plus(K3, K4))))
+    } catch {
+      (Err:integer) do
+        valis _int_plus(Err, _int_plus(_int_plus(_int_plus(A, B), _int_plus(C, D)),
+                                       _int_plus(_int_plus(E, F), _int_plus(_int_plus(K1, K2), _int_plus(K3, K4)))))
+    }
+  }
+
+  -- One free reg at sTry (donated to token -> reg-resident token), then 0 free regs at sPopTry.
+  tryOneFreeRegTok:(integer,integer,integer,integer,integer,integer,boolean) => integer.
+  tryOneFreeRegTok(A,B,C,D,E,F,DoThrow) => valof{
+    K1 = 101;
+    K2 = 102;
+    K3 = 103;
+    try{
+      K4 = 104;
+      if DoThrow then
+        throw 1 + 2;
+      valis _int_plus(_int_plus(_int_plus(A, B), _int_plus(C, D)),
+                      _int_plus(_int_plus(E, F), _int_plus(_int_plus(K1, K2), _int_plus(K3, K4))))
+    } catch {
+      (Err:integer) do valis Err
+    }
+  }
+
+  -- Loosened throw precedence: non-atomic expressions as throw operand without parentheses.
+  throwExprPrec:(integer) => string.
+  throwExprPrec(Mode) => valof{
+    try{
+      if Mode == 0 then
+        throw "err:" ++ "concat"
+      else if Mode == 1 then
+        throw _int2str(-7)
+      else
+        valis "ok"
+    } catch {
+      (S:string) do valis S
+    }
+  }
+
+  -- High-arity callee (16 args -> 10 stack-spilled args) called inside nested sTry across
+  -- multiple glueOnStack segments while allocating heap terms to stress stackCheck + GC.
+  wideCallee:(integer,integer,integer,integer,integer,integer,integer,integer,
+              integer,integer,integer,integer,integer,integer,integer,integer) => integer.
+  wideCallee(A1,A2,A3,A4,A5,A6,A7,A8,A9,A10,A11,A12,A13,A14,A15,A16) =>
+    _int_plus(_int_plus(_int_plus(_int_plus(A1, A2), _int_plus(A3, A4)),
+                        _int_plus(_int_plus(A5, A6), _int_plus(A7, A8))),
+              _int_plus(_int_plus(_int_plus(A9, A10), _int_plus(A11, A12)),
+                        _int_plus(_int_plus(A13, A14), _int_plus(A15, A16)))).
+
+  deepWideTry:raises errorCode |= (integer,boolean) => integer.
+  deepWideTry(0, DoThrow) => (DoThrow ?? throw .eINVAL || 0).
+  deepWideTry(N, DoThrow) => valof{
+    try{
+      Pair = (N, _int_plus(N, 1));
+      W = wideCallee(1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1);
+      Sub = deepWideTry(_int_minus(N, 1), DoThrow);
+      valis _int_plus(_int_plus(W, Sub), _int_minus(Pair.1, Pair.0))
+    } catch {
+      | .deepBoom do valis -1
+    }
+  }
+
+  -- NaN comparisons must all evaluate to .false.
+  fltNanCheck:(float) => boolean.
+  fltNanCheck(Big) => valof{
+    Inf = _flt_times(Big, Big);
+    Nan = _flt_minus(Inf, Inf);
+    valis ~_flt_lt(Nan, 1.0) && ~_flt_lt(1.0, Nan) && ~_flt_lt(Nan, Nan) &&
+          ~_flt_ge(Nan, 1.0) && ~_flt_ge(1.0, Nan) && ~_flt_eq(Nan, Nan)
+  }
+
   main:(){}.
   main(){
     try{
@@ -347,7 +432,13 @@ test.jitexc{
       _jit_compile("#(__pkg__)@rot7", 8);
       _jit_compile("#(__pkg__)@rotZeroFree", 10);
       _jit_compile("#(__pkg__)@rotZeroFree12", 13);
-      _jit_compile("#(__pkg__)@fmodGc", 3)
+      _jit_compile("#(__pkg__)@fmodGc", 3);
+      _jit_compile("#(__pkg__)@tryZeroFree", 7);
+      _jit_compile("#(__pkg__)@tryOneFreeRegTok", 7);
+      _jit_compile("#(__pkg__)@throwExprPrec", 1);
+      _jit_compile("#(__pkg__)@wideCallee", 16);
+      _jit_compile("#(__pkg__)@deepWideTry", 3);
+      _jit_compile("#(__pkg__)@fltNanCheck", 1)
     } catch {
       (_:errorCode) do { assert .false }
     };
@@ -525,6 +616,39 @@ test.jitexc{
       assert Diff < 1.0e-6 && Diff > -1.0e-6
     } catch {
       (_:errorCode) do { assert .false }
-    }
+    };
+
+    -- Zero-free-reg sTry/sPopTry/sThrow & 1-free-reg token donation
+    -- (1+2+3+4+5+6) + (101+102+103+104) = 21 + 410 = 431
+    assert tryZeroFree(1, 2, 3, 4, 5, 6, .false) == 431;
+    assert tryZeroFree(1, 2, 3, 4, 5, 6, .true) == 430;
+    assert tryOneFreeRegTok(1, 2, 3, 4, 5, 6, .false) == 431;
+    assert tryOneFreeRegTok(1, 2, 3, 4, 5, 6, .true) == 3;
+
+    -- Loosened throw precedence
+    assert throwExprPrec(0) == "err:concat";
+    assert throwExprPrec(1) == "-7";
+    assert throwExprPrec(2) == "ok";
+
+    -- Multi-segment glueOnStack + 16-arg call inside nested sTry + unwind
+    -- Each frame adds W=16 + (Pair.1 - Pair.0)=1 = 17; 400 * 17 = 6800
+    try{
+      assert deepWideTry(400, .false) == 6800
+    } catch {
+      (_:errorCode) do { assert .false }
+    };
+    WideCaught = valof{
+      try{
+        _ = deepWideTry(400, .true);
+        valis .false
+      } catch {
+        .eINVAL do valis .true
+        | (_:errorCode) do valis .false
+      }
+    };
+    assert WideCaught;
+
+    -- NaN float comparisons
+    assert fltNanCheck(1.0e308)
   }
 }

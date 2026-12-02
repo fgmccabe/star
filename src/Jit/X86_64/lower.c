@@ -143,6 +143,7 @@ static void unwindDivZero(codeGenPo state, int32 pc, int32 livePc, int32 tokVar)
   assemCtxPo ctx = assemCtx(jit);
 
   SaveFrameState(state);
+  stashLiveLocals(state, pc, True);
   mcRegister tokReg = findMcRegister(state, pc);
   loadRegister(state, tokReg, localFlex(state, pc, tokVar));
   getIntVal(jit, tokReg);
@@ -169,15 +170,21 @@ static void intDivMod(codeGenPo state, int32 pc, int32 nextPc, int32 tokOx, int3
   logical rdxInUse = !isRegInMap(freeAtStart, RDX);
 
   // Prefer a free register other than RAX/RDX for the divisor; fall back to RAX/RDX
-  // only when all other registers are occupied.
+  // when all other registers are occupied, or spill RCX when zero registers are free.
   registerMap nonAxDx = dropReg(dropReg(jit->freeRegs, RAX), RDX);
+  logical spilledDivisor = False;
   mcRegister divisor;
   if (nonAxDx != emptyRegSet()) {
     divisor = nxtAvailReg(nonAxDx);
     reserveReg(jit, divisor);
   }
-  else {
+  else if (haveFreeReg(jit)) {
     divisor = findMcRegister(state, pc);
+  }
+  else {
+    spilledDivisor = True;
+    divisor = RCX;
+    push(RG(RCX));
   }
 
   loadRegister(state, divisor, right);
@@ -188,7 +195,10 @@ static void intDivMod(codeGenPo state, int32 pc, int32 nextPc, int32 tokOx, int3
 
   {
     SaveFrameState(state);
-    releaseReg(jit, divisor); // dead on the unwind path; guarantees a reg for tokReg
+    if (spilledDivisor)
+      pop(RG(RCX)); // restore RCX and balance RSP before unwinding
+    else
+      releaseReg(jit, divisor); // dead on the unwind path; guarantees a reg for tokReg
     unwindDivZero(state, pc, nextPc, tokOx);
     RestoreFrameState(state);
   }
@@ -197,7 +207,7 @@ static void intDivMod(codeGenPo state, int32 pc, int32 nextPc, int32 tokOx, int3
   if (raxInUse) push(RG(RAX));
   if (rdxInUse) push(RG(RDX));
 
-  logical borrowedRcx = (divisor == RAX || divisor == RDX);
+  logical borrowedRcx = !spilledDivisor && (divisor == RAX || divisor == RDX);
   mcRegister divReg = divisor;
   if (borrowedRcx) {
     push(RG(RCX));
@@ -207,6 +217,10 @@ static void intDivMod(codeGenPo state, int32 pc, int32 nextPc, int32 tokOx, int3
       mov(RG(RAX), BS(RSP, 0));
     else
       loadRegister(state, RAX, left);
+  }
+  else if (spilledDivisor && isRegisterOp(left) && left.op.reg == RCX) {
+    // Stack holds [RDX (0), RAX (8), orig_RCX (16)] since both raxInUse and rdxInUse are true.
+    mov(RG(RAX), BS(RSP, 16));
   }
   else {
     loadRegister(state, RAX, left);
@@ -227,7 +241,10 @@ static void intDivMod(codeGenPo state, int32 pc, int32 nextPc, int32 tokOx, int3
   mkIntVal(jit, divisor);
   localVarPo dst = localTarget(state, pc, dstOx);
   storeVar(state, pc, RG(divisor), dst);
-  releaseReg(jit, divisor);
+  if (spilledDivisor)
+    pop(RG(RCX));
+  else
+    releaseReg(jit, divisor);
 }
 
 void debug_state(codeGenPo state) {
@@ -701,7 +718,10 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 insSize = 4;
 
       codeLblPo afterTry = newLabel(ctx);
-      mcRegister tmpReg = findMcRegister(state, pc);
+      logical spilledTmp = !haveFreeReg(jit);
+      mcRegister tmpReg = spilledTmp ? RAX : findMcRegister(state, pc);
+      if (spilledTmp)
+        push(RG(tmpReg));
       adr(tmpReg, afterTry);
       str(tmpReg, OF(FP, OffsetOf(TryFrame, catchPc)));
       ldr(tmpReg, OF(STK, OffsetOf(StackRecord, tryFp)));
@@ -718,8 +738,18 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       add(RG(FP), IM(sizeof(TryFrame)));
 
       localVarPo tgt = localTarget(state, pc, opand(2));
-      storeVar(state, pc, RG(tmpReg), tgt);
-      releaseReg(jit, tmpReg);
+      if (!spilledTmp && !tgt->inited && tgt->desc->registerCandidate) {
+        tgt->inited = True;
+        tgt->stashed = False;
+        tgt->src = RG(tmpReg);
+      }
+      else {
+        storeVar(state, pc, RG(tmpReg), tgt);
+        if (spilledTmp)
+          pop(RG(tmpReg));
+        else
+          releaseReg(jit, tmpReg);
+      }
 
       {
         SaveFrameState(state);
@@ -734,6 +764,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     case sThrow: {
       int32 insSize = 3;
       SaveFrameState(state);
+      stashLiveLocals(state, pc, True);
       FlexOp tokSrc = localFlex(state, pc, opand(1));
       FlexOp valSrc = localFlex(state, pc, opand(2));
 
@@ -814,8 +845,14 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
         SaveFrameState(state); // popTryFrame aborts; this never falls through
         if (spilledTf)
           pop(RG(tfReg));
+        else
+          releaseReg(jit, tfReg);
+        if (spilledTok)
+          pop(RG(tokReg));
+        else if (tokFresh)
+          releaseReg(jit, tokReg);
         invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)popTryFrame, 2,
-                        (FlexOp[]){RG(PR), RG(tokReg)}, True, 0, Null);
+                        (FlexOp[]){RG(PR), tokSrc}, True, 0, Null);
         RestoreFrameState(state);
       }
       bind(popped);
@@ -2215,18 +2252,59 @@ void binaryIntOp(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 lef
   FlexOp right = localFlex(state, pc, rightOx);
   localVarPo dst = localTarget(state, pc, dstOx);
 
-  logical a1Fresh, a2Fresh;
-  mcRegister a1 = operandRegister(state, pc, nextPc, leftOx, left, XZR, &a1Fresh);
-  mcRegister a2 = operandRegister(state, pc, nextPc, rightOx, right, a1, &a2Fresh);
+  logical a1Fresh = False, a2Fresh = False;
+  logical spilledA1 = False, spilledA2 = False;
+  mcRegister a1, a2;
+
+  localVarPo lVar = isRegisterOp(left) ? localSource(state, pc, leftOx) : Null;
+  if (lVar != Null && lVar->desc->end <= nextPc &&
+      !(isRegisterOp(right) && right.op.reg == left.op.reg)) {
+    a1 = left.op.reg;
+  }
+  else if (haveFreeReg(jit)) {
+    a1 = findMcRegister(state, pc);
+    loadRegister(state, a1, left);
+    a1Fresh = True;
+  }
+  else {
+    a1 = (isRegisterOp(right) && right.op.reg == RAX) ? RCX : RAX;
+    push(RG(a1));
+    loadRegister(state, a1, left);
+    spilledA1 = True;
+  }
+
+  localVarPo rVar = (isRegisterOp(right) && right.op.reg != a1) ? localSource(state, pc, rightOx) : Null;
+  if (rVar != Null && rVar->desc->end <= nextPc) {
+    a2 = right.op.reg;
+  }
+  else if (haveFreeReg(jit)) {
+    a2 = findMcRegister(state, pc);
+    loadRegister(state, a2, right);
+    a2Fresh = True;
+  }
+  else {
+    a2 = (a1 == RAX) ? RCX : RAX;
+    push(RG(a2));
+    loadRegister(state, a2, right);
+    spilledA2 = True;
+  }
+
   getIntVal(jit, a1);
   getIntVal(jit, a2);
 
   op(RG(a1), RG(a2), ctx);
 
   mkIntVal(jit, a1);
+  if (spilledA2)
+    pop(RG(a2));
+  else if (a2Fresh)
+    releaseReg(jit, a2);
+
   storeVar(state, pc, RG(a1), dst);
-  if (a2Fresh) releaseReg(jit, a2);
-  if (a1Fresh) releaseReg(jit, a1);
+  if (spilledA1)
+    pop(RG(a1));
+  else if (a1Fresh)
+    releaseReg(jit, a1);
 }
 
 // Shared shape for sIAdd/sISub/sBAnd/sBOr/sBXor: operate directly on the tagged bit
@@ -2241,11 +2319,26 @@ void binaryIntOpTagged(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int
   FlexOp right = localFlex(state, pc, rightOx);
   localVarPo dst = localTarget(state, pc, dstOx);
 
-  logical a1Fresh, a2Fresh;
-  mcRegister a1 = operandRegister(state, pc, nextPc, leftOx, left, XZR, &a1Fresh);
-  mcRegister a2 = operandRegister(state, pc, nextPc, rightOx, right, a1, &a2Fresh);
+  logical a1Fresh = False;
+  logical spilledA1 = False;
+  mcRegister a1;
+  localVarPo lVar = isRegisterOp(left) ? localSource(state, pc, leftOx) : Null;
+  if (lVar != Null && lVar->desc->end <= nextPc) {
+    a1 = left.op.reg;
+  }
+  else if (haveFreeReg(jit)) {
+    a1 = findMcRegister(state, pc);
+    loadRegister(state, a1, left);
+    a1Fresh = True;
+  }
+  else {
+    a1 = (isRegisterOp(right) && right.op.reg == RAX) ? RCX : RAX;
+    push(RG(a1));
+    loadRegister(state, a1, left);
+    spilledA1 = True;
+  }
 
-  op(RG(a1), RG(a2), ctx);
+  op(RG(a1), right, ctx);
 
   switch (fixup) {
     case tagSubOne:
@@ -2262,8 +2355,10 @@ void binaryIntOpTagged(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int
   }
 
   storeVar(state, pc, RG(a1), dst);
-  if (a2Fresh) releaseReg(jit, a2);
-  if (a1Fresh) releaseReg(jit, a1);
+  if (spilledA1)
+    pop(RG(a1));
+  else if (a1Fresh)
+    releaseReg(jit, a1);
 }
 
 // Shared shape for sCEq/sIEq, sCLt/sILt, sCGe/sIGe: compare directly on the tagged
@@ -2350,16 +2445,19 @@ void binaryFloatCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, in
 
   ucomisd(FLT(F0), FLT(F1));
 
-  mcRegister fl = findMcRegister(state, pc);
   mcRegister tr = findMcRegister(state, pc);
+  codeLblPo falseLbl = newLabel(ctx);
+  codeLblPo endLbl = newLabel(ctx);
+  jpe(falseLbl); // unordered (NaN): IEEE-754 ==, <, >= all evaluate to .false
+  j_cc_(falseLbl, cond ^ 1, ctx);
   loadConstant(jit, trueIndex, tr);
-  loadConstant(jit, falseIndex, fl);
-
-  csel(tr, tr, fl, cond);
+  jmp(LB(endLbl));
+  bind(falseLbl);
+  loadConstant(jit, falseIndex, tr);
+  bind(endLbl);
 
   storeVar(state, pc, RG(tr), dst);
   releaseReg(jit, tr);
-  releaseReg(jit, fl);
 }
 
 mcRegister allocCallArgVector(codeGenPo state, int32 argPc, int32 livePc) {

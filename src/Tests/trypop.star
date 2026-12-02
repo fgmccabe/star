@@ -19,7 +19,7 @@ test.trypop{
     }
   }
 
-  -- 400 iterations: a leaked frame hits MaxTryDepth long before the end
+  -- 400 iterations: a leaked frame grows FP linearly and exhausts the stack
   loop:(integer,integer)=>integer.
   loop(0,A) => A.
   loop(N,A) => loop(N-1,A+f(N)+f(0)).
