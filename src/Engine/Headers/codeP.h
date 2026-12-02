@@ -28,7 +28,8 @@ typedef struct method_ {
 #endif
   labelPo lbl;        // The label of this code
   int32 lclcnt;       // How many locals in the method
-  int32 stackDelta;   // Maximum depth of active locals
+  int32 tryDepth;     // Maximum static try-block nesting depth
+  int32 stackDelta;   // Maximum depth of active locals & try frames
   int32 insCount;     // How many instructions are there in the code?
   ssaInsPo instructions; // The actual instructions
   uinteger callCount; // How many times has this method been entered? Only maintained when profileCalls is set
@@ -64,7 +65,7 @@ void recordMethodJitCode(methodPo mtd);
 void rebalanceCodeTree();
 retCode showMtdLbl(ioPo f, void *data, long depth, long precision, logical alt);
 
-methodPo defineMtd(int32 insCount, ssaInsPo instructions, int32 lclCount, int32 stackDelta, labelPo lbl);
+methodPo defineMtd(int32 insCount, ssaInsPo instructions, int32 lclCount, int32 tryDepth, int32 stackDelta, labelPo lbl);
 
 labelPo specialMethod(const char *name, int32 arity, int32 insCx,
                       ssaInsPo instructions, int32 lcls, int32 stkLimit);

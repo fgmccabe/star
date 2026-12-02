@@ -149,7 +149,7 @@ retCode jitInstructions(jitCompPo jit, methodPo mtd, registerMap argRegisters, c
 
     if (lineDebugging != noTracing) {
       assemCtxPo ctx = assemCtx(jit);
-      str(LR, OF(FP, OffsetOf(StackFrame, link)));
+      str(LR, OF(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
     }
 
     if (profileCalls) {
@@ -375,7 +375,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     case sEntry: {
       int32 nextPc = pc + 3;
       if (lineDebugging == noTracing) {
-        str(LR, OF(FP, OffsetOf(StackFrame, link)));
+        str(LR, OF(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
       }
       // if (mtdHasName(state->mtd, "test.bg@fact")) {
       //   installBkPt(state, pc);
@@ -403,11 +403,9 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       FlexOp vl = sourceOperandFlex(state, pc, 1); // Pick up the result variable
       loadRegister(state, RTV, vl);
 
-      // Adjust args register
-      ldr(AG, OF(FP, OffsetOf(StackFrame, args)));
-      // Pick up return address
-      ldr(X16, OF(FP, OffsetOf(StackFrame, link)));
-      // Drop frame
+      // Restore caller args & link from top CallFrame, then pop it.
+      ldr(AG, OF(FP, OffsetOf(StackFrame, args) - (int32)sizeof(StackFrame)));
+      ldr(X16, OF(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
       sub(FP, FP, IM(sizeof(StackFrame)));
       br(X16);
 
@@ -417,11 +415,8 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     case sRtn: {
       int32 insSize = 1;
 
-      // Adjust args register
-      ldr(AG, OF(FP, OffsetOf(StackFrame, args)));
-      // Pick up return address
-      ldr(X16, OF(FP, OffsetOf(StackFrame, link)));
-      // Drop frame
+      ldr(AG, OF(FP, OffsetOf(StackFrame, args) - (int32)sizeof(StackFrame)));
+      ldr(X16, OF(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
       sub(FP, FP, IM(sizeof(StackFrame)));
       loadRegister(state, RTV, constantFlex(voidIndex));
       br(X16);
@@ -461,57 +456,21 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 insSize = 4;
 
       codeLblPo afterTry = newLabel(ctx);
-      ldr(X16, OF(STK, OffsetOf(StackRecord, tp)));
-
-      codeLblPo tryOk = newLabel(ctx);
-      cmp(X16, IM(MaxTryDepth));
-      blt(tryOk);
-      { // tryDepthExceeded aborts, so this never falls through
-        SaveFrameState(state);
-        invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)tryDepthExceeded, 1,
-                        (FlexOp[]){RG(PR)}, True, 0, (FlexOp[]){});
-        RestoreFrameState(state);
-      }
-      bind(tryOk);
-
-      mov(X17, IM(sizeof(TryFrame)));
-      mul(X17, X16, X17);
-      add(X17, X17, RG(STK));
-
-      // Bump STK->tp now so X16 is free as scratch for the rest of sTry.
-      add(X16, X16, IM(1));
-      str(X16, OF(STK, OffsetOf(StackRecord, tp)));
-
-      if (is12bit(OffsetOf(StackRecord, tryMem)))
-        add(X17, X17, IM(OffsetOf(StackRecord, tryMem)));
-      else {
-        mov(X16, IM(OffsetOf(StackRecord, tryMem)));
-        add(X17, X17, RG(X16));
-      }
-
       adr(X16, afterTry);
-      str(X16, OF(X17, OffsetOf(TryFrame, catchPc)));
-      str(FP, OF(X17, OffsetOf(TryFrame, savedFp)));
-      str(AG, OF(X17, OffsetOf(TryFrame, savedArgs)));
-      mov(X16, IM((uinteger)state->mtd));
-      str(X16, OF(X17, OffsetOf(TryFrame, savedProg)));
-
-      int32 spBytes = lclCount(state->mtd) * pointerSize;
-      if (is12bit(spBytes))
-        sub(X16, AG, IM(spBytes));
-      else {
-        mov(X16, IM(spBytes));
-        sub(X16, AG, RG(X16));
-      }
-      str(X16, OF(X17, OffsetOf(TryFrame, savedSp)));
+      str(X16, OF(FP, OffsetOf(TryFrame, catchPc)));
+      ldr(X16, OF(STK, OffsetOf(StackRecord, tryFp)));
+      str(X16, OF(FP, OffsetOf(TryFrame, prevTry)));
 
       ldr(X16, OF(PR, OffsetOf(EngineRecord, tryCount)));
-      str(X16, OF(X17, OffsetOf(TryFrame, index)));
       add(X17, X16, IM(1));
       str(X17, OF(PR, OffsetOf(EngineRecord, tryCount)));
+      mkIntVal(jit, X16);
+      str(X16, OF(FP, OffsetOf(TryFrame, token)));
+
+      str(FP, OF(STK, OffsetOf(StackRecord, tryFp)));
+      add(FP, FP, IM(sizeof(TryFrame)));
 
       localVarPo tgt = localTarget(state, pc, opand(2));
-      mkIntVal(jit, X16);
       storeVar(state, pc, RG(X16), tgt);
 
       {
@@ -550,48 +509,46 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       continue;
     }
     case sPopTry: {
-      // Pop down to and including the frame this token names: usually the top
-      // one, but a jump that leaves several try scopes at once closes them all
       int32 insSize = 2;
-      loadRegister(state, X17, localFlex(state, pc, opand(1)));
-      getIntVal(jit, X17); // the local is a tagged integer; index is raw
+      loadRegister(state, X17, localFlex(state, pc, opand(1))); // tagged token
 
-      logical spilledTp = !haveFreeReg(jit);
-      armReg tpReg;
-      if (!spilledTp) {
-        tpReg = findARegister(state, pc);
+      logical spilledTf = !haveFreeReg(jit);
+      armReg tfReg;
+      if (!spilledTf) {
+        tfReg = findARegister(state, pc);
       }
       else {
-        tpReg = X0;
-        stp(tpReg, XZR, PRX(SP, -16));
+        tfReg = X0;
+        stp(tfReg, XZR, PRX(SP, -16));
       }
-      ldr(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
+      ldr(tfReg, OF(STK, OffsetOf(StackRecord, tryFp)));
 
       codeLblPo notFound = newLabel(ctx);
+      codeLblPo found = newLabel(ctx);
       codeLblPo popped = newLabel(ctx);
       codeLblPo loop = here();
-      cbz(tpReg, notFound);
-      sub(tpReg, tpReg, IM(1));
-      mov(X16, IM(sizeof(TryFrame)));
-      mul(X16, tpReg, X16);
-      add(X16, X16, RG(STK)); // tryMem is inline in the stack record
-      assert(is12bit(OffsetOf(StackRecord, tryMem)));
-      add(X16, X16, IM(OffsetOf(StackRecord, tryMem)));
-      ldr(X16, OF(X16, OffsetOf(TryFrame, index)));
+      cbz(tfReg, notFound);
+      ldr(X16, OF(tfReg, OffsetOf(TryFrame, token)));
       cmp(X16, RG(X17));
-      bne(loop);
-      str(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
-      if (spilledTp)
-        ldp(tpReg, XZR, PSX(SP, 16));
+      beq(found);
+      ldr(tfReg, OF(tfReg, OffsetOf(TryFrame, prevTry)));
+      b(loop);
+
+      bind(found);
+      mov(FP, RG(tfReg));
+      ldr(X16, OF(tfReg, OffsetOf(TryFrame, prevTry)));
+      str(X16, OF(STK, OffsetOf(StackRecord, tryFp)));
+      if (spilledTf)
+        ldp(tfReg, XZR, PSX(SP, 16));
       else
-        releaseReg(jit, tpReg);
+        releaseReg(jit, tfReg);
       b(popped);
 
       bind(notFound);
       {
         SaveFrameState(state); // popTryFrame aborts; this never falls through
-        if (spilledTp)
-          ldp(tpReg, XZR, PSX(SP, 16));
+        if (spilledTf)
+          ldp(tfReg, XZR, PSX(SP, 16));
         invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)popTryFrame, 2,
                         (FlexOp[]){RG(PR), RG(X17)}, True, 0, (FlexOp[]){});
         RestoreFrameState(state);
@@ -1795,8 +1752,8 @@ void mkFloat(codeGenPo state, int32 pc, int32 livePc, fpReg dx) {
 void pushFrme(codeGenPo state, int32 pc, int32 argOffset, armReg tmp) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
-  add(FP, FP, IM(sizeof(StackFrame))); // Bump the current frame
   str(AG, OF(FP, OffsetOf(StackFrame, args)));
+  add(FP, FP, IM(sizeof(StackFrame)));
   adjustAG(state, pc, argOffset, tmp);
 }
 
@@ -1865,7 +1822,7 @@ void emitTCallInvoke(codeGenPo state, int32 pc, int32 key, int32 tgtOff) {
   str(AG, OF(STK, OffsetOf(StackRecord,args)));
 
   // Pick up the old return address
-  ldr(LR, OF(FP, OffsetOf(StackFrame, link)));
+  ldr(LR, OF(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
   br(X16);
 }
 
@@ -1907,7 +1864,7 @@ void emitTOCallInvoke(codeGenPo state, int32 pc, armReg lamReg, int32 tgtOff) {
   adjustAG(state, pc, tgtOff, X16);
   str(AG, OF(STK, OffsetOf(StackRecord,args)));
   // Pick up the old return address
-  ldr(LR, OF(FP, OffsetOf(StackFrame, link)));
+  ldr(LR, OF(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
   br(X17);
 }
 

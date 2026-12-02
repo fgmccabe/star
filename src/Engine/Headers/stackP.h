@@ -39,33 +39,22 @@ typedef struct stack_frame_ *framePo;
 typedef struct stack_frame_ {
   ssaInsPo link;                // The return program counter
   methodPo prog;                // The return program
-  ptrPo args;                   // The arg/local split point
+  ptrPo args;                   // Arg/local split (8-byte aligned; low bit 0 marks CallFrame)
 } StackFrame;
 
 #define FrameCellCount (CellCount(sizeof(StackFrame)))
 
-// Records enough to dynamically unwind to a live `try` block's handler, by
-// token, from anywhere in its dynamic extent.
-typedef struct try_frame_ {
-  // Untagged, and the kind depends on how the activation that pushed the frame
-  // is running: an ssaInsPo for interpreted code, a native code address for
-  // JIT'd code (StackRecord.pc is overloaded the same way). The thrower reads
-  // it and either sets PC or `br`s to it, so both must agree. They do today
-  // because JIT'ing is all-or-nothing per method and the opcodes that push and
-  // read a try frame are lowered together on each JIT backend -
-  // but a method that fails to lower for any other reason while its
-  // throwing/catching partner lowers would jump to the wrong kind of address.
-  // Tagging it, or keying off the catching method's hasJit, is the real fix.
-  ssaInsPo catchPc;             // address right after the Try block
-  framePo  savedFp;             // FP as it was when Try executed
-  ptrPo    savedArgs;           // ARGS as it was when Try executed
-  methodPo savedProg;           // PROG as it was when Try executed (interpreter only)
-  ptrPo    savedSp;             // SP as it was when Try executed
-  integer  index;               // the token: an engine-global counter value
-} TryFrame;
+// Interleaved with StackFrame on stkMem; FP points past the top frame.
 typedef struct try_frame_ *tryPo;
+typedef struct try_frame_ {
+  ssaInsPo catchPc;             // Address right after the Try block (bytecode or native)
+  tryPo    prevTry;             // Enclosing live TryFrame on this stack segment, or Null
+  termPo   token;               // Tagged integer token (low bit 1 marks TryFrame)
+} TryFrame;
 
-#define MaxTryDepth 64  // v1: a simple fixed-size array, no growth path
+_Static_assert(sizeof(TryFrame) == sizeof(StackFrame), "TryFrame and StackFrame sizes match");
+
+#define TryFrameCellCount (CellCount(sizeof(TryFrame)))
 
 typedef struct StackStructure {
   TermHead clss;                // == stackClass
@@ -76,13 +65,12 @@ typedef struct StackStructure {
   ptrPo args;                   // Current argument pointer
   methodPo prog;                // Currently running function
   ptrPo sp;                     // Current stack pointer
-  framePo fp;                   // Current frame pointer
+  framePo fp;                   // Next free frame slot (grows up from stkMem)
   stackPo attachment;           // Where is the stack attached
   stackPo bottom;               // What is the actual innermost stack
   StackState state;             // is the stack attached, root, detached or moribund
   ptrPo stkMem;                 // Memory block used for stack
-  integer tp;                   // Index of the next free tryMem slot (0 == empty)
-  TryFrame tryMem[MaxTryDepth]; // Fixed-size try-frame stack, for dynamic throw/catch
+  tryPo tryFp;                  // Innermost live TryFrame on this stack, or Null
 } StackRecord;
 
 #define StackCellCount CellCount(sizeof(StackRecord))
@@ -103,11 +91,26 @@ static inline ptrPo stackLimit(stackPo stk) {
 }
 
 static inline framePo stackFrameBase(stackPo stk) {
-  return ((framePo) (stk->stkMem)) - 1;
+  return (framePo)(stk->stkMem);
+}
+
+// Relies on try token being a tagged integer ...
+static inline logical isTryFrameTop(framePo fp) {
+  return ((((uinteger*)fp)[-1]) & 1u) != 0;
+}
+
+static inline framePo topCallFrame(framePo fp) {
+  assert(!isTryFrameTop(fp));
+  return (framePo)((char*)fp - sizeof(StackFrame));
+}
+
+static inline tryPo topTryFrame(framePo fp) {
+  assert(isTryFrameTop(fp));
+  return (tryPo)((char*)fp - sizeof(TryFrame));
 }
 
 static inline logical validFP(stackPo stk, framePo fp) {
-  return fp <= stk->fp && fp >= stackFrameBase(stk) && ((ptrPo) (fp + 1)) <= stk->sp;
+  return fp <= stk->fp && fp >= stackFrameBase(stk) && (ptrPo)fp <= stk->sp;
 }
 
 static inline logical validStkPtr(stackPo stk, ptrPo p) {
@@ -116,7 +119,7 @@ static inline logical validStkPtr(stackPo stk, ptrPo p) {
 
 static inline logical stackHasSpace(stackPo stk, integer amount) {
   assert(amount >= 0);
-  return stk->sp - amount > ((ptrPo)(stk->fp+1));
+  return stk->sp - amount >= (ptrPo)(stk->fp);
 }
 
 framePo dropFrame(stackPo stk);

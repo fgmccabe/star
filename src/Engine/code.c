@@ -341,7 +341,11 @@ int32 codeSize(methodPo mtd) {
   return mtd->insCount;
 }
 
-methodPo defineMtd(int32 insCount, ssaInsPo instructions, int32 lclCount, int32 stackLimit, labelPo lbl) {
+int32 mtdTryDepth(methodPo mtd) {
+  return mtd->tryDepth;
+}
+
+methodPo defineMtd(int32 insCount, ssaInsPo instructions, int32 lclCount, int32 tryDepth, int32 stackLimit, labelPo lbl) {
   int root = gcAddRoot((ptrPo)&lbl);
 
   methodPo mtd = (methodPo)allocPool(mtdPool);
@@ -356,6 +360,7 @@ methodPo defineMtd(int32 insCount, ssaInsPo instructions, int32 lclCount, int32 
 #endif
   mtd->lbl = lbl;
   mtd->lclcnt = lclCount;
+  mtd->tryDepth = tryDepth;
   mtd->stackDelta = stackLimit;
   mtd->callCount = 0;
 
@@ -369,7 +374,7 @@ methodPo defineMtd(int32 insCount, ssaInsPo instructions, int32 lclCount, int32 
 labelPo specialMethod(const char* name, int32 arity, int32 insCx, ssaInsPo instructions, int32 lcls, int32 stkLimit) {
   labelPo lbl = declareLbl(name, arity, 0);
 
-  methodPo mtd = defineMtd(insCx, instructions, lcls, stkLimit, lbl);
+  methodPo mtd = defineMtd(insCx, instructions, lcls, 0, stkLimit, lbl);
 
 #ifndef NOJIT
   char errMsg[MAXLINE];

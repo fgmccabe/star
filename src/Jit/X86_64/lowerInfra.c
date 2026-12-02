@@ -473,7 +473,8 @@ void stackCheck(codeGenPo state, int32 pc, int32 arity, int32 lcls) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
   codeLblPo okLbl = newLabel(ctx);
-  int32 delta = (arity + lcls + (int32)(FrameCellCount + FrameCellCount)) * pointerSize;
+  int32 delta = (arity + lcls + mtdTryDepth(state->mtd) * (int32)TryFrameCellCount +
+                 (int32)(FrameCellCount + FrameCellCount)) * pointerSize;
   registerMap savedFree = jit->freeRegs;
   jit->freeRegs = dropReg(jit->freeRegs, RTV);
   mcRegister tmp = findFreeReg(jit);

@@ -266,7 +266,7 @@ retCode jitInstructions(jitCompPo jit, methodPo mtd, registerMap argRegisters, c
 
     if (lineDebugging != noTracing) {
       assemCtxPo ctx = assemCtx(jit);
-      mov(BS(FP, OffsetOf(StackFrame, link)), RG(LR));
+      mov(BS(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)), RG(LR));
     }
 
     // profileCalls (-C/--call-counts) is only wired up for the ARM64 backend so far -- see
@@ -470,7 +470,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       mov(BS(STK, OffsetOf(StackRecord, args)), RG(AG));
 
       // Pick up the old return address
-      mov(RG(LR), BS(FP, OffsetOf(StackFrame, link)));
+      mov(RG(LR), BS(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
       jmp(RG(R10));
       pc = nextPc;
       continue;
@@ -511,7 +511,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       adjustAG(state, pc, tgtOff);
       str(AG, OF(STK, OffsetOf(StackRecord,args)));
       // Pick up the old return address
-      ldr(LR, OF(FP, OffsetOf(StackFrame, link)));
+      ldr(LR, OF(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
       br(X16);
       pc = nextPc;
       continue;
@@ -621,7 +621,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     case sEntry: {
       int32 nextPc = pc + 3;
       if (lineDebugging == noTracing) {
-        mov(BS(FP, OffsetOf(StackFrame, link)), RG(LR)); // Use FP and LR symbolically
+        mov(BS(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)), RG(LR));
       }
       flushArguments(state, nextPc);
       stackCheck(state, pc, opand(1), opand(2));
@@ -648,11 +648,9 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       FlexOp vl = sourceOperandFlex(state, pc, 1); // Pick up the result variable
       loadRegister(state, RTV, vl);
 
-      // Adjust args register
-      ldr(AG, OF(FP, OffsetOf(StackFrame, args)));
-      // Pick up return address
-      ldr(X16, OF(FP, OffsetOf(StackFrame, link)));
-      // Drop frame
+      // Restore caller args & link from top CallFrame, then pop it.
+      ldr(AG, OF(FP, OffsetOf(StackFrame, args) - (int32)sizeof(StackFrame)));
+      ldr(X16, OF(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
       sub(RG(FP), IM(sizeof(StackFrame)));
       br(X16);
 
@@ -662,11 +660,8 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     case sRtn: {
       int32 insSize = 1;
 
-      // Adjust args register (restore caller's AG)
-      mov(RG(AG), BS(FP, OffsetOf(StackFrame, args)));
-      // Pick up return address
-      mov(RG(R10), BS(FP, OffsetOf(StackFrame, link)));
-      // Drop frame
+      mov(RG(AG), BS(FP, OffsetOf(StackFrame, args) - (int32)sizeof(StackFrame)));
+      mov(RG(R10), BS(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
       sub(RG(FP), IM(sizeof(StackFrame)));
       loadRegister(state, RTV, constantFlex(voidIndex));
       jmp(RG(R10));
@@ -706,53 +701,23 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 insSize = 4;
 
       codeLblPo afterTry = newLabel(ctx);
-      mcRegister tpReg = findMcRegister(state, pc);
-      ldr(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
-
-      codeLblPo tryOk = newLabel(ctx);
-      cmp(RG(tpReg), IM(MaxTryDepth));
-      jl(tryOk);
-      { // tryDepthExceeded aborts, so this never falls through
-        SaveFrameState(state);
-        invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)tryDepthExceeded, 1,
-                        (FlexOp[]){RG(PR)}, True, 0, Null);
-        RestoreFrameState(state);
-      }
-      bind(tryOk);
-
-      mcRegister entryReg = findMcRegister(state, pc);
-      mov(RG(entryReg), RG(tpReg));
-      imul(RG(entryReg), IM(sizeof(TryFrame)));
-      add(RG(entryReg), RG(STK));
-      add(RG(entryReg), IM(OffsetOf(StackRecord, tryMem)));
-
       mcRegister tmpReg = findMcRegister(state, pc);
       adr(tmpReg, afterTry);
-      str(tmpReg, OF(entryReg, OffsetOf(TryFrame, catchPc)));
-      str(FP, OF(entryReg, OffsetOf(TryFrame, savedFp)));
-      str(AG, OF(entryReg, OffsetOf(TryFrame, savedArgs)));
-      mov(RG(tmpReg), IM((uinteger)state->mtd));
-      str(tmpReg, OF(entryReg, OffsetOf(TryFrame, savedProg)));
-
-      int32 spBytes = lclCount(state->mtd) * pointerSize;
-      mov(RG(tmpReg), RG(AG));
-      if (spBytes != 0)
-        sub(RG(tmpReg), IM(spBytes));
-      str(tmpReg, OF(entryReg, OffsetOf(TryFrame, savedSp)));
+      str(tmpReg, OF(FP, OffsetOf(TryFrame, catchPc)));
+      ldr(tmpReg, OF(STK, OffsetOf(StackRecord, tryFp)));
+      str(tmpReg, OF(FP, OffsetOf(TryFrame, prevTry)));
 
       ldr(tmpReg, OF(PR, OffsetOf(EngineRecord, tryCount)));
-      str(tmpReg, OF(entryReg, OffsetOf(TryFrame, index)));
-      mov(RG(entryReg), RG(tmpReg));
-      add(RG(entryReg), IM(1));
-      str(entryReg, OF(PR, OffsetOf(EngineRecord, tryCount)));
-      releaseReg(jit, entryReg);
+      add(RG(tmpReg), IM(1));
+      str(tmpReg, OF(PR, OffsetOf(EngineRecord, tryCount)));
+      sub(RG(tmpReg), IM(1));
+      mkIntVal(jit, tmpReg);
+      str(tmpReg, OF(FP, OffsetOf(TryFrame, token)));
 
-      add(RG(tpReg), IM(1));
-      str(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
-      releaseReg(jit, tpReg);
+      str(FP, OF(STK, OffsetOf(StackRecord, tryFp)));
+      add(RG(FP), IM(sizeof(TryFrame)));
 
       localVarPo tgt = localTarget(state, pc, opand(2));
-      mkIntVal(jit, tmpReg);
       storeVar(state, pc, RG(tmpReg), tgt);
       releaseReg(jit, tmpReg);
 
@@ -793,43 +758,71 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       continue;
     }
     case sPopTry: {
-      // Pop down to and including the frame this token names: usually the top
-      // one, but a jump that leaves several try scopes at once closes them all
       int32 insSize = 2;
-      mcRegister tokReg = findMcRegister(state, pc);
-      loadRegister(state, tokReg, localFlex(state, pc, opand(1)));
-      getIntVal(jit, tokReg); // the local is a tagged integer; index is raw
+      FlexOp tokSrc = localFlex(state, pc, opand(1)); // tagged token
+      logical tokFresh = False;
+      logical spilledTok = False;
+      mcRegister tokReg;
+      if (isRegisterOp(tokSrc)) {
+        tokReg = tokSrc.op.reg;
+      }
+      else if (haveFreeReg(jit)) {
+        tokReg = findMcRegister(state, pc);
+        loadRegister(state, tokReg, tokSrc);
+        tokFresh = True;
+      }
+      else {
+        tokReg = RAX;
+        push(RG(tokReg));
+        loadRegister(state, tokReg, tokSrc);
+        spilledTok = True;
+      }
 
-      mcRegister tpReg = findMcRegister(state, pc);
-      mcRegister tmpReg = findMcRegister(state, pc);
-      ldr(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
+      logical spilledTf = !haveFreeReg(jit);
+      mcRegister tfReg;
+      if (!spilledTf) {
+        tfReg = findMcRegister(state, pc);
+      }
+      else {
+        tfReg = (tokReg == RAX) ? RCX : RAX;
+        push(RG(tfReg));
+      }
+      ldr(tfReg, OF(STK, OffsetOf(StackRecord, tryFp)));
 
       codeLblPo notFound = newLabel(ctx);
+      codeLblPo found = newLabel(ctx);
       codeLblPo popped = newLabel(ctx);
       codeLblPo loop = here();
-      cbz(tpReg, notFound);
-      sub(RG(tpReg), IM(1));
-      mov(RG(tmpReg), RG(tpReg));
-      imul(RG(tmpReg), IM(sizeof(TryFrame)));
-      add(RG(tmpReg), RG(STK)); // tryMem is inline in the stack record
-      add(RG(tmpReg), IM(OffsetOf(StackRecord, tryMem)));
-      ldr(tmpReg, OF(tmpReg, OffsetOf(TryFrame, index)));
-      cmp(RG(tmpReg), RG(tokReg));
-      jne(loop);
-      str(tpReg, OF(STK, OffsetOf(StackRecord, tp)));
-      releaseReg(jit, tpReg);
-      releaseReg(jit, tmpReg);
+      cbz(tfReg, notFound);
+      cmp(RG(tokReg), OF(tfReg, OffsetOf(TryFrame, token)));
+      je(found);
+      ldr(tfReg, OF(tfReg, OffsetOf(TryFrame, prevTry)));
+      b(loop);
+
+      bind(found);
+      mov(RG(FP), RG(tfReg));
+      ldr(tfReg, OF(tfReg, OffsetOf(TryFrame, prevTry)));
+      str(tfReg, OF(STK, OffsetOf(StackRecord, tryFp)));
+      if (spilledTf)
+        pop(RG(tfReg));
+      else
+        releaseReg(jit, tfReg);
       b(popped);
 
       bind(notFound);
       {
         SaveFrameState(state); // popTryFrame aborts; this never falls through
+        if (spilledTf)
+          pop(RG(tfReg));
         invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)popTryFrame, 2,
                         (FlexOp[]){RG(PR), RG(tokReg)}, True, 0, Null);
         RestoreFrameState(state);
       }
       bind(popped);
-      releaseReg(jit, tokReg);
+      if (spilledTok)
+        pop(RG(tokReg));
+      else if (tokFresh)
+        releaseReg(jit, tokReg);
       pc += insSize;
       continue;
     }
@@ -1860,8 +1853,8 @@ static void mkFloat(codeGenPo state, int32 pc, int32 livePc, fpReg dx) {
 void pushFrme(codeGenPo state, int32 pc, int32 argOffset) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
-  add(RG(FP), IM(sizeof(StackFrame))); // Use FP symbolically
-  mov(BS(FP, OffsetOf(StackFrame, args)), RG(AG)); // Use FP and AG symbolically
+  mov(BS(FP, OffsetOf(StackFrame, args)), RG(AG));
+  add(RG(FP), IM(sizeof(StackFrame)));
   adjustAG(state, pc, argOffset);
 }
 

@@ -23,6 +23,8 @@ typedef struct break_level_ {
                  // referenced pool can be relocated by the moving collector
                  // during decoding, and only the rooted slot gets updated.
   breakLevelPo parent;
+  int32 tryDepth;
+  int32* maxTryDepth;
   char* errorMsg;
   integer msgSize;
 } BreakLevel;
@@ -31,10 +33,14 @@ static retCode decodeBlock(ioPo in, arrayPo ar, int32 basePc, int32* pc, breakLe
 static int32 findBreak(breakLevelPo brk, int32 pc, int32 lvl);
 
 static retCode decodeInstructions(ioPo in, int32* codeCount, ssaInsPo* code, char* errorMsg, long msgSize,
-                                  termPo constantPool, int32* stackHeight) {
+                                  termPo constantPool, int32* stackHeight, int32* maxTryDepth) {
   arrayPo ar = allocArray(sizeof(int32), 256, True);
   int root = gcAddRoot(&constantPool); // Keep constantPool valid across any GC during decoding.
-  BreakLevel brk = {.pc = 0, .parent = Null, .poolRef = &constantPool, .errorMsg = errorMsg, .msgSize = msgSize};
+  BreakLevel brk = {
+    .pc = 0, .parent = Null, .poolRef = &constantPool,
+    .tryDepth = 0, .maxTryDepth = maxTryDepth,
+    .errorMsg = errorMsg, .msgSize = msgSize
+  };
   int32 pc = 0;
 
   retCode ret = decodeBlock(in, ar, 0, &pc, &brk, stackHeight);
@@ -95,6 +101,11 @@ static retCode decodeIns(ioPo in, arrayPo ar, int32* pc, int32* count, int32* st
     (*pc)++;
     appendEntry(ar, &op);
     (*count)--; // Increment decode counter
+    if (op == sTry) {
+      brk->tryDepth++;
+      if (brk->tryDepth > *brk->maxTryDepth)
+        *brk->maxTryDepth = brk->tryDepth;
+    }
     switch (op) {
 #undef instr
 #define sym "s"
@@ -125,6 +136,8 @@ static retCode decodeIns(ioPo in, arrayPo ar, int32* pc, int32* count, int32* st
       return Error;
     }
     }
+    if (op == sTry)
+      brk->tryDepth--;
   }
   return ret;
 }
@@ -280,7 +293,9 @@ retCode decodeOperands(ioPo in, arrayPo ar, int32 basePc, int32* pc, int32* coun
 
 retCode decodeBlock(ioPo in, arrayPo ar, int32 basePc, int32* pc, breakLevelPo brk, int32* stackHeight) {
   BreakLevel blkBrk = {
-    .pc = basePc, .parent = brk, .poolRef = brk->poolRef, .errorMsg = brk->errorMsg, .msgSize = brk->msgSize
+    .pc = basePc, .parent = brk, .poolRef = brk->poolRef,
+    .tryDepth = brk->tryDepth, .maxTryDepth = brk->maxTryDepth,
+    .errorMsg = brk->errorMsg, .msgSize = brk->msgSize
   };
   int32 count;
 
@@ -360,7 +375,8 @@ retCode loadCode(ioPo in, packagePo owner, char* errorMsg, long msgSize) {
       int32 insCount = 0;
       ssaInsPo instructions = Null;
       int32 stackHeight = 0;
-      ret = decodeInstructions(in, &insCount, &instructions, errorMsg, msgSize, pool, &stackHeight);
+      int32 maxTryDepth = 0;
+      ret = decodeInstructions(in, &insCount, &instructions, errorMsg, msgSize, pool, &stackHeight, &maxTryDepth);
 
       if (ret == Ok) {
         termPo locals = voidEnum;
@@ -379,8 +395,8 @@ retCode loadCode(ioPo in, packagePo owner, char* errorMsg, long msgSize) {
           else {
             gcAddRoot((ptrPo)&lbl);
 
-            methodPo mtd = defineMtd(insCount, instructions, lclCount, stackHeight + lclCount + (int32)FrameCellCount,
-                                     lbl);
+            int32 stkLimit = stackHeight + lclCount + (int32)FrameCellCount + maxTryDepth * (int32)TryFrameCellCount;
+            methodPo mtd = defineMtd(insCount, instructions, lclCount, maxTryDepth, stkLimit, lbl);
             if (enableVerify) {
               char errMsg[MAXLINE];
               if (verifyMethod(mtd, errMsg, NumberOf(errMsg)) != Ok) {

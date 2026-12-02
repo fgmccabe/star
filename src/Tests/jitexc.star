@@ -111,6 +111,19 @@ test.jitexc{
     }
   }
 
+  -- Deeply nested live TryFrames (> old MaxTryDepth=64), normal exit and unwind.
+  deepErr ::= .deepBoom.
+
+  deepTry:raises errorCode |= (integer,boolean) => integer.
+  deepTry(0, DoThrow) => (DoThrow ?? throw .eINVAL || 0).
+  deepTry(N, DoThrow) => valof{
+    try{
+      valis _int_plus(1, deepTry(_int_minus(N, 1), DoThrow))
+    } catch {
+      | .deepBoom do valis -1
+    }
+  }
+
   -- sResumeThrow: suspend a fiber, then throw into it via `throw V resume F`.
   fiberCounter:(fiber[integer,integer],integer) => integer.
   fiberCounter(F,N) => valof{
@@ -285,6 +298,7 @@ test.jitexc{
       _jit_compile("#(__pkg__)@throwCode", 2);
       _jit_compile("#(__pkg__)@catchThrow", 1);
       _jit_compile("#(__pkg__)@multiPopTry", 1);
+      _jit_compile("#(__pkg__)@deepTry", 3);
       _jit_compile("#(__pkg__)@fiberCounter", 2);
       _jit_compile("#(__pkg__)@resumeThrowCheck", 0);
       _jit_compile("#(__pkg__)@rsxExact", 1);
@@ -390,11 +404,28 @@ test.jitexc{
     assert catchThrow(5) == "ok";
     assert catchThrow(-1) == "eINVAL";
 
-    -- Multi-scope sPopTry (> MaxTryDepth iterations catches leaked TryFrames)
+    -- Multi-scope sPopTry (> 64 iterations catches leaked TryFrames)
     for Ix in 1..<400 do{
       assert multiPopTry(Ix) == Ix * 3;
       assert multiPopTry(0) == 0
     };
+
+    -- Deeply nested live TryFrames (> 64 live frames simultaneously)
+    try{
+      assert deepTry(200, .false) == 200
+    } catch {
+      (_:errorCode) do { assert .false }
+    };
+    DeepCaught = valof{
+      try{
+        _ = deepTry(200, .true);
+        valis .false
+      } catch {
+        .eINVAL do valis .true
+        | (_:errorCode) do valis .false
+      }
+    };
+    assert DeepCaught;
 
     -- sResumeThrow
     assert resumeThrowCheck() == "stopped";

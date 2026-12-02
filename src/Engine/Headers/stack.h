@@ -50,31 +50,14 @@ void pushStack(stackPo stk, termPo ptr);
 stackPo glueOnStack(enginePo P, logical execJit, integer size, integer arity);
 stackPo spinupStack(enginePo P, logical execJit, integer size);
 
-// Push/unwind a token-identified try-frame on P->stk, hopping stack-growth
-// and fiber boundaries as needed. findAndUnwindTry returns the caught value
-// rather than writing it into the handler's local directly - the caller
-// delivers it via RSLT/RTV like any call result, and the compiler emits an
-// ordinary RSP right after the Try block to land it in the handler's local.
+// Push/unwind a token-identified try-frame interleaved on P->stk.
 integer pushTryFrame(enginePo P, ssaInsPo catchPc);
 termPo findAndUnwindTry(enginePo P, integer token, termPo value);
 
-// Pop every try-frame down to and including the one carrying this token - the
-// static mirror of findAndUnwindTry, so a jump that leaves several try scopes at
-// once needs one PopTry rather than one per frame. The current stack only: one
-// activation lives entirely in one segment (glueOnStack splits at a call, leaving
-// the caller's frame behind), so a frame's own PopTry always runs where it was
-// pushed. Not finding the token is a code generation bug, not a runtime case.
-void popTryFrame(enginePo P, integer token);
+// Pop every try-frame down to and including the one carrying this tagged token.
+void popTryFrame(enginePo P, termPo tokTerm);
 
-// Report the live frames and abort. Not a runtime condition a program can
-// handle: either the trys are genuinely nested past MaxTryDepth, or a PopTry
-// was lost.
-void tryDepthExceeded(enginePo P);
-
-// Resume a suspended fiber and immediately throw into it: the unwind search
-// starts inside the fiber, so its own handlers get first refusal, and hops
-// outward from there as usual. One call so that token and value do not have
-// to survive the stack switch in JIT'd code.
+// Resume a suspended fiber and immediately unwind into it.
 termPo resumeThrow(enginePo P, stackPo fiber, integer token, termPo value);
 
 integer stackHwm(stackPo stk);

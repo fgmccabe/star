@@ -8,6 +8,7 @@
 #include <assert.h>
 #include <globals.h>
 #include "abort.h"
+#include "arith.h"
 #include "constants.h"
 
 #ifdef TRACESTACK
@@ -98,7 +99,7 @@ stackPo allocateStack(enginePo P, integer sze, labelPo underFlow, logical execJi
   stk->bottom = (state == active ? Null : stk);
   stk->state = state;
   stk->hash = stackCount++;
-  stk->tp = 0;
+  stk->tryFp = Null;
 
 #ifdef TRACESTACK
   if (traceStack > noTracing)
@@ -136,19 +137,31 @@ framePo currFrame(stackPo stk) { return stk->fp; }
 
 framePo previousFrame(stackPo stk, framePo fp) {
   assert(validFP(stk, fp));
-  return fp - 1;
+  while (fp > stackFrameBase(stk) && isTryFrameTop(fp))
+    fp = (framePo)topTryFrame(fp);
+  if (fp > stackFrameBase(stk))
+    fp = topCallFrame(fp);
+  return fp;
 }
 
 framePo dropFrame(stackPo stk) {
   framePo fp = stk->fp;
-  assert(validFP(stk, fp));
+  assert(validFP(stk, fp) && fp > stackFrameBase(stk));
+
+  while (fp > stackFrameBase(stk) && isTryFrameTop(fp)) {
+    tryPo tf = topTryFrame(fp);
+    stk->tryFp = tf->prevTry;
+    fp = (framePo)tf;
+  }
+  assert(fp > stackFrameBase(stk));
+  framePo cf = topCallFrame(fp);
 
   stk->sp = stk->args + mtdArity(locateMethod((uinteger)stk->pc));
 
-  stk->pc = fp->link;
-  stk->prog = fp->prog;
-  stk->args = fp->args;
-  stk->fp--;
+  stk->pc = cf->link;
+  stk->prog = cf->prog;
+  stk->args = cf->args;
+  stk->fp = cf;
   return stk->fp;
 }
 
@@ -166,7 +179,7 @@ void propagateHwm(stackPo tsk) {
 
 framePo pushFrame(stackPo stk, logical execJit, methodPo mtd) {
   assert(stackHasSpace(stk, FrameCellCount));
-  framePo f = stk->fp + 1;
+  framePo f = stk->fp;
 
   f->prog = stk->prog;
   f->args = stk->args;
@@ -182,9 +195,9 @@ framePo pushFrame(stackPo stk, logical execJit, methodPo mtd) {
     stk->pc = entryPoint(mtd);
   stk->prog = mtd;
   stk->args = stk->sp;
-  stk->fp = f;
+  stk->fp = (framePo)((char*)f + sizeof(StackFrame));
 
-  return f;
+  return stk->fp;
 }
 
 long stkSize(builtinClassPo cl, termPo o) { return StackCellCount; }
@@ -203,15 +216,17 @@ void stackSanityCheck(stackPo stk) {
     assert(stk->stkMem == Null);
     return;
   }
-  assert(stk->fp >= stackFrameBase(stk) && ((ptrPo) (stk->fp + 1)) <= stk->sp);
-  assert((ptrPo) (stk->fp + 1) < stk->sp);
+  assert(stk->fp >= stackFrameBase(stk) && (ptrPo)stk->fp <= stk->sp);
+  assert(stk->tryFp == Null ||
+         ((framePo)stk->tryFp >= stackFrameBase(stk) &&
+          (char*)stk->tryFp + sizeof(TryFrame) <= (char*)stk->fp));
   assert(!inFreeBlock(stackRegion, stk->stkMem));
 }
 
 void verifyStack(stackPo stk) {
   while (stk != Null) {
-    assert(hasIndex((termPo) stk,stackIndex));
-    assert(stk->fp >= stackFrameBase(stk) && (ptrPo)stk->fp < (ptrPo)stk->sp);
+    assert(hasIndex((termPo)stk, stackIndex));
+    assert(stk->fp >= stackFrameBase(stk) && (ptrPo)stk->fp <= (ptrPo)stk->sp);
 
     if (stk->stkMem != Null) {
       stackSanityCheck(stk);
@@ -219,12 +234,23 @@ void verifyStack(stackPo stk) {
       framePo fp = stk->fp;
       framePo fpLimit = stackFrameBase(stk);
       ptrPo args = stk->args;
+      tryPo expectTry = stk->tryFp;
 
       while (fp > fpLimit) {
-        check(args<=fp->args, "frame args out of step");
-        args = fp->args;
-        fp--;
+        if (isTryFrameTop(fp)) {
+          tryPo tf = topTryFrame(fp);
+          check(tf == expectTry, "tryFp chain out of step");
+          expectTry = tf->prevTry;
+          fp = (framePo)tf;
+        }
+        else {
+          framePo cf = topCallFrame(fp);
+          check(args <= cf->args, "frame args out of step");
+          args = cf->args;
+          fp = cf;
+        }
       }
+      check(expectTry == Null, "dangling tryFp");
 
       // Walk the value stack...
       for (ptrPo p = stk->sp; p < spLimit; p++)
@@ -395,26 +421,44 @@ void stackTrace(enginePo p, ioPo out, stackPo stk, integer depth,
   ssaInsPo pc = stk->pc;
 
   do {
-    while (fp > stackFrameBase(stk) && maxDepth-- > 0) {
-      showStackCall(out, depth, args, frameNo++, level, pc);
-      args = fp->args;
-      pc = fp->link;
-
-      fp--;
+    while (fp > stackFrameBase(stk) && maxDepth > 0) {
+      if (isTryFrameTop(fp)) {
+        fp = (framePo)topTryFrame(fp);
+      }
+      else {
+        framePo cf = topCallFrame(fp);
+        showStackCall(out, depth, args, frameNo++, level, pc);
+        maxDepth--;
+        args = cf->args;
+        pc = cf->link;
+        fp = cf;
+      }
     }
 
     stk = stk->attachment;
+    if (stk != Null) {
+      fp = stk->fp;
+      args = stk->args;
+      pc = stk->pc;
+    }
   }
   while (stk != Null && maxDepth > 0);
 
   if (maxDepth <= 0 && stk != Null) {
     do {
       while (fp > stackFrameBase(stk)) {
-        frameNo++;
-        fp--;
+        if (isTryFrameTop(fp)) {
+          fp = (framePo)topTryFrame(fp);
+        }
+        else {
+          frameNo++;
+          fp = topCallFrame(fp);
+        }
       }
 
       stk = stk->attachment;
+      if (stk != Null)
+        fp = stk->fp;
     }
     while (stk != Null);
 
@@ -570,6 +614,7 @@ stackPo dropStack(stackPo tsk) {
   stackPo previous = tsk->attachment;
   tsk->attachment = Null;
   tsk->bottom = Null;
+  tsk->tryFp = Null;
   tsk->state = moribund;
   releaseBlock(stackRegion, (voidPtr)tsk->stkMem);
   tsk->stkMem = Null;
@@ -589,76 +634,81 @@ logical isAttachedStack(stackPo base, stackPo tgt) {
   return base == tgt;
 }
 
-void tryDepthExceeded(enginePo P) {
-  stackPo stk = P->stk;
-  logMsg(logFile, "try nesting too deep: %ld frames live on stack %ld, MaxTryDepth is %ld",
-         (long) stk->tp, (long) stk->hash, (long) MaxTryDepth);
-  logMsg(logFile, "either the trys really are nested this deep, or a PopTry was lost -"
-         " a compiler emitting one pop per *scope* needs an engine whose PopTry searches by token");
-  syserr("try nesting too deep");
-}
-
 integer pushTryFrame(enginePo P, ssaInsPo catchPc) {
   stackPo stk = P->stk;
-  if (stk->tp >= MaxTryDepth)
-    tryDepthExceeded(P);
+  assert(stackHasSpace(stk, TryFrameCellCount));
 
   integer token = P->tryCount++;
-  tryPo tf = &stk->tryMem[stk->tp++];
+  tryPo tf = (tryPo)stk->fp;
   tf->catchPc = catchPc;
-  tf->savedFp = stk->fp;
-  tf->savedArgs = stk->args;
-  tf->savedProg = stk->prog;
-  tf->savedSp = stk->sp;
-  tf->index = token;
+  tf->prevTry = stk->tryFp;
+  tf->token = makeInteger(token);
+  stk->tryFp = tf;
+  stk->fp = (framePo)((char*)tf + sizeof(TryFrame));
   return token;
 }
 
-// Index of the frame carrying this token, innermost first, or -1.
-static integer findTryFrame(stackPo stk, integer token) {
-  for (integer jx = stk->tp; jx > 0; jx--) {
-    if (stk->tryMem[jx - 1].index == token)
-      return jx - 1;
+static tryPo findTryFrame(stackPo stk, termPo tokTerm) {
+  for (tryPo tf = stk->tryFp; tf != Null; tf = tf->prevTry) {
+    if (tf->token == tokTerm)
+      return tf;
   }
-  return -1;
+  return Null;
 }
 
-void popTryFrame(enginePo P, integer token) {
+void popTryFrame(enginePo P, termPo tokTerm) {
   stackPo stk = P->stk;
-  integer tp = findTryFrame(stk, token);
+  tryPo tf = findTryFrame(stk, tokTerm);
 
-  if (tp < 0) {
-    logMsg(logFile, "popTry %ld: not among the %ld live frames of stack %ld",
-           (long)token, (long)stk->tp, (long)stk->hash);
-    for (integer jx = stk->tp; jx > 0; jx--)
-      logMsg(logFile, "  [%ld] token %ld", (long)(jx - 1), (long)stk->tryMem[jx - 1].index);
+  if (tf == Null) {
+    logMsg(logFile, "popTry %ld: not among live frames of stack %ld",
+           (long)integerVal(tokTerm), (long)stk->hash);
+    for (tryPo f = stk->tryFp; f != Null; f = f->prevTry)
+      logMsg(logFile, "  token %ld", (long)integerVal(f->token));
     syserr("no live try frame for token");
   }
 
-  stk->tp = tp;
+  stk->fp = (framePo)tf;
+  stk->tryFp = tf->prevTry;
 }
 
 termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
+  termPo tokTerm = makeInteger(token);
   stackPo stk = P->stk;
-  integer tp = findTryFrame(stk, token);
+  tryPo tf = findTryFrame(stk, tokTerm);
 
-  while (tp < 0) {
+  while (tf == Null) {
     if (stk->attachment == Null) {
       logMsg(logFile, "uncaught exception: no live try token %ld", (long)token);
       syserr("uncaught exception");
     }
     stk = dropStack(stk);
     P->stk = stk;
-    tp = findTryFrame(stk, token);
+    tf = findTryFrame(stk, tokTerm);
   }
 
-  tryPo tf = &stk->tryMem[tp];
-  stk->fp = tf->savedFp;
-  stk->args = tf->savedArgs;
-  stk->prog = tf->savedProg;
-  stk->sp = tf->savedSp;
+  ptrPo savedArgs = stk->args;
+  framePo scan = stk->fp;
+  while (scan > (framePo)tf) {
+    if (isTryFrameTop(scan)) {
+      scan = (framePo)topTryFrame(scan);
+    }
+    else {
+      framePo cf = topCallFrame(scan);
+      savedArgs = cf->args;
+      scan = cf;
+    }
+  }
+  assert(scan == (framePo)tf);
+
+  methodPo prog = locateMethod((uinteger)tf->catchPc);
+  assert(prog != Null);
+  stk->fp = (framePo)tf;
+  stk->tryFp = tf->prevTry;
+  stk->args = savedArgs;
+  stk->prog = prog;
+  stk->sp = savedArgs - lclCount(prog);
   stk->pc = tf->catchPc;
-  stk->tp = tp;
   // Caller delivers the returned value into the handler's local (RSLT/RTV).
   return value;
 }

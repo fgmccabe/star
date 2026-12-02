@@ -26,6 +26,7 @@ logical validPC(methodPo mtd, ssaInsPo pc);
 int32 codeOffset(methodPo mtd, ssaInsPo pc);
 
 int32 lclCount(methodPo mtd);
+int32 mtdTryDepth(methodPo mtd);
 
 #ifndef NOJIT
 logical hasJitCode(methodPo mtd);

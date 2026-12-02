@@ -38,6 +38,7 @@ typedef struct verify_context_ {
   varPo locals;
   int32 lclCount;
   int32 argPnt;
+  int32 tryDepth;
   verifyCtxPo parent;
   char* errorMsg;
   long msgLen;
@@ -67,6 +68,7 @@ retCode verifyMethod(methodPo mtd, char* errorMsg, long msgLen) {
     .locals = locals,
     .lclCount = lclCnt,
     .argPnt = argPnt,
+    .tryDepth = 0,
     .resltCnt = 0
   };
 
@@ -144,6 +146,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
     .resltCnt = resltCnt,
     .locals = verifyCtx->locals,
     .lclCount = verifyCtx->lclCount,
+    .tryDepth = verifyCtx->tryDepth,
   };
 
   while (pc < limit) {
@@ -222,6 +225,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       continue;
     }
     case sTCall: {
+      if (ctx.tryDepth > 0)
+        return verifyError(&ctx, ".%d: TCall not allowed inside Try block", pc);
       int32 constant = operand(1);
       if (!isDefinedConstant(constant))
         return verifyError(&ctx, ".%d: invalid constant number: %d ", pc, constant);
@@ -275,6 +280,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       continue;
     }
     case sTOCall: {
+      if (ctx.tryDepth > 0)
+        return verifyError(&ctx, ".%d: TOCall not allowed inside Try block", pc);
       int32 lamVr = operand(1);
       int32 arity = operand(2);
       int32 insWidth = arity + 3;
@@ -374,6 +381,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       continue;
     }
     case sRet: {
+      if (ctx.tryDepth > 0)
+        return verifyError(&ctx, ".%d: Ret not allowed inside Try block", pc);
       int32 rtnVr = operand(1);
       int32 insWidth = 2;
 
@@ -396,6 +405,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       continue;
     }
     case sRtn: {
+      if (ctx.tryDepth > 0)
+        return verifyError(&ctx, ".%d: Rtn not allowed inside Try block", pc);
       int32 insWidth = 1;
 
       if (!isLastPC(pc + insWidth, limit))
@@ -451,9 +462,11 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
 
       initLocal(&ctx, pc, tokVr);
 
-      // errSlot is initialized by the RSP(errSlot) the compiler emits as
-      // the handler's first instruction at nextPc, not by Try itself.
-      if (verifyBlock(pc, pc + 4, nextPc, &ctx, 0) == Ok) {
+      // errSlot is initialized by RSP(errSlot) at nextPc, not by Try itself.
+      ctx.tryDepth++;
+      retCode tryRet = verifyBlock(pc, pc + 4, nextPc, &ctx, 0);
+      ctx.tryDepth--;
+      if (tryRet == Ok) {
         pc = nextPc;
         continue;
       }

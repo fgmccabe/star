@@ -67,10 +67,10 @@ ValueReturn run(enginePo P) {
 
       int32 firstFree = -(lclCount(PROG) + 1); // first free slot below the caller's own locals
 
-      FP++;
       FP->prog = PROG;
       FP->link = nextPc;
       FP->args = ARGS;
+      FP++;
 
       PROG = mtd;
 
@@ -130,10 +130,10 @@ ValueReturn run(enginePo P) {
 
       int32 firstFree = -(lclCount(PROG) + 1); // first free slot below the caller's own locals
 
-      FP++; // Guaranteed to have room for the frame
       FP->prog = PROG;
       FP->link = PC + insSize;
       FP->args = ARGS;
+      FP++; // Guaranteed to have room for the frame
 
       for (int32 ax = numArgs - 1; ax >= 0; ax--) {
         varble(firstFree--) = varble(operand(ax+3));
@@ -384,13 +384,13 @@ ValueReturn run(enginePo P) {
       /* return from procedure */
       RSLT = voidEnum; /* no return value */
 
-      assert(FP > stackFrameBase(STK));
+      assert(FP > stackFrameBase(STK) && !isTryFrameTop(FP));
 
       SP = &varble(mtdArity(PROG)); // Just above arguments to current call
+      FP--;
       PROG = FP->prog;
       ARGS = FP->args;
       PC = FP->link;
-      FP--;
 
       assert(SP<=ARGS);
 
@@ -400,13 +400,13 @@ ValueReturn run(enginePo P) {
       /* return from function */
       RSLT = varble(operand(1)); /* return value */
 
-      assert(FP > stackFrameBase(STK));
+      assert(FP > stackFrameBase(STK) && !isTryFrameTop(FP));
 
       SP = &varble(mtdArity(PROG)); // Just above arguments to current call
+      FP--;
       PROG = FP->prog;
       ARGS = FP->args;
       PC = FP->link;
-      FP--;
 
       assert(SP<=ARGS);
 
@@ -436,12 +436,9 @@ ValueReturn run(enginePo P) {
       continue;
     }
     case sPopTry: {
-      /* Pop down to and including this token's frame: usually the top one, but a
-         jump that leaves several try scopes at once closes them all here. */
-      /* No saveRegisters: this reads P->stk and writes only tp, never the
-         cached prog/pc/sp/args/fp. */
-      integer token = integerVal(varble(operand(1)));
-      popTryFrame(P, token);
+      STK->fp = FP;
+      popTryFrame(P, varble(operand(1)));
+      FP = STK->fp;
       PC += 2;
       continue;
     }
@@ -588,10 +585,10 @@ ValueReturn run(enginePo P) {
           bail();
         }
 
-        FP++;
         FP->prog = PROG;
         FP->link = PC + insSize;
         FP->args = ARGS;
+        FP++;
 
         PROG = glbThnk;
         ARGS = SP;

@@ -1026,7 +1026,7 @@ DebugWaitFor lnDebug(enginePo p, ssaOp op, showCmd show, termPo lc, termPo arg1,
 }
 
 void stackSummary(ioPo out, stackPo stk) {
-  integer freeCount = stk->sp - ((ptrPo)(stk->fp + 1));
+  integer freeCount = stk->sp - (ptrPo)stk->fp;
   integer used = stk->sze - freeCount;
   outMsg(out, "used: %l, free:%5.2g%%", used, ((double)freeCount) / (double)stk->sze);
 }

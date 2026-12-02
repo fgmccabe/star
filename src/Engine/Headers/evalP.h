@@ -41,7 +41,7 @@
 #endif
 
 #define varble(aix) (ARGS[aix])
-#define stackRoom(amnt) (SP - (amnt) > ((ptrPo)(FP+1)))
+#define stackRoom(amnt) (SP - (amnt) >= (ptrPo)(FP))
 #define saveRegisters() STMT_WRAP({ \
   STK->prog = PROG;                 \
   STK->pc = PC;                     \
