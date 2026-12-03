@@ -79,7 +79,7 @@
 
 ;;; Regular expression matching important star operators
 (defconst star-line-comment-regexp
-  "\\(--[ \t].*$\\)")
+  "\\(--\\(?:[ \t].*\\)?$\\)")
 
 (defconst star-line-comment-regexp-bol
   (concat "^" star-line-comment-regexp))

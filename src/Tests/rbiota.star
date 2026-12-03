@@ -43,9 +43,11 @@ test.rbiota{
     assert validRb(del_list!);
   }
 
+  asInt:(string)=>integer.
+  asInt(S) => (try S :: integer catch { (_:exception) => unreachable }).
+
   _main:(cons[string]) => integer.
   _main([]) => valof{ main(10) ; valis 0}
-  _main([Count]) => valof{ main(Count:?integer); valis 0}
+  _main([Count]) => valof{ main(asInt(Count)); valis 0}
 }
-    
-  
+

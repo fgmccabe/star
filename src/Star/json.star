@@ -87,7 +87,7 @@ star.json{
 
   psNum:(cons[char]) => (float,cons[char]).
   psNum(L) where (First,R) .= psNat(L,0) &&
-    (Val,Rest) .= psMoreNum(First:?float,R) => (Val,Rest).
+      (Val,Rest) .= psMoreNum(int2float(First),R) => (Val,Rest).
 
   psNat:(cons[char],integer) => (integer,cons[char]).
   psNat([Dx,..L],Sf) where isDigit(Dx) => psNat(L,Sf*10+digitVal(Dx)).
@@ -98,7 +98,9 @@ star.json{
   psDec(L) => psNat(L,0).
 
   psFrac:(float,float,cons[char]) => (float,cons[char]).
-  psFrac(Scale,Fr,[D,..L]) where isDigit(D) => psFrac(Scale*0.1,digitVal(D):?float*Scale+Fr,L).
+  psFrac(Scale,Fr,[D,..L]) where isDigit(D) =>
+    (try psFrac(Scale*0.1,digitVal(D)::float*Scale+Fr,L)
+    catch { (_:exception) => unreachable }).
   psFrac(_,Fr,L) default => (Fr,L).
 
   psMoreNum:(float,cons[char]) => (float,cons[char]).
@@ -106,7 +108,8 @@ star.json{
   psMoreNum(F,L) default => (F,L).
 
   psExp:(float,cons[char]) => (float,cons[char]).
-  psExp(Mn,[`e`,..L]) where (Exp,R).= psDec(L) => (Mn*(10.0**Exp:?float),R).
+  psExp(Mn,[`e`,..L]) where (Exp,R).= psDec(L) =>
+    (try (Mn*(10.0**Exp::float),R) catch { (_:exception) => unreachable }).
 
   psString:(cons[char]) => (string,cons[char]).
   psString(L) where [`\"`,..LL].=skpBlnks(L) => psStrng(LL,[]).
@@ -203,4 +206,10 @@ star.json{
   .} in {
     _iter = iterJ.
   }
+
+  psFloat:(string) => float.
+  psFloat(Txt) => (try Txt::float catch { (_:exception) => unreachable }).
+
+  int2float:(integer) => float.
+  int2float(Ix) => (try Ix::float catch { (_:exception) => unreachable }).
 }

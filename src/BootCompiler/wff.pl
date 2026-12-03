@@ -41,7 +41,7 @@
 	      mkDefn/4,mkLoc/2,
 	      ruleName/3,headName/2,
 	      isWhere/4,mkWhere/4,mkWherePtn/4,mkWhereEquality/3,
-	      isCoerce/4,coerce/4,isOptCoerce/4,optCoerce/4,
+	      isCoerce/4,coerce/4,
 	      isFieldAcc/4,fieldAcc/4,isIndexTerm/4,mkIndexTerm/4,isTupleAcc/4,tupleAcc/4,
 	      isRecordUpdate/5,recordUpdate/5,
 	      isSlice/5,isSplice/6,
@@ -770,10 +770,6 @@ mkOptionCond(Lc,Lhs,Rhs,Exp) :-
 isCoerce(Trm,Lc,Lhs,Rhs) :-  isBinary(Trm,Lc,"::",Lhs,Rhs).
 
 coerce(Lc,Lhs,Rhs,Trm) :- binary(Lc,"::",Lhs,Rhs,Trm).
-
-isOptCoerce(Trm,Lc,Lhs,Rhs) :-  isBinary(Trm,Lc,":?",Lhs,Rhs).
-
-optCoerce(Lc,Lhs,Rhs,Trm) :- binary(Lc,":?",Lhs,Rhs,Trm).
 
 isSequence(Trm,Lc,Lhs,Rhs) :-
   isBinary(Trm,Lc,";",Lhs,Rhs).

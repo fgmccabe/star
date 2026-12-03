@@ -8,7 +8,7 @@ test.u{
   loop(F,N) where _.=F() => loop(F,N-1).
 
   tt:()=> () throws exception.
-  tt() => loop(() where _.= "http://foo.bar.com?query":?uri => (),100).
+  tt() => loop(() where _.= "http://foo.bar.com?query"::uri => (),100).
 
   main:(){}.
   main(){

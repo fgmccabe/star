@@ -361,16 +361,6 @@ coercionMacro(Term,expression,N) :-
   isCoerce(Term,Lc,L,R),!,
   unary(Lc,"_coerce",L,LT),
   typeAnnotation(Lc,LT,R,N).
-coercionMacro(Term,expression,N) :-
-  isOptCoerce(Term,Lc,L,R),!,
-  % (try _coerce(L):R catch { _ => unreachable })
-  unary(Lc,"_coerce",L,LT),
-  typeAnnotation(Lc,LT,R,O),
-  isUnreachable(Unreach,Lc),
-  mkAnon(Lc,Anon),
-  mkTypeDecl(Lc,Anon,name(Lc,"exception"),ULhs),
-  eqn(Lc,ULhs,Unreach,Ctch),
-  mkTry(Lc,O,[Ctch],N).
 
 multicatMacro(T,expression,Tx) :-
   isUnary(T,Lc,"*",I),!,

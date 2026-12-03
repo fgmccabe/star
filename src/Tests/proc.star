@@ -4,7 +4,6 @@ test.proc{
 
   -- Test the new procedure notation
 
-
   -- A simple procedure type
   do1: (integer){}.
   do1(Ix){
@@ -59,9 +58,12 @@ test.proc{
     visitList(Es,P)
   }
 
+  asInt:(string)=>integer.
+  asInt(S) => (try S :: integer catch { (_:exception) => unreachable }).
+
   _main:(cons[string]) => integer.
   _main([]) => main(41).
-  _main([A,.._]) => main(A:?integer).
+  _main([A,.._]) => main(asInt(A)).
 
   main:(integer)=>integer.
   main(Ix) => valof{

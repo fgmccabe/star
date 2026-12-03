@@ -13,12 +13,12 @@ test.coe{
     valis 0
   }
 
-  badCoerce:(string)=>integer.
-  badCoerce(S) => S :? integer.
+  asInt:(string)=>integer.
+  asInt(S) => (try S :: integer catch { (_:exception) => unreachable }).
 
   logStrs(.nil) => valof{
-    logMsg(_stringOf(badCoerce("10"),0));
---    logMsg(_stringOf(badCoerce("hello"),0));
+    logMsg(_stringOf(asInt("10"),0));
+--    logMsg(_stringOf(asInt("hello"),0));
     valis 0
   }
   logStrs(.cons(H,T)) =>

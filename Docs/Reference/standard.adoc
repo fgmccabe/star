@@ -1102,10 +1102,25 @@ of one type to another.
 .The `_coerce` Function
 [source,star]
 ----
-_coerce : all s,d,e ~~ coercion[s,d] |= (s) => d throws e.
+_coerce : all s,d ~~ coercion[s,d] |= (s) => d.
 ----
 
-The `_coerce` function may throw an exception -- if the coercion can fail.
+Some implementations of the `_coerce` function may throw an exception -- if the
+coercion can fail. This is typically signaled by one or more ``implementation``
+of the coercion contract. For example, in
+
+[source,star]
+----
+public implementation raises exception |= coercion[string,float] => {
+  _coerce(Sx) => (try
+    _str2flt(Sx)
+    catch {
+      (_:errorCode) =>
+	  throw .exception("failed to parse [#(Sx)] as float")}
+   ).
+}
+----
+we signal the fact that not all strings can be parsed as floating point numbers.
 
 [NOTE]
 ****
@@ -1118,19 +1133,5 @@ amount to calls to the appropriate implementation of the
 `_coerce` function.
 ****
 
-[NOTE]
-****
-If the coercion is always guaranteed to succeed, then the `implementation`
-declaration should mark the dependent type as `void`. For example, it is always
-possible to generate a `cons` list of `char` values from a `string`:
-
-[source,star]
-----
-implementation coercion[string,cons[char]->>void] => {
-  _coerce(S) => _explode(S)
-}
-----
-The use of `void` here signals that no exception will be raised in this coercion.
-****
 
 

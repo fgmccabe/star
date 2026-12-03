@@ -99,10 +99,6 @@ is a type constructor: it takes a type as an argument and
 returns another type as a result.
 ****
 
-=== Standard ``void`` Type
-
-The ``void`` type is uninhabited: there are no values of type `void`.
-
 [#structuralTypes]
 == Structural Types
 
@@ -370,7 +366,7 @@ signatures of _abstract data types_: where a type and its constructors are
 _exported_ from a record.
 
 [#constrainedType]
-=== Constrained Types
+== Constrained Types
 
 (((constrained type)))
 A constrained type is one with additional constraints in the form of
@@ -397,8 +393,6 @@ both the `comp` and the `arith` contracts (see
 <<compContract>> and <<arithContract>>).
 
 [#typeConstraint]
-==== Type Constraint
-
 (((type,constraints))) There are five kinds of type constraint: contract
 constraints, field constraints, implicit binding constraints, raises
 constraints, and constrained constraints.
@@ -446,7 +440,7 @@ for example, a function may require multiple contracts alongside a `raises`
 constraint or a field constraint.
 
 [#contractConstraint]
-===== Contract Constraint
+=== Contract Constraint
 
 (((type,constraints!contract))) (((contract constraint)))
 A <<contract>> constraint is a requirement on a type -- or a tuple of types --
@@ -488,7 +482,7 @@ NOTE: Conversely, if a contract has a functional dependency, then any
 constraint referring to it must also include a `-{zwsp}>>` clause.
 
 [#implicitBindingConstraint]
-===== Implicit Binding Constraints
+=== Implicit Binding Constraints
 
 (((type,constraints!implicit)))
 (((implicit binding constraint)))
@@ -551,7 +545,7 @@ Implicit binding constraints have an additional role in `async` functions. The
 ensure that the `async` function is invoked in an appropriate context.
 
 [#raisesConstrain]
-===== Raises Constraint
+=== Raises Constraint
 
 (((type,constraints!raises))) (((raises constraint)))
 The `raises` constraint signals that the constrained type (typically a function,
@@ -588,7 +582,7 @@ The `raises` constraint explicitly propagates responsibility for handling the
 exception to an enclosing caller or `try` block.
 
 [#fieldConstraint]
-===== Field Constraint
+=== Field Constraint
 
 (((type,field))) (((type,constraints!field))) A _field constraint_ is a
 requirement on a type variable that any concrete type it binds to must be a
@@ -622,7 +616,7 @@ requires that any actual binding for type
 ****
 
 [#constrainedConstraint]
-===== Constrained Constraint
+=== Constrained Constraint
 
 (((type,constraints!constrained))) (((constrained constraint)))
 A _constrained constraint_ (or implication constraint) specifies that a contract
@@ -664,7 +658,7 @@ such as `coercion[string,string]`. See <<resolvingConstrainedConstraints>> for
 the full resolution semantics.
 
 [#quantifiedType]
-=== Quantified Types
+== Quantified Types
 
 A quantified type associates identifies a type as a set of types with a
 collection. The members of the set are derived from a template by instantiating
@@ -693,7 +687,7 @@ quantification --> ["exists"], boundTypes, ["~~"].
 ----
 
 [#universalType]
-==== Universally Quantified Types
+=== Universally Quantified Types
 
 (((type,universally quantified))) (((universally quantified type))) A
 universally quantified type denotes a type that is valid for all substitutions
@@ -718,7 +712,7 @@ quantified type. Functions that are intended to be generic must have explicit
 type annotations associated with them.
 
 [#existentialType]
-==== Existentially Quantified Types
+=== Existentially Quantified Types
 
 (((type,existentially quantified)))
 (((existentially quantified type)))
@@ -759,7 +753,7 @@ It is permissible to refer to the type within the record by a dot reference --
 otherwise known as an <<encapsulatedType>>.
 
 [#encapsulatedType]
-===== Encapsulated Type
+==== Encapsulated Type
 
 (((encapsulated type))) (((type,encapsulated in record))) (((existential type)))
 (((heterogenous types))) An `encapsulatedType` is a reference to a type that is
@@ -798,7 +792,7 @@ effectively _only_ the other fields of the record variable `R` contain functions
 and values that can be used in conjunction.
 
 [#boundType]
-==== Bound Type Variables
+=== Bound Type Variables
 
 (((type,variable)))
 A bound type variable is a variable which may be bound to a type. Like other
@@ -858,7 +852,7 @@ TIP: Higher kinded type variables are most commonly used in the
 context of `contractDefinition`s. In particular, there are no values
 directly associated with higher kinded types.
 
-==== Anonymous Type
+=== Anonymous Type
 
 The _anonymous_ type -- written with a simple `_` -- denotes
 a type variable where every occurrance is unique. The anonymous

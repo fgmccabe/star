@@ -795,8 +795,8 @@ is written
 ---- 
 is essentially a symbol.
 
-A tuple of no values is effectively the same as void and is used to
-signal void or empty arguments.
+A tuple of no values is sometimes called the `unit` type as there is exactly one
+element of this empty tuple type.
 
 === Singleton Tuples
 Some special handling is required to represent tuples of one element.
@@ -947,8 +947,9 @@ equations is effectively a `case` expression.
 === Try Catch
 
 (((try catch)))
-The `try`..`catch` expression is used to denote an expression which may need to
-respond to exception situations.
+(((expression,try catch)))
+The `try`..`catch` expression evaluates a protected expression and handles
+exceptions of a specific type that are raised during its evaluation.
 
 [#tryCatchFig]
 .Try Catch
@@ -957,34 +958,98 @@ respond to exception situations.
 tryCatchExpression --> ["try"], expression, ["catch"], caseHandler.
 ----
 
-The type of any exception thrown within the body of the `try` `catch` expression
-must be consistent with the handler. For example, in:
+The `caseHandler` has the same syntax as in a <<caseExpression>>: a braced
+sequence of rules of the form:
 
 [source,star]
 ----
-try{
-  throw 10
-} catch {
-  | (E) => E+10
-}
+| pattern => expression
 ----
-the type of `E` is `integer`; which is consistent with the expression
+
+(optionally with `where` guards or a `default` rule).
+
+==== Evaluation
+
+Evaluating `try Body catch Handler` proceeds as follows:
+
+* `Body` is evaluated first. If it produces a value normally, that value is the
+  result of the `try`..`catch` expression and `Handler` is not evaluated.
+* If evaluating `Body` — either directly via a <<throwExpression>> /
+  <<throwAction>>, or indirectly inside a called function declared with a
+  matching <<raisesConstrain,`raises`>> constraint — raises an exception
+  matching the handler's exception type, evaluation unwinds immediately to the
+  `try`..`catch` expression. The thrown value is then matched against the rules
+  of `Handler` in order, and the value of the first matching rule becomes the
+  result of the `try`..`catch` expression.
+* `Handler` is evaluated *outside* the protection of its own `try` body. An
+  exception thrown from within a `catch` rule is not caught by that same
+  `try`..`catch`, but propagates to an enclosing handler (or requires an
+  enclosing `raises` constraint).
+* If an exception reaches `Handler` and none of its patterns match, execution
+  aborts with a match failure rather than falling through to an outer handler.
+  To re-raise unhandled cases of the same exception type, match and re-throw
+  them explicitly (for example, `| (E:myErr) => throw E`) when an outer
+  handler or `raises` constraint is in scope.
+
+==== Typing and Handler Matching
+
+* The body expression and the right-hand side of every rule in `caseHandler`
+  must have the same type `T`, which is the type of the `try`..`catch`
+  expression.
+* All patterns in `caseHandler` must share a single exception type `E`.
+* The exception type `E` is determined solely from the patterns of
+  `caseHandler`, not from `throw` expressions or `raises`-constrained calls
+  inside `Body`. Consequently, if the handler only uses a variable or wildcard
+  pattern, that pattern must carry an explicit type annotation:
++
 [source,star]
 ----
-throw 10
+try S::integer catch { (_:exception) => 0 }
 ----
-The value of this overall expression is `20`.
++
+Without the type annotation, the handler's exception type remains
+unconstrained and the compiler cannot link ``throw``s or `raises` constraints in
+`Body` to this handler.
+* Handler selection is *lexically scoped and type-directed*. Multiple
+  `try`..`catch` handlers (and `raises` constraints) may be in scope at the
+  same point: a `throw` or `raises`-constrained call is statically linked to
+  the innermost enclosing handler whose exception type matches the thrown type.
+  An inner `try`..`catch` for a different exception type is bypassed when an
+  outer exception type is thrown; an inner `try`..`catch` for the same
+  exception type shadows the outer one within its body.
 
-Exception handler expressions may be nested within one another; and
-their exception types may be different. However, when an exception is
-raised, only a single exception handler will be applied: there is no
-automatic cascading of exceptions from one handler to another.
+For example:
 
-NOTE: Only one type of exception may be thrown in any given context -- either
-within a <<tryCatch>> expression or within a throwing function definition. On the
-other hand, the type checker is able to _infer_ -- in many cases -- the type of
-the exception thrown. Furthermore, throwing functions may be _generic_ in the
-exception they throw. See <<throwingFunctionType>>.
+[source,star]
+----
+parseErr ::= .badFormat(string) | .outOfRange.
+
+checkPort:raises parseErr |= (integer) => integer.
+checkPort(N) => (N >= 0 && N =< 65535 ?? N || throw .outOfRange).
+
+parsePort:(string) => integer.
+parsePort(S) =>
+  try
+    try checkPort(S::integer)
+    catch {
+      | (_:exception) => throw .badFormat(S)
+    }
+  catch {
+    | .badFormat(_) => 80
+    | .outOfRange => 8080
+  }.
+----
+
+Here, `S::integer` raises `exception`, which is handled by the inner
+`try`..`catch` and translated into `.badFormat(S)` of type `parseErr`. Both
+``checkPort``'s `throw .outOfRange` (called inside the inner body) and
+`throw .badFormat(S)` (inside the inner `catch`) target the outer
+`try`..`catch` because its pattern type is `parseErr`.
+
+NOTE: For the action form of exception handling, see <<tryCatchAction>>. To
+propagate exceptions out of a function instead of handling them locally, see
+<<raisesConstrain>>.
+
 
 [#throwExpression]
 === Throw Expression
@@ -1011,8 +1076,11 @@ WARNING: If evaluating the expression that denotes the exception to throw
 itself throws an exception, that is a fatal error and causes overall
 execution of the program to stop.
 
-There is no automatic search for an handling form: every `throw`
-must be lexically accounted for.
+A ``throw`` expression is valid iff it occurs in the context of a ``try..catch``
+handler of the appropriate type, or if the function it occurs in has been
+declared to raise this exception -- via the ``raises`` type constraint.
+
+
 
 [#conditionalExpression]
 === Conditional Expressions
@@ -1428,7 +1496,6 @@ relative to other commonly used operators in type expressions.
 [source,star]
 ----
 typeCoercion --> expression, ["::"], type.
-typeCoercion --> expression, [":?"], type.
 ----
 
 (((type coercion)))
@@ -1441,13 +1508,12 @@ Type coercion is supported by a special `coercion` contract (see <<coercionContr
 
 [source,star]
 ----
-all s,t,e ~~ contract coercion[s,t->>e] ::= {
-  _coerce:(s) => t throws e
+all s,t ~~ contract coercion[s,t] ::= {
+  _coerce:(s) => t
 }
 ----
 
-where `s` denotes the source type, `t` the target type and `e` a potential
-exception type.
+where `s` denotes the source type and `t` denotes the target type.
 
 Specifically, an expression of the form: 
 
@@ -1466,9 +1532,19 @@ which has the effect of declaring that the expression has type `integer` and the
 `_coerce` function is an overloaded function that references a type-specific
 implementation -- based on the source type of `X` and `integer`.
 
-NOTE: Note that if the `e` type in the implementation is `void` then the type
-checker verifies that no exception is possible, and uses of `::` do not need to
-be enclosed in an exception handling context.
+NOTE: Note that if a coercion can fail, for example many string parsing
+coercions can fail to parse, then the corresponding `implementation` statement
+for the coercion will be constrained by an appropriate `raises` constraint.
++
+For example, not all `integer` values have a ``float``ing point
+representation. This is marked in the `implementation` statement:
++
+[source,star]
+----
+public implementation raises exception |= coercion[integer,float] => {
+  _coerce(Ix) => (try ... )
+}
+----
 
 Not all coercions can fail, for example
 [source,star]
@@ -1477,9 +1553,6 @@ Not all coercions can fail, for example
 ----
 is guaranteed to succeedfootnote:[Unless, of course, memory is exhausted.] --
 because strings are essentially lists of characters.
-
-The `:?` form of coercion expression can be used when the programmer can 'live
-dangerously. If the coercion fails, then the program will be aborted.
 
 There are many standard coercions available.  However, it is also possible for a
 programmer to define their own type coercion by appropriately implementing the

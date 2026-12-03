@@ -261,10 +261,6 @@ collectTermRefs(E,A,R0,Rx) :-
   isCoerce(E,_,L,R),
   collectTermRefs(L,A,R0,R1),
   collectTypeRefs(R,A,R1,Rx).
-collectTermRefs(E,A,R0,Rx) :-
-  isOptCoerce(E,_,L,R),
-  collectTermRefs(L,A,R0,R1),
-  collectTypeRefs(R,A,R1,Rx).
 collectTermRefs(V,A,Rfs,Rx) :-
   isIden(V,Nm),
   collectNmRef(var(Nm),A,Rfs,Rf0),

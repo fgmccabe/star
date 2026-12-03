@@ -101,7 +101,7 @@ star.mbox{
   public all e ~~ tQ[e] ::= .tQ(qc[task[e]]).
 
   public taskQueue:all e ~~ (cons[taskFun[e]]) => tQ[e].
-  taskQueue(Ts) => .tQ((Ts//spawnTask):?qc[task[e]]).
+  taskQueue(Ts) => .tQ((Ts//spawnTask)::qc[task[e]]).
 
   public newTask:all e ~~ (tQ[e],taskFun[e])=>tQ[e].
   newTask(.tQ(Q),F) => valof{

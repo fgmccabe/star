@@ -64,7 +64,6 @@
   operator("::", [infixOp(399, 400, 399)]).
   operator("::=", [infixOp(1549, 1550, 1549)]).
   operator(":=", [infixOp(974, 975, 974)]).
-  operator(":?", [infixOp(399, 400, 399)]).
   operator(";", [postfixOp(1250, 1251), infixOp(1250, 1251, 1251)]).
   operator("<", [infixOp(899, 900, 899)]).
   operator("<*", [infixOp(600, 600, 599)]).
@@ -237,7 +236,6 @@
   follows('//','/','///').
   follows(':',':','::').
   follows(':','=',':=').
-  follows(':','?',':?').
   follows('::','=','::=').
   follows('<','*','<*').
   follows('<','-','<-').
@@ -329,7 +327,6 @@
   final('::',"::").	 /* type coercion */
   final('::=',"::=").	 /* algebraic type definition */
   final(':=',":=").	 /* assignment */
-  final(':?',":?").	 /* fallable type coercion */
   final(';',";").	 /* sequencing operator */
   final('<',"<").	 /* less than */
   final('<*',"<*").	 /* left fold */
@@ -400,7 +397,6 @@
   keyword(":").
   keyword("::").
   keyword("::=").
-  keyword(":?").
   keyword(";").
   keyword("<-").
   keyword("<=>").

@@ -43,7 +43,10 @@ test.jt5{
     valis 0
   }
 
+  asInt:(string)=>integer.
+  asInt(S) => (try S :: integer catch { (_:exception) => unreachable }).
+
   _main:(cons[string]) => integer.
-  _main([C,.._]) where Cnt.=(C:?integer) => main(Cnt).
+  _main([C,.._]) where Cnt.=(asInt(C)) => main(Cnt).
   _main(_) => main(10).
-}  
+}

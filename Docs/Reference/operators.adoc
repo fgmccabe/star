@@ -75,7 +75,6 @@ interpretation.
 |`+++::+++` | 400 | non-associative infix | type coercion
 |`+++::=+++` | 1550 | non-associative infix | algebraic type definition
 |`+++:=+++` | 975 | non-associative infix | assignment
-|`+++:?+++` | 400 | non-associative infix | fallable type coercion
 |`+++;+++` | 1251 | non-associative postfix | sequencing operator
 |`+++;+++` | 1251 | right associative infix | sequencing operator
 |`+++&lt;+++` | 900 | non-associative infix | less than
@@ -189,7 +188,6 @@ interpretation.
 |`+++:+++`
 |`+++::+++`
 |`+++::=+++`
-|`+++:?+++`
 |`+++;+++`
 |`+++&lt;-+++`
 |`+++&lt;=&gt;+++`
@@ -260,6 +258,7 @@ interpretation.
 |`+++⟨+++`
 |`+++⟩+++`
 
+|
 |
 |===
 

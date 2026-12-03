@@ -23,13 +23,13 @@
        (modify-syntax-entry ?' "\"" table)
        ;; " is an actual string delimiter
        (modify-syntax-entry ?\" "\"" table)
-       ;; \n ends line comments
-       (modify-syntax-entry ?\n ">" table)
-       ;; - is an operator, -- is a comment starter
+       ;; ` is a char literal delimiter
        (modify-syntax-entry ?` "\"" table)
-;;       (modify-syntax-entry ?- ". 12" table)
+       ;; \n ends style-b (--) line comments
+       (modify-syntax-entry ?\n "> b" table)
+       ;; /* ... */ are style-a block comments
        (modify-syntax-entry ?/ ". 14" table)
-       (modify-syntax-entry ?* ". 23b" table)
+       (modify-syntax-entry ?* ". 23" table)
        (modify-syntax-entry ?\( "()" table)
        (modify-syntax-entry ?\) ")(" table)
        (modify-syntax-entry ?\[ "(]" table)
@@ -39,6 +39,14 @@
        (modify-syntax-entry ?_ "w" table)
        (modify-syntax-entry ?\\ "\\" table)
        table))
+
+(defconst star-syntax-propertize-function
+  (syntax-propertize-rules
+   ;; Line comments: `--` followed by space, tab, or EOL (excludes `-->`).
+   ("\\(-\\)\\(-\\)\\(?:[ \t]\\|$\\)"
+    (1 ". 1b")
+    (2 ". 2b")))
+  "Syntax propertization rules for Star mode.")
 
 ;;; Initialise the key map
 (defvar star-mode-map
@@ -158,7 +166,6 @@
 
 (defvar star-mode-font-lock-defaults
   `(
-    (,star-line-comment-regexp (1 font-lock-comment-face))
     (,star-constant-regexp (1 font-lock-constant-face))
     (,star-keyword-regexp (1 font-lock-keyword-face))
     (,star-type-regexp (1 font-lock-type-face))
@@ -171,8 +178,8 @@
   )
 
 (defun star-init-font-lock ()
-  (make-local-variable 'font-lock-defaults)
-  (setq font-lock-defaults '(star-mode-font-lock-defaults nil nil nil nil))
+  (setq-local syntax-propertize-function star-syntax-propertize-function)
+  (setq-local font-lock-defaults '(star-mode-font-lock-defaults nil nil nil nil))
   (font-lock-ensure)
   )
 

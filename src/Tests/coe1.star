@@ -17,8 +17,8 @@ test.coe1{
 
   main:(){}.
   main(){
-    assert 16.0:?integer == 16;
     try{
+      assert 16.0::integer == 16;
       assert 12.4::integer == 12;
       unreachable
     } catch {

@@ -47,8 +47,11 @@ test.sieve{
     valis retireTask(this)
   }
 
+  asInt:(string)=>integer.
+  asInt(S) => (try S :: integer catch { (_:exception) => unreachable }).
+
   _main:(cons[string]) => integer.
-  _main([C,.._]) where Cnt.=(C:?integer) => main(Cnt).
+  _main([C,.._]) where Cnt.=(asInt(C)) => main(Cnt).
   _main(_) => main(100).
 
   main:(integer)=>integer.

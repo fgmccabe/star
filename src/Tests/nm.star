@@ -19,13 +19,13 @@ test.nm{
     show first(parse(real(),"34"::cons[char]));
 
     assert ("-"::cons[char])==[`-`];
-    
+
     show first(parse(decimal,"-34"::cons[char]));
 
     show first(parse(real(),"-34"::cons[char]));
 
     show optInt(first(parse(real(),"-34"::cons[char])));
-    
+
     assert -34 ?= optInt(first(parse(real(),"-34"::cons[char])));
 
     assert XX ?= optInt(first(parse(real(),"-34"::cons[char]))) && XX==-34;
@@ -34,9 +34,11 @@ test.nm{
 
     show first(parse(decimal,"-34"::cons[char]));
   }
-  
-  optInt:(option[float])=>option[integer].
-  optInt(.some(F)) => .some(F:?integer).
-  optInt(.none) => .none.
 
+  flt2Int:(float)=>integer.
+  flt2Int(S) => (try S :: integer catch { (_:exception) => unreachable }).
+
+  optInt:(option[float])=>option[integer].
+  optInt(.some(F)) => .some(flt2Int(F)).
+  optInt(.none) => .none.
 }

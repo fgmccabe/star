@@ -1,6 +1,7 @@
 star.compiler.term.repo{
   import star.
   import star.file.
+  import star.log.
   import star.pkg.
   import star.repo.
   import star.repo.manifest.
@@ -154,8 +155,14 @@ star.compiler.term.repo{
 
   flushManifest(Url,Man) do putResource(Url,(Man::data)::string).
 
-  readManifest(Url) where
-      Txt ?= getResource(Url) &&
-      J.=Txt:?data => .some(J:?manifest).
+  readManifest(Url) where Txt ?= getResource(Url) => valof{
+    try{
+      M = (Txt::data)::manifest;
+      valis .some(M)
+    } catch {
+      (.exception(M)) do {
+	logMsg(.severe,"Cannot parse manifest: #(M)");
+	valis .none
+    }}}
   readManifest(_) default => .none.
 }

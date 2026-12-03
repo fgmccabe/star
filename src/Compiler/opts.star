@@ -13,13 +13,13 @@ star.compiler.opts{
     _ == _ default => .false
   }
 
-  public implementation raises exception |= coercion[string,optimizationLvl] => {
+  public implementation coercion[string,optimizationLvl] => {
     _coerce(Lvl) => case Lvl in {
       | "base" => .base
       | "inline" => .inlining
       | "0" => .base
       | "1" => .base
-      | _ default => throw .exception("invalid optimization level")
+      | _ default => .base
     }
   }
 
@@ -285,8 +285,8 @@ star.compiler.opts{
     shortForm = "-O".
     alternatives = ["--optimize"].
     usage = "-O <Lvl> -- optimization level".
-    validator = .some((O)=> _ .= O:?optimizationLvl).
-    setOption(L,Opts) where Lvl.=L:?optimizationLvl => valof{
+    validator = .some((O)=> _ .= O::optimizationLvl).
+    setOption(L,Opts) where Lvl.=L::optimizationLvl => valof{
       optimization := Lvl;
       valis Opts
     }

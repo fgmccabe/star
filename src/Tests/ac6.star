@@ -76,6 +76,10 @@ test.ac6{
 
   public _main:(cons[string])=>integer.
   _main([]) => main(10,"test").
-  _main([Count]) => main(Count:?integer,"test").
+  _main([Count]) => (try main(Count::integer,"test") catch
+    { (_:exception) => valof{
+	logMsg(.severe,"Cannot parse #(Count) as an integer");
+	valis 1
+      }}).
 }
 

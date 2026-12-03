@@ -171,11 +171,7 @@ star.compiler.gencode{
   compExp:(cExp,option[locn],identifier,breakLvls,tailMode,codeCtx) => multi[insOp].
   compExp(.cUnrch(Lc,_),_,_,_,_,Ctx) => compAbort(Lc,"unreachable",Ctx).
   compExp(.cAbort(Lc,Msg),_,_,_,_,Ctx) => compAbort(Lc,Msg,Ctx).
-  compExp(E,_Lc,Vr,Brks,Last,Ctx) where isGround(E) => [.iMC(Vr,E:?data)].
-  -- compExp(.cVar(_,.cV(S,Tp)),Lc,Vr,Brks,Last,Ctx) => valof{
-  --   (VCde,SVr) = compIdExp(S,Tp,Lc,Brks,.notLast,Ctx);
-  --   valis VCde++[.iMv(Vr,SVr)]
-  -- }
+  compExp(E,_Lc,Vr,Brks,Last,Ctx) where isGround(E) => [.iMC(Vr,asData(E))].
   compExp(.cVar(_,.cV(S,Tp)),Lc,Vr,Brks,Last,Ctx) => valof{
     if (_,VrSpec) ?= locateVar(S,Ctx) then{
       case VrSpec in {
@@ -292,8 +288,7 @@ star.compiler.gencode{
     valis chLine(OLc,Lc)++VC++BC
   }
   -- One Try block: the body's normal exit pops its own frame, and an unwind
-  -- lands immediately after the block, where the handler sits. RSP delivers the
-  -- caught value into Er, like any other call result.
+  -- lands immediately after the block, using RSP to pick up the exception.
   compExp(.cTry(Lc,B,.cVar(_,.cV(Tk,TkTp)),.cVar(_,.cV(Er,ETp)),H,Tp),
 	  OLc,Vr,Brks,Last,Ctx) => valof{
     if traceCodegen! then{
@@ -742,11 +737,11 @@ star.compiler.gencode{
       PC = compPtn(P,Lc,SVr,Fail,Brks,Ctx);
       valis [.iLdSav(SVr,Fail,PVr)]++PC
     }
-    | .cInt(_,Ix) => [.iCInt(Ptn:?data,Fail,PVr)]
-    | .cChar(_,Cx) => [.iCChar(Ptn:?data,Fail,PVr)]
-    | .cFlt(_,Dx) => [.iCFlt(Ptn:?data,Fail,PVr)]
+    | .cInt(_,Ix) => [.iCInt(asData(Ptn),Fail,PVr)]
+    | .cChar(_,Cx) => [.iCChar(asData(Ptn),Fail,PVr)]
+    | .cFlt(_,Dx) => [.iCFlt(asData(Ptn),Fail,PVr)]
     | _ default => ( isGround(Ptn) ??
-      [.iCLit(Ptn:?data,Fail,PVr)] || valof{
+      [.iCLit(asData(Ptn),Fail,PVr)] || valof{
 	reportError("uncompilable pattern $(Ptn)",locOf(Ptn));
 	valis [.iBreak(Fail)]
       }
@@ -918,4 +913,7 @@ star.compiler.gencode{
   canFail:(identifier,codeCtx) => boolean.
   canFail(Nm,_Ctx) where isTplLbl(Nm) => .false.
   canFail(_,_) default => .true.
+
+  asData:(cExp)=>data.
+  asData(T) => (try T::data catch { (_:exception) => unreachable }).
 }

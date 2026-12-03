@@ -148,16 +148,15 @@ star.compiler.impawt{
 
   public importLowered:(pkg,termRepo) => option[cons[cDefn]].
   importLowered(Pkg,R) => valof{
-    if Txt ?= packageLowered(R,Pkg) then{
-      if .term(_,Dta) .= Txt:?data then{
-	try{
+    try{
+      if Txt ?= packageLowered(R,Pkg) then{
+	if .term(_,Dta) .= Txt::data then{
 	  valis .some((Dta//(D)=>thawDefn(D)))
-	} catch {
-	  (_:exception) do { valis .none }
 	}
       }
+    } catch {
+      (_:exception) do { valis .none }
     };
-
     valis .none
   }
 }

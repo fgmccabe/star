@@ -39,7 +39,6 @@ star.compiler.macro.rules{
     "$[]" -> [(.expression,indexMacro),(.expression,sliceMacro),(.typeterm,generatorTypeMacro)],
     "<||>" -> [(.expression,quoteMacro)],
     "::" -> [(.expression,coercionMacro)],
-    ":?" -> [(.expression,coercionMacro)],
     ":" -> [(.actn,forGenLoopMacro),(.expression,rangeMacro)],
     "*" -> [(.expression,multicatMacro)],
     "|:" -> [(.rule,caseRuleMacro)],
@@ -282,14 +281,9 @@ star.compiler.macro.rules{
     mkConditional(locOf(Other),Other,Succ(Zed),Lift(Zed)).
 
   -- Convert E::T to _coerce(E):T
-  -- Convert E:?T to (try _coerce(E):T catch { _ => unreachable})
 
   coercionMacro(A,.expression) where (Lc,L,R) ?= isCoerce(A) =>
     .active(mkTypeAnnotation(Lc,unary(Lc,"_coerce",L),R)).
-  coercionMacro(A,.expression) where (Lc,L,R) ?= isOptCoerce(A) =>
-    .active(mkTry(Lc,mkTypeAnnotation(Lc,unary(Lc,"_coerce",L),R),
-	[equation(Lc,mkTypeAnnotation(Lc,mkAnon(Lc),.nme(Lc,"exception")),
-	    mkUnreachable(Lc))])).
   coercionMacro(_,_) => .inactive.
 
   indexMacro(A,.expression) where (Lc,L,R) ?= isIndexTerm(A) =>

@@ -33,24 +33,24 @@ star.compiler.lexer{
       (Nxt,.some(.tok(makeLoc(St0,Nxt),.intTok(ChC::integer)))).
     numericTok(`b`,St1) => valof{
       (Nxt,.some(Bg)) = readNatural(St1,[]);
-      valis (Nxt,.some(.tok(makeLoc(St0,Nx),.bigTok(Bg:?bigint))))
+      valis (Nxt,.some(.tok(makeLoc(St0,Nx),.bigTok(asBig(Bg)))))
     }.
     numericTok(_,_) default => readNumber(St0).
   } in numericTok(Ch,Nx).
   nxxTok(`0`,St,St0) where (Nx,.some(Ch)).=nextChr(St) =>
     case Ch in {
     | `x` => valof{
-	(Nxt,.some(Hx)) = hexChars(Nx,0);
-	valis (Nxt,.some(.tok(makeLoc(St0,Nxt),.intTok(Hx))))
-      }
+      (Nxt,.some(Hx)) = hexChars(Nx,0);
+      valis (Nxt,.some(.tok(makeLoc(St0,Nxt),.intTok(Hx))))
+    }
     | `c` => valof{
-	(Nxt,.some(ChC)) = charRef(Nx);
-	valis (Nxt,.some(.tok(makeLoc(St0,Nxt),.intTok(ChC::integer))))
-      }
+      (Nxt,.some(ChC)) = charRef(Nx);
+      valis (Nxt,.some(.tok(makeLoc(St0,Nxt),.intTok(ChC::integer))))
+    }
     | `b` => valof{
-	(Nxt,.some(Bg)) = readNatural(Nx,[]);
-	valis (Nxt,.some(.tok(makeLoc(St0,Nx),.bigTok(Bg:?bigint))))
-      }
+      (Nxt,.some(Bg)) = readNatural(Nx,[]);
+      valis (Nxt,.some(.tok(makeLoc(St0,Nx),.bigTok(asBig(Bg)))))
+    }
     }.
   nxxTok(`1`,_,St0) => readNumber(St0).
   nxxTok(`2`,_,St0) => readNumber(St0).
@@ -207,7 +207,7 @@ star.compiler.lexer{
   hexChars(St,Hx) => (St,.some(Hx)).
 
   readNumber:(tokenState) => (tokenState,option[token]).
-  readNumber(St) where (Nx,.some(Mn)) .= readNatural(St,[]) => readMore(Nx,St,Mn:?integer).
+  readNumber(St) where (Nx,.some(Mn)) .= readNatural(St,[]) => readMore(Nx,St,asInt(Mn)).
 
   readNatural:(tokenState,cons[char]) => (tokenState,option[string]).
   readNatural(St,Sf) where (Nx,.some(Dg)).=nextChr(St) && isDigit(Dg) =>
@@ -215,23 +215,33 @@ star.compiler.lexer{
   readNatural(St,Sf) => (St,.some(reverse(Sf)::string)).
 
   readInt:(tokenState) => (tokenState,option[integer]).
-  readInt(St) where Nx?=lookingAt(St,[`-`]) && (St1,.some(Nt)).=readNatural(Nx,[]) => (St1,.some(-(Nt:?integer))).
-  readInt(St) where (NxSt,.some(N)) .= readNatural(St,[]) => (NxSt,.some(N:?integer)).
+  readInt(St) where Nx?=lookingAt(St,[`-`]) &&
+      (St1,.some(Nt)).=readNatural(Nx,[]) => (St1,.some(-asInt(Nt))).
+  readInt(St) where (NxSt,.some(N)) .= readNatural(St,[]) =>
+    (NxSt,.some(asInt(N))).
 
   readMore:(tokenState,tokenState,integer) => (tokenState,option[token]).
   readMore(St,St0,Sf) where St1?=lookingAt(St,[`.`]) && Hd?=hedChar(St1) && isDigit(Hd) =>
-    readFraction(St1,St0,Sf:?float,0.1).
+    readFraction(St1,St0,asFlt(Sf),0.1).
   readMore(St,St0,Sf) => (St,.some(.tok(makeLoc(St0,St),.intTok(Sf)))).
 
   readFraction:(tokenState,tokenState,float,float) => (tokenState,option[token]).
   readFraction(St,St0,Sf,Scle) where (St1,.some(Hd)).=nextChr(St) && isDigit(Hd) =>
-    readFraction(St1,St0,Sf+(digitVal(Hd):?float)*Scle,Scle*0.1).
+    readFraction(St1,St0,Sf+asFlt(digitVal(Hd))*Scle,Scle*0.1).
   readFraction(St,St0,Sf,_) where St1?=lookingAt(St,[`e`]) => readExponent(St1,St0,Sf).
   readFraction(St,St0,Sf,_) => (St,.some(.tok(makeLoc(St0,St),.fltTok(Sf)))).
 
   readExponent:(tokenState,tokenState,float) => (tokenState,option[token]).
   readExponent(St,St0,Mn) where (St1,.some(Ix)).=readInt(St) =>
-    (St1,.some(.tok(makeLoc(St0,St1),.fltTok(Mn*(10.0**(Ix:?float)))))).
+    (St1,.some(.tok(makeLoc(St0,St1),.fltTok(Mn*(10.0**asFlt(Ix)))))).
   readExponent(St,St0,Mn) => (St,.some(.tok(makeLoc(St0,St),.fltTok(Mn)))).
 
+  asInt:(string)=>integer.
+  asInt(Txt) => (try Txt::integer catch { (_:exception) => unreachable}).
+
+  asFlt:(integer)=>float.
+  asFlt(X) => (try X::float catch { (_:exception) => unreachable}).
+
+  asBig:(string)=>bigint.
+  asBig(X) => (try X::bigint catch { (_:exception) => unreachable}).
 }

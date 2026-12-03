@@ -559,11 +559,6 @@ star.compiler.wff{
 
   public mkCoercion(Lc,L,R) => binary(Lc,"::",L,R).
 
-  public isOptCoerce:(ast) => option[(option[locn],ast,ast)].
-  isOptCoerce(A) => isBinary(A,":?").
-
-  public mkOptCoercion(Lc,L,R) => binary(Lc,":?",L,R).
-
   public isRef:(ast) => option[(option[locn],ast)].
   isRef(A) => isUnary(A,"ref").
 

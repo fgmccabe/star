@@ -81,7 +81,6 @@ star.compiler.operators{
     | "::" => [.infixOp(399,400,399)]
     | "::=" => [.infixOp(1549,1550,1549)]
     | ":=" => [.infixOp(974,975,974)]
-    | ":?" => [.infixOp(399,400,399)]
     | ";" => [.postfixOp(1250,1251), .infixOp(1250,1251,1251)]
     | "<" => [.infixOp(899,900,899)]
     | "<*" => [.infixOp(600,600,599)]
@@ -292,7 +291,6 @@ star.compiler.operators{
   follows("//",`/`) => .some("///").
   follows(":",`:`) => .some("::").
   follows(":",`=`) => .some(":=").
-  follows(":",`?`) => .some(":?").
   follows("::",`=`) => .some("::=").
   follows("<",`*`) => .some("<*").
   follows("<",`-`) => .some("<-").
@@ -387,7 +385,6 @@ star.compiler.operators{
     | "::" => .true  /* type coercion */
     | "::=" => .true  /* algebraic type definition */
     | ":=" => .true  /* assignment */
-    | ":?" => .true  /* fallable type coercion */
     | ";" => .true  /* sequencing operator */
     | "<" => .true  /* less than */
     | "<*" => .true  /* left fold */
@@ -462,7 +459,6 @@ star.compiler.operators{
     | ":" => .true
     | "::" => .true
     | "::=" => .true
-    | ":?" => .true
     | ";" => .true
     | "<-" => .true
     | "<=>" => .true
