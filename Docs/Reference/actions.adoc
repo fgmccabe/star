@@ -162,7 +162,8 @@ where `$Coll` is the collection being built as the valof of the enclosing
 
 (((throw action)))
 (((action,throw)))
-The `throw` action signals that the action should terminate and raise an exception.
+The `throw` action terminates execution of the current action sequence and
+raises an exception value.
 
 [#throwActionFig]
 .Throw Action
@@ -171,17 +172,27 @@ The `throw` action signals that the action should terminate and raise an excepti
 throwAction --> ["throw"], expression.
 ----
 
-When a `throw` action is performed, its expression is evaluated and that value
-is raised as an exception. The action must be syntactically within either a
-<<tryCatchAction>>, a <<tryCatch>> expression or the enclosing function or procedure must have
-been declared as throwing a value of the appropriate type.
+When a `throw` action is performed, its `expression` is evaluated first and
+the resulting value is raised as an exception. For a `throw` action to be
+valid, the thrown type must be accounted for in the enclosing lexical scope by
+one of:
 
-NOTE: If evaluating the expression that denotes the exception to raise itself
-raises an exception, that is a fatal error and causes overall execution of the
-program to stop.
+* an enclosing <<tryCatchAction>> or <<tryCatch>> expression whose handler
+  matches that exception type, or
+* an enclosing function or procedure declared with a matching
+  <<raisesConstrain,`raises`>> constraint.
 
-NOTE: There is no runtime search for a handling form: every `throw` must be lexically
-accounted for.
+Execution unwinds directly to the active handler statically linked to the
+`throw` (for example, through any intervening function calls whose signatures
+propagate the exception via `raises`).
+
+NOTE: Handler selection is static and type-directed: there is no runtime search
+by exception type, and every `throw` must be lexically accounted for by an
+enclosing handler or `raises` constraint.
+
+NOTE: If evaluating the `expression` of a `throw` action raises an exception of
+its own, that exception is propagated normally to its own designated handler
+before the outer `throw` takes effect.
 
 [#labeledAction]
 === Labeled Action
@@ -518,8 +529,8 @@ rule's pattern to fail to apply.
 
 (((try catch action)))
 (((action,try catch)))
-The `try` `catch` action is used to denote a computation which may
-need to respond to exception situations. 
+The `try`..`catch` action performs a protected action and handles exceptions
+of a specific type that are raised during its execution.
 
 [#tryCatchActionFig]
 .Try Catch Action
@@ -528,25 +539,78 @@ need to respond to exception situations.
 tryCatchAction --> ["try"], action, ["catch"], caseActionHandler.
 ----
 
-The type of any exception thrown within the body of the `try` `catch` must be
-consistent with the handler. For example, in:
+The `caseActionHandler` has the same syntax as in a <<caseAction>>: a braced
+sequence of rules of the form:
 
 [source,star]
 ----
-try{
+| pattern do action
+----
+
+(optionally with `where` guards or a `default` rule).
+
+==== Execution
+
+Performing `try Body catch Handler` proceeds as follows:
+
+* `Body` is performed first. If it completes normally, `Handler` is not
+  performed and execution continues after the `try`..`catch` action.
+* If `Body` exits early via a <<valisAction>> (returning from an enclosing
+  `valof`) or a <<breakAction>> (leaving an enclosing labeled block or loop),
+  the `try`..`catch` handler is deactivated as control leaves `Body` and
+  `Handler` is not performed.
+* If performing `Body` — either directly via a <<throwAction>> /
+  <<throwExpression>>, or indirectly inside a called function or procedure
+  declared with a matching <<raisesConstrain,`raises`>> constraint — raises an
+  exception matching the handler's exception type, execution unwinds
+  immediately to the `try`..`catch` action. The thrown value is matched
+  against the rules of `Handler` in order, and the action of the first
+  matching rule is performed.
+* `Handler` is performed *outside* the protection of its own `try` body. An
+  exception thrown from within a `catch` rule is not caught by that same
+  `try`..`catch`, but propagates to an enclosing handler (or requires an
+  enclosing `raises` constraint).
+* If an exception reaches `Handler` and none of its patterns match, execution
+  aborts with a match failure rather than falling through to an outer handler.
+  To re-raise unhandled cases of the same exception type, match and re-throw
+  them explicitly (for example, `| (E:myErr) do throw E`) when an outer
+  handler or `raises` constraint is in scope.
+
+==== Typing and Handler Matching
+
+* All patterns in `caseActionHandler` must share a single exception type `E`.
+* The exception type `E` is determined solely from the patterns of
+  `caseActionHandler`, not from ``throw``s or ``raises``-constrained calls
+  inside `Body`. If the handler only uses a variable or wildcard pattern, it
+  must carry an explicit type annotation:
++
+[source,star]
+----
+try {
   throw 10
 } catch {
-  | E do {
-     logMsg("We got error $(E)")
+  | (E:integer) do {
+    logMsg(.info, "We got error $(E)")
   }
 }
 ----
-the type of `E` is `integer`; which is consistent with the action
-[source,star]
-----
-throw 10
-----
-action.
++
+Without the `:integer` annotation on `E`, the handler's exception type remains
+unconstrained and the compiler cannot link `throw 10` to this handler.
+* When a `try`..`catch` action appears inside a <<valofExpression>>, both
+  `Body` and every arm of `caseActionHandler` share the enclosing ``valof``'s
+  result type (for any `valis` action they contain).
+* Handler selection is *lexically scoped and type-directed*. Multiple
+  `try`..`catch` handlers (and `raises` constraints) may be in scope at the
+  same point: a `throw` or ``raises``-constrained call is statically linked to
+  the innermost enclosing handler whose exception type matches the thrown type.
+  An inner `try`..`catch` for a different exception type is bypassed when an
+  outer exception type is thrown; an inner `try`..`catch` for the same
+  exception type shadows the outer one within its body.
+
+NOTE: For the expression form of exception handling, see <<tryCatch>>. To
+propagate exceptions out of a function or procedure instead of handling them
+locally, see <<raisesConstrain>>.
 
 
 

@@ -1062,23 +1062,26 @@ throwExpression --> ["throw"], expression.
 
 (((throw)))
 (((expression,throw)))
-When a `throw` expression is evaluated, its expression is
-evaluated and that value is thrown as an exception. There must either
-be a <<tryCatch>> expression form, a <<tryCatchAction>> form in
-the enclosing lexical scope, or the function in which it occurs must
-have been declared as raising a value of the appropriate type -- i.e.,
-it must have been declared as a throwing function.
+When a `throw` expression is evaluated, its `expression` is evaluated first
+and the resulting value is raised as an exception. For a `throw` expression to
+be valid, the thrown type must be accounted for in the enclosing lexical scope
+by one of:
 
-NOTE: The type of a `ThrowExpression` is unconstrained -- because its value is
-never consumed.
+* an enclosing <<tryCatch>> expression or <<tryCatchAction>> whose handler
+  matches that exception type, or
+* an enclosing function or procedure declared with a matching
+  <<raisesConstrain,`raises`>> constraint.
 
-WARNING: If evaluating the expression that denotes the exception to throw
-itself throws an exception, that is a fatal error and causes overall
-execution of the program to stop.
+Evaluation unwinds directly to the active handler statically linked to the
+`throw` (including across intervening function calls whose signatures propagate
+the exception via `raises`).
 
-A ``throw`` expression is valid iff it occurs in the context of a ``try..catch``
-handler of the appropriate type, or if the function it occurs in has been
-declared to raise this exception -- via the ``raises`` type constraint.
+NOTE: The result type of a `throw` expression is unconstrained, because it
+never produces a normal value.
+
+NOTE: If evaluating the `expression` of a `throw` expression raises an
+exception of its own, that exception is propagated normally to its own
+designated handler before the outer `throw` takes effect.
 
 
 
