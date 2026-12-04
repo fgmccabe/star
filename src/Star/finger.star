@@ -218,6 +218,18 @@ star.finger{
     _generate(T) => iterGenerator(T)
   }
 
+  private iterOverFinger:all t ~~ measured[t->>integer] |= (fingerTree[t],(t){}){}.
+  iterOverFinger(.eTree,_) do {}.
+  iterOverFinger(Tr,Fn) where .consl(El,tl) .= viewl(Tr) do {
+    Fn(El);
+    iterOverFinger(tl,Fn)
+  }
+
+  public implementation all t ~~ measured[t->>integer] |=
+    iterate[fingerTree[t]->>t] => {
+      _iterate(Lst,Fn) do iterOverFinger(Lst,Fn)
+    }
+
   -- Implement display
 
   all s/1,a ~~ viewL[s,a] ::= .nill | .consl(a,s[a]).

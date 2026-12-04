@@ -774,6 +774,11 @@ star.compiler.wff{
       (H,C,D) ?= splitLHead(L,.none,.false) => .some((Lc,D,H,C,R)).
   isLambda(_) default => .none.
 
+  public isProcCase:(ast) => option[(option[locn],boolean,ast,option[ast],ast)].
+  isProcCase(A) where (Lc,L,R) ?= isBinary(A,"do") &&
+      (H,C,D) ?= splitLHead(L,.none,.false) => .some((Lc,D,H,C,R)).
+  isProcCase(_) default => .none.
+
   splitLHead:(ast,option[ast],boolean) => option[(ast,option[ast],boolean)].
   splitLHead(A,C,_) where (_,I) ?= isDefault(A) => splitLHead(I,C,.true).
   splitLHead(A,C1,D) where (Lc,L,C2) ?= isWhere(A) => splitLHead(L,mergeCond(.some(C2),C1),D).
@@ -787,6 +792,7 @@ star.compiler.wff{
   mkLambda(Lc,Deflt,Arg,Cond,Rep) =>
     equation(Lc,mkLambdaHead(Lc,Arg,Deflt,Cond),Rep).
 
+  mkLambdaHead(Lc,Arg,.true,.some(C)) => unary(Lc,"default",binary(Lc,"where",Arg,C)).
   mkLambdaHead(Lc,Arg,.true,.none) => unary(Lc,"default",Arg).
   mkLambdaHead(Lc,Arg,.false,.some(C)) => binary(Lc,"where",Arg,C).
   mkLambdaHead(Lc,Arg,.false,.none) => Arg.

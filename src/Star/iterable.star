@@ -8,6 +8,13 @@ star.iterable{
     _iter:all x ~~ (s,x,(t,x)=>x) => x
   }
 
+  public contract all s,t ~~ iterate[s->>t] ::= {
+    _iterate:(s,(t){}){}
+  }
+
+  public loopBreak_ ::= ._loopBreak0 | ._loopBreak(integer).
+  public all a ~~ loopValis_[a] ::= ._loopValis(a).
+
   public contract all coll/1, m/2, k,v ~~ grouping[coll ->> m,k,v] ::=  {
     (group_by) : (coll[v], (v)=>k) => m[k,coll[v]]
   }
@@ -56,6 +63,19 @@ star.iterable{
 	| ._all do valis XX!
       };
       valis XX!
+    }
+  }
+
+  public implementation all e ~~ iterate[generator[e]->>e] => {
+    _iterate(G,Fn){
+      loop{
+	while .true do {
+	  case G resume ._next in {
+	    | ._yld(E) do Fn(E)
+	    | ._all do break loop
+	  }
+	}
+      }
     }
   }
 }

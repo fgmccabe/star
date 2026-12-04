@@ -214,6 +214,25 @@ star.skew{
     _generate(T) => iterGenerator(T)
   }
 
+  public implementation all t ~~ iterate[sk[t]->>t] => let{.
+    iterList:(rlist[t],(t){}){}.
+    iterList(.nil,_) do {}.
+    iterList(.cons((_,T),R),Fn) do {
+      iterTree(T,Fn);
+      iterList(R,Fn)
+    }
+
+    iterTree:(tree[t],(t){}){}.
+    iterTree(.eTree,_) do {}.
+    iterTree(.node(X,T1,T2),Fn) do {
+      Fn(X);
+      iterTree(T1,Fn);
+      iterTree(T2,Fn)
+    }
+  .} in {
+    _iterate(.rl(L),Fn) do iterList(L,Fn)
+  }
+
   public implementation all t ~~ coercion[sk[t],cons[t]] => {
     _coerce(S) => foldLeft((e,L) => .cons(e,L),.nil,S).
   }

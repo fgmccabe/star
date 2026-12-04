@@ -719,7 +719,8 @@ liftLambda(lambda(Lc,LamLbl,Cx,Eqn,Tp),clos(LamLbl,Ar,FreeTerm,Tp),Q,Map,Opts,[L
   lambdaMap(lambda(Lc,LamLbl,Cx,Eqn,Tp),ThVr,Q,Map,Opts,FreeTerm,LMap),
   extraArity(Arity,[ThVr],Ar),
   extendFunType(Tp,[ThVr],ATp),
-  transformLambdaRule(Eqn,lbl(LamLbl,Ar),LMap,[ThVr],ATp,Opts,LamFun,Ex,Exx),
+  transformLambdaRule(Eqn,lbl(LamLbl,Ar),LMap,[ThVr],ATp,Opts,LamFun0,Ex,Exx),
+  uniqify(LamFun0,LamFun),
   checkOpt(Opts,traceNormalize,showMsg(Lc,"Lifted Lambda: %s",[ldef(LamFun)])).
 
 transformLambdaRule(rule(Lc,A,G,Value),Lbl,Map,Extra,ATp,Opts,LamFun,Ex,Exx) :-

@@ -76,6 +76,10 @@ star.sets{
     _generate(S) => iterGenerator(S)
   }
 
+  public implementation all e ~~ iterate[set[e]->>e] => {
+    _iterate(.set(S),F) do _iterate(S,((K->_) do F(K)))
+  }
+
   public implementation all e,f ~~ equality[e],equality[f],
   hashable[e],hashable[f] |= mapping[set->>e,f] => {
     (.set(C)//F) => .set(ixRight((E,_,X)=>X[F(E)->()],[],C)).

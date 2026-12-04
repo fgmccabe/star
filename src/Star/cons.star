@@ -133,6 +133,14 @@ star.cons{
     _iter(.cons(H,T),St,Fn) => _iter(T,Fn(H,St),Fn).
   .}
 
+  public implementation all t ~~ iterate[cons[t]->>t] => {.
+    _iterate(.nil,_) do {}.
+    _iterate(.cons(H,T),Fn) do {
+      Fn(H);
+      _iterate(T,Fn)
+    }
+  .}
+
   -- Implement a generator for cons lists
   public implementation all e ~~ generate[cons[e]->>e] => {
     _generate(L) => generator{

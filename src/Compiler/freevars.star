@@ -151,7 +151,7 @@ star.compiler.freevars{
   }
   freeVarsInRule(.prle(_,Ptns,.some(Wh),Act),Q,Fv) =>valof{
     Q1 = (Q\ptnTplVars(Ptns,[],Fv))\condVars(Wh,[]);
-    valis freeVarsInAct(Act,Q1,freeVarsInTuple(Ptns,Q1,Fv))
+    valis freeVarsInAct(Act,Q1,freeVarsInTuple(Ptns,Q1,freeVarsInCond(Wh,Q1,Fv)))
   }
 
   public freeVarsInGroup:(cons[canonDef],set[canonVar])=>set[canonVar].
@@ -189,6 +189,7 @@ star.compiler.freevars{
   dropDefs(Defs,Q) => foldRight(dropDef,Q,Defs).
 
   dropDef(.funDef(_,Nm,_,_,Tp),Q) => Q\-.var(Nm,Tp).
+  dropDef(.prcDef(_,Nm,_,_,Tp),Q) => Q\-.var(Nm,Tp).
   dropDef(.varDef(_,Nm,_,_,_,Tp),Q) => Q\-.var(Nm,Tp).
   dropDef(.implDef(_,Nm,_,_,_,Tp),Q) => Q\-.var(Nm,Tp).
   dropDef(_,Q) => Q.

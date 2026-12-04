@@ -106,6 +106,7 @@
     "test.fm": "fm.star",
     "test.fma": "fma.star",
     "test.fmod": "fmod.star",
+    "test.foriter": "foriter.star",
     "test.fmt": "fmt.star",
     "test.fn": "fn.star",
     "test.func": "func.star",

@@ -122,21 +122,32 @@ star.strings{
     _nil = "".
   }
 
+  private nextChar:(string,integer) => char.
+  nextChar(S,P) => ( try _str_charat(S,P) catch { (_:errorCode) => unreachable}).
+
   public implementation iter[string->>char] => let{.
     strIter:all x ~~ (string,integer,integer,x,(char,x)=>x)=>x.
     strIter(S,P,P,X,F) => X.
     strIter(S,P,L,X,F) where P<L =>
       strIter(S,P+1,L,F(nextChar(S,P),X),F).
     strIter(_,_,_,X,_) => X.
-
-    private nextChar(S,P) => ( try _str_charat(S,P) catch { (_:errorCode) => unreachable}).
-
   .} in {
     _iter(Txt,X,F) => strIter(Txt,0,size(Txt),X,F)
   }
 
   public implementation generate[string->>char] => {
     _generate(S) => iterGenerator(S)
+  }
+
+  public implementation iterate[string->>char] => let{.
+    strIterate:(string,integer,integer,(char){}){}.
+    strIterate(S,P,L,F) where P<L do {
+      F(nextChar(S,P));
+      strIterate(S,P+1,L,F)
+    }
+    strIterate(_,_,_,_) do {}.
+  .} in {
+    _iterate(Txt,F) do strIterate(Txt,0,size(Txt),F)
   }
 
   public isDigit:(char)=>boolean.

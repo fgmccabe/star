@@ -266,6 +266,19 @@ star.redblack{
     }
   }
 
+  public implementation all k,v ~~ iterate[rbtree[k,v]->>keyval[k,v]] => let{.
+    walk:(rbtree[k,v],(keyval[k,v]){}){}.
+    walk(.lf,_) do {}.
+    walk(.blf,_) do {}.
+    walk(.nd(_,L,K,V,R),F) do {
+      walk(L,F);
+      F(K->V);
+      walk(R,F)
+    }
+  .} in {
+    _iterate(Tr,Fn) do walk(Tr,Fn)
+  }
+
   public implementation all k,v ~~ sizeable[rbtree[k,v]] => let{.
     count(.lf,Cx)=>Cx.
     count(.nd(_,L,_,_,R),Cx)=>count(R,count(L,Cx+1)).

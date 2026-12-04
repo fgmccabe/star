@@ -250,6 +250,20 @@ star.ideal{
     _generate(T) => iterGenerator(T)
   }
 
+  public implementation all k,v ~~ iterate[map[k,v]->>keyval[k,v]] => let{.
+    walk:(map[k,v],(keyval[k,v]){}){}.
+    walk(.ihNil,_) do {}.
+    walk(.ihLeaf(_,Els),Fn) do _iterate(Els,Fn).
+    walk(.ihNode(A1,A2,A3,A4),Fn) do {
+      walk(A1,Fn);
+      walk(A2,Fn);
+      walk(A3,Fn);
+      walk(A4,Fn)
+    }
+  .} in {
+    _iterate(Tr,Fn) do walk(Tr,Fn)
+  }
+
   public implementation all k,v ~~ hashable[k], equality[k] |= build[map[k,v] ->> keyval[k,v]] => {
     _null = .ihNil.
     _push(K->V,Tr) => insertIdeal(Tr,K,V).

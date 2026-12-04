@@ -419,6 +419,21 @@ star.vector{
     _generate(V) => iterGenerator(V)
   }
 
+  private iterateVct:all x ~~ (vct[x],(x){}){}.
+  iterateVct(.e,_) do {}.
+  iterateVct(.vct1(T0),F) do iterateVct(T0,F).
+  iterateVct(.vct2(T0,T1),F) do { iterateVct(T0,F); iterateVct(T1,F) }.
+  iterateVct(.vct3(T0,T1,T2),F) do { iterateVct(T0,F); iterateVct(T1,F); iterateVct(T2,F) }.
+  iterateVct(.vct4(T0,T1,T2,T3),F) do { iterateVct(T0,F); iterateVct(T1,F); iterateVct(T2,F); iterateVct(T3,F) }.
+  iterateVct(.lf1(L0),F) do F(L0).
+  iterateVct(.lf2(L0,L1),F) do { F(L0); F(L1) }.
+  iterateVct(.lf3(L0,L1,L2),F) do { F(L0); F(L1); F(L2) }.
+  iterateVct(.lf4(L0,L1,L2,L3),F) do { F(L0); F(L1); F(L2); F(L3) }.
+
+  public implementation all x ~~ iterate[vect[x]->>x] => {
+    _iterate(.vector(_,V),F) do iterateVct(V,F)
+  }
+
   public implementation all x ~~ display[x] |= display[vect[x]] => let{.
     dv(.e) => "ε".
     dv(.lf1(L0)) => "{$(L0)}".

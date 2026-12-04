@@ -122,6 +122,18 @@ star.heap{
     }
   }
 
+  public implementation all e ~~ (leq:(e,e)=>boolean) |= iterate[heap[e]->>e] => let{.
+    walkH:(cons[tree[e]],(e){}){}.
+    walkH([],_) do {}.
+    walkH(Cs,F) do {
+      (.eNode(X,_,Rs),Ts2) = removeMinTree(Cs);
+      F(X);
+      walkH(merge(reverse(Rs),Ts2),F)
+    }
+  .} in {
+    _iterate(.h(Ts),F) do walkH(Ts,F)
+  }
+
   public implementation all x ~~ (leq:(x,x)=>boolean) |= concat[heap[x]] => {
     .h(L) ++ .h(R) => .h(merge(L,R)).
     _multicat(Hs) => let{.

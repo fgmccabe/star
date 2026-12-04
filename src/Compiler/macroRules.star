@@ -420,46 +420,167 @@ star.compiler.macro.rules{
 
   /*
   for P in C do B
-  becomes
-  I .= _generate(C);
-  lb {
-    while .true do{
-      case I resume ._next in {
-	| _yld(P) do B
-	| _yld(_) default do {}
-	| ._all do break lb
-      }
-    }
-  }
+  becomes _iterate(C, (El) do { case El in { | P do B | _ default do {} } })
+  wrapped in try/catch only when B has free break or valis.
   */
 
+  loopBreakCounter:ref integer.
+  loopBreakCounter = ref 0.
+
   forLoopMacro(A,.actn) where (Lc,P,C,B) ?= isForIn(A) => valof{
-    I = genName(Lc,"I");
-    Lb = genId("Lb");
+    Brks := ([]:cons[(string,integer)]);
+    HasVal := .false;
 
-    /* Build ._all do break Lb */
-    End = mkProcedure(Lc,.none,.false,enum(Lc,"_all"),.none,mkBreak(Lc,Lb));
+    let{.
+      isLoopBreakThrow:(ast) => boolean.
+      isLoopBreakThrow(X) where
+          (_,E) ?= isThrow(X) &&
+          (_,"_loopBreak0") ?= isEnumSymb(E) => .true.
+      isLoopBreakThrow(X) where
+          (_,E) ?= isThrow(X) &&
+          (_,Op,[_]) ?= isEnumCon(E) &&
+          (_,"_loopBreak") ?= isName(Op) => .true.
+      isLoopBreakThrow(_) default => .false.
 
-    /* build _yld(P) do B */
-    Yld = mkProcedure(Lc,.none,.false,mkCon(Lc,"_yld",[P]),.none,B);
+      hasOuterList:(cons[ast]) => boolean.
+      hasOuterList([]) => .false.
+      hasOuterList([X,..Xs]) => hasOuter(X) || hasOuterList(Xs).
 
-    /* build _yld(_) default do {} */
-    Deflt = mkProcedure(Lc,.none,.true,mkCon(Lc,"_yld",[mkAnon(Lc)]),.none,brTuple(Lc,[]));
+      hasOuterCases:(cons[ast]) => boolean.
+      hasOuterCases([]) => .false.
+      hasOuterCases([X,..Xs]) => hasOuterCase(X) || hasOuterCases(Xs).
 
-    /* build case I resume ._next in .. */
-    Resume = mkCaseExp(Lc,mkResume(Lc,I,enum(Lc,"_next")),[Yld,Deflt,End]);
+      hasOuterCase:(ast) => boolean.
+      hasOuterCase(X) where (_,_,_,_,R) ?= isLambda(X) => hasOuter(R).
+      hasOuterCase(X) where (_,_,_,_,R) ?= isProcCase(X) => hasOuter(R).
+      hasOuterCase(X) where (_,_,_,_,_,R) ?= isProcedure(X) => hasOuter(R).
+      hasOuterCase(_) default => .false.
 
-    /* Build while .true loop */
-    Loop = mkWhileDo(Lc,enum(Lc,"true"),brTuple(Lc,[Resume]));
+      hasOuter:(ast) => boolean.
+      hasOuter(X) where isLoopBreakThrow(X) => .true.
+      hasOuter(X) where (_,L,R) ?= isActionSeq(X) => hasOuter(L) || hasOuter(R).
+      hasOuter(X) where (_,L) ?= isUnary(X,";") => hasOuter(L).
+      hasOuter(X) where (_,Els) ?= isBrTuple(X) => hasOuterList(Els).
+      hasOuter(X) where (_,_,Acts) ?= isLbldAction(X) => hasOuterList(Acts).
+      hasOuter(X) where (_,_,L,R) ?= isIfThenElse(X) => hasOuter(L) || hasOuter(R).
+      hasOuter(X) where (_,_,L) ?= isIfThen(X) => hasOuter(L).
+      hasOuter(X) where (_,Bd,Hs) ?= isTry(X) => hasOuter(Bd) || hasOuterCases(Hs).
+      hasOuter(X) where (_,Bd,_) ?= isTryCatch(X) => hasOuter(Bd).
+      hasOuter(X) where (_,_,Bd) ?= isWhileDo(X) => hasOuter(Bd).
+      hasOuter(X) where (_,_,_,Bd) ?= isForIn(X) => hasOuter(Bd).
+      hasOuter(X) where (_,_,_,Bd) ?= isForDo(X) => hasOuter(Bd).
+      hasOuter(X) where (_,_,Bd) ?= isLetDef(X) => hasOuter(Bd).
+      hasOuter(X) where (_,_,Bd) ?= isLetRecDef(X) => hasOuter(Bd).
+      hasOuter(X) where (_,_,Cs) ?= isCase(X) => hasOuterCases(Cs).
+      hasOuter(_) default => .false.
 
-  /* Build Lb{while .true do .. }*/
-    Lbld = mkLbldAction(Lc,Lb,[Loop]);
+      mkBreakTerm:(option[locn],integer) => ast.
+      mkBreakTerm(ALc,-1) => enum(ALc,"_loopBreak0").
+      mkBreakTerm(ALc,Id) => mkCon(ALc,"_loopBreak",[.int(ALc,Id)]).
 
-    /* Build call to _generate */
-    IT = roundTerm(Lc,.nme(Lc,"_generate"),[C]);
-    S1 = mkDefn(Lc,I,IT);
+      findOrAddBreak:(string,boolean) => integer.
+      findOrAddBreak(Lb,HasOuter) => valof{
+        for (K,Id) in Brks! do {
+          if K == Lb then
+            valis Id
+        };
+        if ~HasOuter && isEmpty(Brks!) then {
+          Brks := [(Lb,-1)];
+          valis -1
+        };
+        Id = loopBreakCounter!;
+        loopBreakCounter := Id + 1;
+        Brks := [(Lb,Id),..Brks!];
+        valis Id
+      }
 
-    valis .active(mkSequence(Lc,S1,Lbld))
+      rwList:(cons[ast],cons[string],boolean) => cons[ast].
+      rwList([],_,_) => [].
+      rwList([X,..Xs],Bound,Outer) => [rwAct(X,Bound,Outer),..rwList(Xs,Bound,Outer)].
+
+      rwCases:(cons[ast],cons[string],boolean) => cons[ast].
+      rwCases([],_,_) => [].
+      rwCases([X,..Xs],Bound,Outer) => [rwCase(X,Bound,Outer),..rwCases(Xs,Bound,Outer)].
+
+      rwCase:(ast,cons[string],boolean) => ast.
+      rwCase(X,Bound,Outer) where (CLc,Dflt,L,Cond,R) ?= isLambda(X) =>
+        mkLambda(CLc,Dflt,L,Cond,rwAct(R,Bound,Outer)).
+      rwCase(X,Bound,Outer) where (CLc,Dflt,L,Cond,R) ?= isProcCase(X) =>
+        mkProcedure(CLc,.none,Dflt,L,Cond,rwAct(R,Bound,Outer)).
+      rwCase(X,Bound,Outer) where (CLc,Nm,Dflt,L,Cond,R) ?= isProcedure(X) =>
+        mkProcedure(CLc,Nm,Dflt,L,Cond,rwAct(R,Bound,Outer)).
+      rwCase(X,_,_) default => X.
+
+      rwAct:(ast,cons[string],boolean) => ast.
+      rwAct(X,Bound,Outer) where (ALc,Lb) ?= isBreak(X) =>
+        (Lb.<.Bound ?? X || mkThrow(ALc,mkBreakTerm(ALc,findOrAddBreak(Lb,Outer)))).
+      rwAct(X,_,_) where (ALc,E) ?= isValis(X) => valof{
+        HasVal := .true;
+        valis mkThrow(ALc,mkCon(ALc,"_loopValis",[E]))
+      }
+      rwAct(X,Bound,Outer) where (ALc,L,R) ?= isActionSeq(X) =>
+        actionSeq(ALc,rwAct(L,Bound,Outer),rwAct(R,Bound,Outer)).
+      rwAct(X,Bound,Outer) where (_,L) ?= isUnary(X,";") =>
+        rwAct(L,Bound,Outer).
+      rwAct(X,_,_) where (_,[]) ?= isBrTuple(X) => X.
+      rwAct(X,Bound,Outer) where (ALc,Els) ?= isBrTuple(X) =>
+        brTuple(ALc,rwList(Els,Bound,Outer)).
+      rwAct(X,Bound,Outer) where (ALc,Lb,Acts) ?= isLbldAction(X) =>
+        mkLbldAction(ALc,Lb,rwList(Acts,[Lb,..Bound],Outer)).
+      rwAct(X,Bound,Outer) where (ALc,T,L,R) ?= isIfThenElse(X) =>
+        mkIfThenElse(ALc,T,rwAct(L,Bound,Outer),rwAct(R,Bound,Outer)).
+      rwAct(X,Bound,Outer) where (ALc,T,L) ?= isIfThen(X) =>
+        mkIfThen(ALc,T,rwAct(L,Bound,Outer)).
+      rwAct(X,Bound,Outer) where (ALc,Bd,Hs) ?= isTry(X) =>
+        mkTry(ALc,rwAct(Bd,Bound,Outer),rwCases(Hs,Bound,Outer)).
+      rwAct(X,Bound,Outer) where (ALc,Bd,H) ?= isTryCatch(X) =>
+        mkTryCatch(ALc,rwAct(Bd,Bound,Outer),H).
+      rwAct(X,Bound,Outer) where (ALc,Cond,Bd) ?= isWhileDo(X) =>
+        mkWhileDo(ALc,Cond,rwAct(Bd,Bound,Outer)).
+      rwAct(X,Bound,Outer) where (ALc,El,Col,Bd) ?= isForIn(X) =>
+        mkForIn(ALc,El,Col,rwAct(Bd,Bound,Outer)).
+      rwAct(X,Bound,Outer) where (ALc,El,G,Bd) ?= isForDo(X) =>
+        mkForDo(ALc,El,G,rwAct(Bd,Bound,Outer)).
+      rwAct(X,Bound,Outer) where (ALc,D,Bd) ?= isLetDef(X) =>
+        mkLetDef(ALc,D,rwAct(Bd,Bound,Outer)).
+      rwAct(X,Bound,Outer) where (ALc,D,Bd) ?= isLetRecDef(X) =>
+        mkLetRecDef(ALc,D,rwAct(Bd,Bound,Outer)).
+      rwAct(X,Bound,Outer) where (ALc,G,Cs) ?= isCase(X) =>
+        mkCaseExp(ALc,G,rwCases(Cs,Bound,Outer)).
+      rwAct(X,_,_) default => X.
+    .} in {
+      HasOuterBrk = hasOuter(B);
+      B1 = rwAct(B,[],HasOuterBrk);
+
+      Proc = (isAnon(P) ??
+        mkProcedure(Lc,.none,.false,rndTuple(Lc,[P]),.none,B1)
+      || valof{
+        El = genName(Lc,"El");
+        MatchArm = mkProcedure(Lc,.none,.false,P,.none,B1);
+        DfltArm = mkProcedure(Lc,.none,.true,mkAnon(Lc),.none,brTuple(Lc,[]));
+        CaseAct = mkCaseExp(Lc,El,[MatchArm,DfltArm]);
+        valis mkProcedure(Lc,.none,.false,rndTuple(Lc,[El]),.none,brTuple(Lc,[CaseAct]))
+      });
+
+      IterCall = roundTerm(Lc,.nme(Lc,"_iterate"),[C,Proc]);
+
+      Act1 = (isEmpty(Brks!) ?? IterCall || valof{
+        BrkArms = Brks! // (((Lb,Id)) =>
+          mkProcedure(Lc,.none,.false,mkBreakTerm(Lc,Id),.none,mkBreak(Lc,Lb)));
+        Arms = (HasOuterBrk ?? valof{
+          Ex = genName(Lc,"Ex");
+          valis BrkArms ++ [mkProcedure(Lc,.none,.true,Ex,.none,mkThrow(Lc,Ex))]
+        } || BrkArms);
+        valis mkTry(Lc,brTuple(Lc,[IterCall]),Arms)
+      });
+
+      if HasVal! then {
+        Vv = genName(Lc,"Vv");
+        ValArm = mkProcedure(Lc,.none,.false,mkCon(Lc,"_loopValis",[Vv]),.none,mkValis(Lc,Vv));
+        valis .active(mkTry(Lc,brTuple(Lc,[Act1]),[ValArm]))
+      } else
+        valis .active(Act1)
+    }
   }
 
 

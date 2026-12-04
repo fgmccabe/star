@@ -556,7 +556,8 @@ incRangeMacro(T,expression,Rp) :-
 */
 decRangeMacro(T,expression,Rp) :-
   isBinary(T,Lc,"..>",Lb,Up),!,
-  mkConApply(Lc,name(Lc,"range"),[Lb,Up,unary(Lc,"-",name(Lc,"one"))],Rp).
+  unary(Lc,"-",name(Lc,"one"),NegOne),
+  mkConApply(Lc,name(Lc,"range"),[Lb,Up,NegOne],Rp).
 
 /*
    Lb..<Up:St
@@ -570,67 +571,27 @@ rangeMacro(T,expression,Rp) :-
 
 /*
   for P in C do B
-  becomes
-  {
-    I .= _generate(C);
-    lb{ while .true do{
-      case I resume ._next in {
-        _yld(P) => B.
-        _yld(_) default => {}.
-        ._all => break lb
-      }
-    }
-  }
-  }
+  becomes _iterate(C, (El) do { case El in { | P do B | _ default do {} } })
+  wrapped in try/catch only when B has free break or valis.
 */
 forLoopMacro(A,action,Ax) :-
   isForDo(A,Lc,P,C,Bd),!,
-  genIden(Lc,I),
-  genIden(Lc,Lb),
+  (hasOuterBreakThrow(Bd) -> HasOuterBrk = true ; HasOuterBrk = false),
+  rewriteLoopAct(Bd,[],HasOuterBrk,[],false,Brks,HasVal,Bd1),
 
-  mkEnum(Lc,"true",True),
+  buildForCallback(Lc,P,Bd1,Proc),
+  roundTerm(Lc,name(Lc,"_iterate"),[C,Proc],IterCall),
 
-  /* Build :_all => break Lb */
-  mkBreak(Lc,Lb,Brk),
-  mkEnum(Lc,"_all",All),
-  mkEquation(Lc,All,none,Brk,EndEq),
-
-  /* build :_yld(P) => B */
-  mkConApply(Lc,name(Lc,"_yld"),[P],BYld),
-  mkEquation(Lc,BYld,none,Bd,YldEqn),
-
-  /* build :_yld(_) default => {} */
-  braceTuple(Lc,[],Nop),
-  mkAnon(Lc,Anon),
-  mkConApply(Lc,name(Lc,"_yld"),[Anon],DYld),
-  mkDefault(Lc,DYld,Dflt),
-  mkEquation(Lc,Dflt,none,Nop,DefltEqn),
-
-  /* build case I resume ._next in .. */
-  mkEnum(Lc,"_next",Next),
-  mkResume(Lc,I,Next,G),
-  caseExp(Lc,G,[YldEqn,DefltEqn,EndEq],Rsme),
-  braceTuple(Lc,[Rsme],Resume),
-
-  /* Build while .true loop */
-  mkWhileDo(Lc,True,Resume,Loop),
-
-  /* Build Lb:while .true do .. */
-  mkLbldAction(Lc,Lb,[Loop],Lbld),
-
-  /* Build call to _generate */
-  roundTerm(Lc,name(Lc,"_generate"),[C],IT),
-  mkDefn(Lc,I,IT,S1),
-  mkSequence(Lc,[S1,Lbld],Ax).
-
- /*
+  wrapForBreaks(Lc,Brks,HasOuterBrk,IterCall,Act1),
+  wrapForValis(Lc,HasVal,Act1,Ax).
+/*
   for { P | G } do B
   becomes
 
   let{
   Lm(P) => valof{ B; valis () }
   } in Comprehension(G,Lm,())
-  */
+*/
 forLoopMacro(A,action,Ax) :-
   isForComprehension(A,Lc,P,Cnd,B),!,
   genIden(Lc,Lm),
@@ -643,6 +604,235 @@ forLoopMacro(A,action,Ax) :-
   mkEquation(Lc,Hd,none,GVl,Lam),
   makeCondition(Cnd,macroRules:passThru,macroRules:rtn(Hd),grounded(Unit),Comp),
   mkLetDef(Lc,[Lam],Comp,Ax).
+
+buildForCallback(Lc,P,Bd,Proc) :-
+  isAnon(P,_),!,
+  roundTuple(Lc,[P],Args),
+  binary(Lc,"do",Args,Bd,Proc).
+buildForCallback(Lc,P,Bd,Proc) :-
+  genIden(Lc,"El",El),
+  roundTuple(Lc,[El],Args),
+  binary(Lc,"do",P,Bd,MatchArm),
+  mkAnon(Lc,Anon),
+  mkDefault(Lc,Anon,Dflt),
+  braceTuple(Lc,[],Nop),
+  binary(Lc,"do",Dflt,Nop,DfltArm),
+  caseExp(Lc,El,[MatchArm,DfltArm],CaseAct),
+  braceTuple(Lc,[CaseAct],CaseBlk),
+  binary(Lc,"do",Args,CaseBlk,Proc).
+
+wrapForBreaks(_,[],_,Act,Act) :-!.
+wrapForBreaks(Lc,Brks,HasOuterBrk,Act,TryAct) :-
+  buildBreakArms(Lc,Brks,BrkArms),
+  (HasOuterBrk == true ->
+    genIden(Lc,"Ex",Ex),
+    mkDefault(Lc,Ex,DfltEx),
+    mkThrow(Lc,Ex,ReThrow),
+    binary(Lc,"do",DfltEx,ReThrow,DfltArm),
+    append(BrkArms,[DfltArm],Arms)
+  ;
+    Arms = BrkArms
+  ),
+  braceTuple(Lc,[Act],TryBody),
+  mkTry(Lc,TryBody,Arms,TryAct).
+
+wrapForValis(_,false,Act,Act) :-!.
+wrapForValis(Lc,true,Act,TryAct) :-
+  genIden(Lc,"Vv",Vv),
+  mkConApply(Lc,name(Lc,"_loopValis"),[Vv],ValPat),
+  mkValis(Lc,Vv,ValAct),
+  binary(Lc,"do",ValPat,ValAct,ValArm),
+  braceTuple(Lc,[Act],TryBody),
+  mkTry(Lc,TryBody,[ValArm],TryAct).
+
+buildBreakArms(_,[],[]).
+buildBreakArms(Lc,[LbNm-Tag|Rest],[Arm|Arms]) :-
+  mkBreakTerm(Lc,Tag,Pat),
+  mkBreak(Lc,name(Lc,LbNm),BrkAct),
+  binary(Lc,"do",Pat,BrkAct,Arm),
+  buildBreakArms(Lc,Rest,Arms).
+
+mkBreakTerm(Lc,zero,Pat) :-!,
+  mkEnum(Lc,"_loopBreak0",Pat).
+mkBreakTerm(Lc,id(Id),Pat) :-
+  mkInteger(Lc,Id,IdAst),
+  mkConApply(Lc,name(Lc,"_loopBreak"),[IdAst],Pat).
+
+findOrAddBreak(LbNm,_,Brks0,Tag,Brks0) :-
+  is_member(LbNm-Tag,Brks0),!.
+findOrAddBreak(LbNm,false,[],zero,[LbNm-zero]) :-!.
+findOrAddBreak(LbNm,_,Brks0,id(Id),[LbNm-id(Id)|Brks0]) :-
+  flag(loop_break_id,Id,Id+1).
+
+isLoopBreakThrow(A) :-
+  isThrow(A,_,E),
+  ((isEnum(E,_,Nm), isIden(Nm,"_loopBreak0")) ;
+   (isConApply(E,_,Nm,[_]), isIden(Nm,"_loopBreak"))),!.
+
+hasOuterBreakThrow(A) :-
+  isLoopBreakThrow(A),!.
+hasOuterBreakThrow(A) :-
+  isActionSeq(A,_,L,R),!,
+  (hasOuterBreakThrow(L) ; hasOuterBreakThrow(R)),!.
+hasOuterBreakThrow(A) :-
+  isActionSeq(A,_,L),!,
+  hasOuterBreakThrow(L).
+hasOuterBreakThrow(A) :-
+  isBraceTuple(A,_,Els),!,
+  deSequence(Els,As),
+  hasOuterBreakThrowList(As).
+hasOuterBreakThrow(A) :-
+  isLbldAction(A,_,_,Ac),!,
+  deSequence(Ac,As),
+  hasOuterBreakThrowList(As).
+hasOuterBreakThrow(A) :-
+  isIfThenElse(A,_,_,L,R),!,
+  (hasOuterBreakThrow(L) ; hasOuterBreakThrow(R)),!.
+hasOuterBreakThrow(A) :-
+  isIfThen(A,_,_,L),!,
+  hasOuterBreakThrow(L).
+hasOuterBreakThrow(A) :-
+  isTry(A,_,B,Cs),!,
+  (hasOuterBreakThrow(B) ; hasOuterBreakThrowCases(Cs)),!.
+hasOuterBreakThrow(A) :-
+  isWhileDo(A,_,_,B),!,
+  hasOuterBreakThrow(B).
+hasOuterBreakThrow(A) :-
+  isForDo(A,_,_,_,B),!,
+  hasOuterBreakThrow(B).
+hasOuterBreakThrow(A) :-
+  isBinary(A,_,":",LL,RR),
+  isUnary(LL,_,"for",_),
+  isBinary(RR,_,"do",_,B),!,
+  hasOuterBreakThrow(B).
+hasOuterBreakThrow(A) :-
+  isLetDef(A,_,_,B),!,
+  hasOuterBreakThrow(B).
+hasOuterBreakThrow(A) :-
+  isLetRec(A,_,_,B),!,
+  hasOuterBreakThrow(B).
+hasOuterBreakThrow(A) :-
+  isCaseExp(A,_,_,Cs),!,
+  hasOuterBreakThrowCases(Cs).
+
+hasOuterBreakThrowList([A|_]) :-
+  hasOuterBreakThrow(A),!.
+hasOuterBreakThrowList([_|As]) :-
+  hasOuterBreakThrowList(As).
+
+hasOuterBreakThrowCases([C|_]) :-
+  (isEquation(C,_,_,_,R) ; isProcedure(C,_,_,_,R)),
+  hasOuterBreakThrow(R),!.
+hasOuterBreakThrowCases([_|Cs]) :-
+  hasOuterBreakThrowCases(Cs).
+
+rewriteLoopActList([],_,_,B,V,B,V,[]).
+rewriteLoopActList([A|As],Bound,Outer,B0,V0,B2,V2,[A1|As1]) :-
+  rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,A1),
+  rewriteLoopActList(As,Bound,Outer,B1,V1,B2,V2,As1).
+
+rewriteLoopCaseList([],_,_,B,V,B,V,[]).
+rewriteLoopCaseList([C|Cs],Bound,Outer,B0,V0,B2,V2,[C1|Cs1]) :-
+  rewriteLoopCase(C,Bound,Outer,B0,V0,B1,V1,C1),
+  rewriteLoopCaseList(Cs,Bound,Outer,B1,V1,B2,V2,Cs1).
+
+rewriteLoopCase(C,Bound,Outer,B0,V0,B1,V1,C1) :-
+  isEquation(C,Lc,Hd,G,R),!,
+  rewriteLoopAct(R,Bound,Outer,B0,V0,B1,V1,R1),
+  mkEquation(Lc,Hd,G,R1,C1).
+rewriteLoopCase(C,Bound,Outer,B0,V0,B1,V1,C1) :-
+  isProcedure(C,Lc,Hd,G,R),!,
+  rewriteLoopAct(R,Bound,Outer,B0,V0,B1,V1,R1),
+  (G = some(_) -> mkProcedure(Lc,Hd,G,R1,C1) ; binary(Lc,"do",Hd,R1,C1)).
+rewriteLoopCase(C,_,_,B,V,B,V,C).
+
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isBreak(A,Lc,L),isIden(L,_,LbNm),!,
+  (is_member(LbNm,Bound) ->
+    B1 = B0, V1 = V0, Ax = A
+  ;
+    findOrAddBreak(LbNm,Outer,B0,Tag,B1),
+    V1 = V0,
+    mkBreakTerm(Lc,Tag,BrkTerm),
+    mkThrow(Lc,BrkTerm,Ax)
+  ).
+rewriteLoopAct(A,_,_,B0,_,B0,true,Ax) :-
+  isValis(A,Lc,E),!,
+  mkConApply(Lc,name(Lc,"_loopValis"),[E],Vl),
+  mkThrow(Lc,Vl,Ax).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B2,V2,Ax) :-
+  isActionSeq(A,Lc,L,R),!,
+  rewriteLoopAct(L,Bound,Outer,B0,V0,B1,V1,L1),
+  rewriteLoopAct(R,Bound,Outer,B1,V1,B2,V2,R1),
+  mkActionSeq(Lc,L1,R1,Ax).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isActionSeq(A,_,L),!,
+  rewriteLoopAct(L,Bound,Outer,B0,V0,B1,V1,Ax).
+rewriteLoopAct(A,_,_,B,V,B,V,A) :-
+  isBraceTuple(A,_,[]),!.
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isBraceTuple(A,Lc,Els),!,
+  deSequence(Els,As),
+  rewriteLoopActList(As,Bound,Outer,B0,V0,B1,V1,As1),
+  (As1 == [] ->
+    braceTuple(Lc,[],Ax)
+  ;
+    reSequence(As1,A1),
+    braceTuple(Lc,[A1],Ax)
+  ).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isLbldAction(A,Lc,L,Ac),isIden(L,_,LbNm),!,
+  deSequence(Ac,As),
+  rewriteLoopActList(As,[LbNm|Bound],Outer,B0,V0,B1,V1,As1),
+  (As1 == [] ->
+    mkLbldAction(Lc,L,[],Ax)
+  ;
+    reSequence(As1,A1),
+    mkLbldAction(Lc,L,[A1],Ax)
+  ).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B2,V2,Ax) :-
+  isIfThenElse(A,Lc,T,L,R),!,
+  rewriteLoopAct(L,Bound,Outer,B0,V0,B1,V1,L1),
+  rewriteLoopAct(R,Bound,Outer,B1,V1,B2,V2,R1),
+  mkIfThenElse(Lc,T,L1,R1,Ax).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isIfThen(A,Lc,T,L),!,
+  rewriteLoopAct(L,Bound,Outer,B0,V0,B1,V1,L1),
+  mkIfThen(Lc,T,L1,Ax).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B2,V2,Ax) :-
+  isTry(A,Lc,B,Cs),!,
+  rewriteLoopAct(B,Bound,Outer,B0,V0,B1,V1,B1x),
+  rewriteLoopCaseList(Cs,Bound,Outer,B1,V1,B2,V2,Cs1),
+  mkTry(Lc,B1x,Cs1,Ax).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isWhileDo(A,Lc,T,B),!,
+  rewriteLoopAct(B,Bound,Outer,B0,V0,B1,V1,B1x),
+  mkWhileDo(Lc,T,B1x,Ax).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isForDo(A,Lc,El,It,B),!,
+  rewriteLoopAct(B,Bound,Outer,B0,V0,B1,V1,B1x),
+  mkForDo(Lc,El,It,B1x,Ax).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isBinary(A,Lc,":",LL,RR),
+  isUnary(LL,ULc,"for",P),
+  isBinary(RR,RLc,"do",G,B),!,
+  rewriteLoopAct(B,Bound,Outer,B0,V0,B1,V1,B1x),
+  unary(ULc,"for",P,LL1),
+  binary(RLc,"do",G,B1x,RR1),
+  binary(Lc,":",LL1,RR1,Ax).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isLetDef(A,Lc,D,B),!,
+  rewriteLoopAct(B,Bound,Outer,B0,V0,B1,V1,B1x),
+  mkLetDef(Lc,D,B1x,Ax).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isLetRec(A,Lc,D,B),!,
+  rewriteLoopAct(B,Bound,Outer,B0,V0,B1,V1,B1x),
+  mkLetRec(Lc,D,B1x,Ax).
+rewriteLoopAct(A,Bound,Outer,B0,V0,B1,V1,Ax) :-
+  isCaseExp(A,Lc,E,Cs),!,
+  rewriteLoopCaseList(Cs,Bound,Outer,B0,V0,B1,V1,Cs1),
+  caseExp(Lc,E,Cs1,Ax).
+rewriteLoopAct(A,_,_,B,V,B,V,A).
 
 /*
   for P : G do B

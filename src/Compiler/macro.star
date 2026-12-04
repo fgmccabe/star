@@ -183,6 +183,8 @@ star.compiler.macro{
 
   examineCaseAction(A) where (Lc,Dflt,L,C,R) ?= isLambda(A) =>
     mkLambda(Lc,Dflt,macroPtn(L),macroOpt(C,macroCond),macroAction(R)).
+  examineCaseAction(A) where (Lc,Dflt,L,C,R) ?= isProcCase(A) =>
+    mkProcedure(Lc,.none,Dflt,macroPtn(L),macroOpt(C,macroCond),macroAction(R)).
   examineCaseAction(A) where (Lc,.none,Dflt,L,C,R) ?= isProcedure(A) =>
     mkProcedure(Lc,.none,Dflt,macroPtn(L),macroOpt(C,macroCond),macroAction(R)).
   examineCaseAction(A) => valof{

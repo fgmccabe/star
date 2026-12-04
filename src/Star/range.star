@@ -38,6 +38,29 @@ star.range{
     _iter(.range(X,Y,S),St,Fn) => _iter(.range(X+S,Y,S),Fn(X,St),Fn).
   .}
 
+  private iterateUp:all a ~~ arith[a],comp[a] |= (a,a,a,(a){}){}.
+  iterateUp(X,T,S,Fn) where X < T do {
+    Fn(X);
+    iterateUp(X+S,T,S,Fn)
+  }
+  iterateUp(_,_,_,_) do {}.
+
+  private iterateDown:all a ~~ arith[a],comp[a] |= (a,a,a,(a){}){}.
+  iterateDown(X,T,S,Fn) where X > T do {
+    Fn(X);
+    iterateDown(X+S,T,S,Fn)
+  }
+  iterateDown(_,_,_,_) do {}.
+
+  public implementation all a ~~ arith[a],comp[a] |= iterate[range[a]->>a] => {
+    _iterate(.range(F,T,S),Fn) do {
+      if S > zero then
+	iterateUp(F,T,S,Fn)
+      else if S < zero then
+	iterateDown(F,T,S,Fn)
+    }
+  }
+
   public implementation all a ~~ arith[a],comp[a] |= generate[range[a]->>a] => {.
     _generate(.range(F,T,S)) => generator{
       XX := F;

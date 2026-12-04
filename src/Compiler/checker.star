@@ -458,7 +458,12 @@ star.compiler.checker{
   processCaseRules([],_,_,Rls,.none,_,_,_) => reverse(Rls).
   processCaseRules([],_,_,Rls,.some(Dflt),_,_,_) => reverse([Dflt,..Rls]).
   processCaseRules([St,..Ss],GTp,ResltTp,Rls,Deflt,Env,Outer,Path) => valof{
-    if (Lc,_,IsDeflt,Arg,Cnd,R) ?= isProcedure(St) then{
+    CaseArm = ((Lc,IsDeflt,Arg,Cnd,R) ?= isProcCase(St) ??
+        .some((Lc,IsDeflt,Arg,Cnd,R)) ||
+      (Lc,_,IsDeflt,Arg,Cnd,R) ?= isProcedure(St) ??
+        .some((Lc,IsDeflt,Arg,Cnd,R)) ||
+        .none);
+    if .some((Lc,IsDeflt,Arg,Cnd,R)) .= CaseArm then{
       Rl = processCaseRule(Lc,Arg,Cnd,R,GTp,ResltTp,Outer,Path);
       if IsDeflt then{
 	if DRl ?= Deflt then{

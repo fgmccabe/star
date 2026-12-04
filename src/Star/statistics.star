@@ -3,11 +3,11 @@ star.statistics{
   import star.heap.
   import star.sort.
 
-  public average:all c,e ~~ arith[e], total[e], generate[c->>e], sizeable[c], coercion[integer,e] |= (c) => e throws exception.
+  public average:all c,e ~~ arith[e], total[e], iterate[c->>e], sizeable[c], coercion[integer,e] |= (c) => e throws exception.
   average(S) => total(S)/(size(S)::e).
 
   public contract all e ~~ total[e] ::= {
-    total:all c ~~ generate[c->>e] |= (c) => e.
+    total:all c ~~ iterate[c->>e] |= (c) => e.
   }
 
   public implementation total[integer] => {

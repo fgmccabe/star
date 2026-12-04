@@ -207,6 +207,15 @@ star.json{
     _iter = iterJ.
   }
 
+  public implementation iterate[json->>json] => let{.
+    iterJ:(json,(json){}){}.
+    iterJ(.jColl(C),F) do _iterate(C,((_->V) do iterJ(V,F))).
+    iterJ(.jSeq(C),F) do _iterate(C,((V) do iterJ(V,F))).
+    iterJ(El,F) do F(El).
+  .} in {
+    _iterate = iterJ.
+  }
+
   psFloat:(string) => float.
   psFloat(Txt) => (try Txt::float catch { (_:exception) => unreachable }).
 
