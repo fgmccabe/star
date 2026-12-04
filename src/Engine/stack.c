@@ -680,14 +680,13 @@ void popTryFrame(enginePo P, termPo tokTerm) {
   stk->tryFp = tf->prevTry;
 }
 
-termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
-  termPo tokTerm = makeInteger(token);
+static tryPo findTryAcrossSegments(enginePo P, termPo tokTerm, ptrPo* outArgs, methodPo* outProg) {
   stackPo stk = P->stk;
   tryPo tf = findTryFrame(stk, tokTerm);
 
   while (tf == Null) {
     if (stk->attachment == Null) {
-      logMsg(logFile, "uncaught exception: no live try token %ld", (long)token);
+      logMsg(logFile, "uncaught exception: no live try token %ld", (long)integerVal(tokTerm));
       syserr("uncaught exception");
     }
     stk = dropStack(stk);
@@ -696,6 +695,7 @@ termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
   }
 
   ptrPo savedArgs = stk->args;
+  methodPo savedProg = stk->prog;
   framePo scan = stk->fp;
   while (scan > (framePo)tf) {
     if (isTryFrameTop(scan)) {
@@ -704,23 +704,45 @@ termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
     else {
       framePo cf = topCallFrame(scan);
       savedArgs = cf->args;
+      if (outProg != Null)
+        savedProg = cf->prog;
       scan = cf;
     }
   }
   assert(scan == (framePo)tf);
 
-  methodPo prog = locateMethod((uinteger)tf->catchPc);
+  *outArgs = savedArgs;
+  if (outProg != Null)
+    *outProg = savedProg;
+  return tf;
+}
+
+termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
+  ptrPo savedArgs;
+  methodPo prog;
+  tryPo tf = findTryAcrossSegments(P, makeInteger(token), &savedArgs, &prog);
   assert(prog != Null);
+
+  stackPo stk = P->stk;
   stk->fp = (framePo)tf;
   stk->tryFp = tf->prevTry;
   stk->args = savedArgs;
   stk->prog = prog;
-  // Safe for GC: slots in [savedArgs - lclCount(prog), savedArgs) were either
-  // initialized/voided by the installing frame or hold valid terms (voidEnum
-  // in interpreter; sEntry/voidOutFrameLocals invariants in JIT).
   stk->sp = savedArgs - lclCount(prog);
   stk->pc = tf->catchPc;
-  // Caller delivers the returned value into the handler's local (RSLT/RTV).
+  return value;
+}
+
+termPo jitUnwindTry(enginePo P, termPo tokTerm, termPo value) {
+  ptrPo savedArgs;
+  tryPo tf = findTryAcrossSegments(P, tokTerm, &savedArgs, Null);
+
+  stackPo stk = P->stk;
+  stk->fp = (framePo)tf;
+  stk->tryFp = tf->prevTry;
+  stk->args = savedArgs;
+  stk->sp = savedArgs;
+  stk->pc = tf->catchPc;
   return value;
 }
 

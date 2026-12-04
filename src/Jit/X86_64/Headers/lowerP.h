@@ -150,6 +150,7 @@ registerMap registerLocals(codeGenPo state, int32 pc);
 void restoreStashedLocals(codeGenPo state, int32 pc);
 localVarPo localSource(codeGenPo state, int32 pc, int32 lx);
 localVarPo localTarget(codeGenPo state, int32 pc, int32 lx);
+logical allStashed(codeGenPo state, int32 pc);
 logical allLocalsStashed(codeGenPo state, int32 pc);
 int32 argSaveCnt(int32 arity);
 

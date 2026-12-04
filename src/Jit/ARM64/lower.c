@@ -108,8 +108,7 @@ static void unwindDivZero(codeGenPo state, int32 pc, int32 livePc, int32 tokVar)
 
   SaveFrameState(state);
   loadRegister(state, X17, localFlex(state, pc, tokVar));
-  getIntVal(jit, X17);
-  invokeIntrinsic(state, pc, livePc, (runtimeFn)findAndUnwindTry, 3,
+  invokeIntrinsic(state, pc, livePc, (runtimeFn)jitUnwindTry, 3,
                   (FlexOp[]){RG(PR), RG(X17), constantFlex(divZeroIndex)}, True, 1, (FlexOp[]){RG(RTV)});
   ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
   br(X16);
@@ -333,9 +332,8 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       escapePo esc = getEscape(escNo);
       assert(arity == escapeArity(esc));
 
-      // Unbox and save try token across the C call.
+      // Save tagged try token across the C call.
       loadRegister(state, X17, localFlex(state, pc, tokVar));
-      getIntVal(jit, X17);
       stp(X17, XZR, PRX(SP, -16));
 
       int32 tgtOff = loadEscapeArguments(state, pc, nextPc, arity, pc + 5);
@@ -356,7 +354,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       cbz_w(X16, escOk);
       {
         SaveFrameState(state);
-        invokeIntrinsic(state, nextPc, nextPc, (runtimeFn)findAndUnwindTry, 3,
+        invokeIntrinsic(state, nextPc, nextPc, (runtimeFn)jitUnwindTry, 3,
                         (FlexOp[]){RG(PR), RG(X17), RG(RTV)}, True, 1, (FlexOp[]){RG(RTV)});
         ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
         br(X16);
@@ -483,15 +481,49 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     }
     case sThrow: {
       int32 insSize = 3;
+      int32 livePc = pc + insSize;
       SaveFrameState(state);
       FlexOp tokSrc = localFlex(state, pc, opand(1));
       FlexOp valSrc = localFlex(state, pc, opand(2));
 
+      assert(allStashed(state, livePc));
       loadRegister(state, X17, tokSrc);
-      getIntVal(jit, X17);
+      loadRegister(state, RTV, valSrc);
 
-      invokeIntrinsic(state, pc, pc + insSize, (runtimeFn)findAndUnwindTry, 3,
-                      (FlexOp[]){RG(PR), RG(X17), valSrc}, True, 1, (FlexOp[]){RG(RTV)});
+      codeLblPo slowPath = newLabel(ctx);
+      codeLblPo found = newLabel(ctx);
+      codeLblPo unwindDone = newLabel(ctx);
+
+      // Fast path: unwind within current stack segment (X0 = tf, X17 = token, RTV = value).
+      ldr(X0, OF(STK, OffsetOf(StackRecord, tryFp)));
+      codeLblPo findLoop = here();
+      cbz(X0, slowPath);
+      ldr(X16, OF(X0, OffsetOf(TryFrame, token)));
+      cmp(X16, RG(X17));
+      beq(found);
+      ldr(X0, OF(X0, OffsetOf(TryFrame, prevTry)));
+      b(findLoop);
+
+      bind(found);
+      codeLblPo unwindLoop = here();
+      cmp(FP, RG(X0));
+      bls(unwindDone);
+      sub(FP, FP, IM(sizeof(StackFrame)));
+      ldr(X16, OF(FP, OffsetOf(StackFrame, args)));
+      tbnz(X16, 0, unwindLoop);
+      mov(AG, RG(X16));
+      b(unwindLoop);
+
+      bind(unwindDone);
+      ldr(X16, OF(X0, OffsetOf(TryFrame, prevTry)));
+      str(X16, OF(STK, OffsetOf(StackRecord, tryFp)));
+      ldr(X16, OF(X0, OffsetOf(TryFrame, catchPc)));
+      br(X16);
+
+      bind(slowPath);
+      jit->freeRegs = dropReg(defltAvailRegSet(), RTV);
+      invokeIntrinsic(state, pc, livePc, (runtimeFn)jitUnwindTry, 3,
+                      (FlexOp[]){RG(PR), RG(X17), RG(RTV)}, True, 1, (FlexOp[]){RG(RTV)});
       ldr(X16, OF(STK, OffsetOf(StackRecord, pc)));
       br(X16);
       RestoreFrameState(state);
