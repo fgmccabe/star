@@ -42,15 +42,9 @@ test.flt_test {
   main:(){}.
   main() {
     showMsg("Package: #(__pkg__)");
-    try {
-      _jit_compile("#(__pkg__)@test_div", 0);
-      _jit_compile("#(__pkg__)@test_coercion", 0);
-      _jit_compile("#(__pkg__)@test_arith", 0);
-
-      test_div();
-      test_coercion();
-      test_arith();
-    } catch { (X:errorCode) do showMsg("error: $(X)") }
+    test_div();
+    test_coercion();
+    test_arith();
   }
 
   public _main:(cons[string]) => integer.

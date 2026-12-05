@@ -24,15 +24,6 @@ test.jt7{
   main:(){}.
   main(){
     assert ~ triggered!;
-    try{
-      _jit_compile("#(__pkg__)@glb",0);
-      _jit_compile("#(__pkg__)@triggered",0);
-      _jit_compile("#(__pkg__)@doGlb",0);
-      _jit_compile("#(__pkg__)@conc",2);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
 
     doGlb();
 

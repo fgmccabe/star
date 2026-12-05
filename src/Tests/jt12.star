@@ -21,23 +21,6 @@ test.jt12{
   main:(){}.
   main(){
     logM(showCons(iota(10)));
-
-    try{
-      _jit_compile("#(__pkg__)@showCons",1);
-      _jit_compile("#(__pkg__)@Γ2@consDisp",3);
-      _jit_compile("#(__pkg__)@iShow",1);
-      _jit_compile("#(__pkg__)@iota",1);
-      _jit_compile("#(__pkg__)@Γ1@io",2);
-      _jit_compile("#(__pkg__)@ieq",2);
-      _jit_compile("#(__pkg__)@ilt",2);
-      _jit_compile("#(__pkg__)@iadd",2);
-      _jit_compile("#(__pkg__)@logM",1);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
-
-    logM(showCons(iota(10)));
     assert showCons(iota(10)) == "[0,1,2,3,4,5,6,7,8,9]"
   }
 

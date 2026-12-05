@@ -18,20 +18,30 @@ void initJit() {
   }
 }
 
-jitCompPo jitContext(methodPo mtd) {
+jitCompPo jitContextWithAssem(methodPo mtd, assemCtxPo ctx, pkgJitPo pkgJit) {
   jitCompPo jitComp = (jitCompPo) allocPool(contextPool);
 
   jitComp->mtd = mtd;
-  jitComp->assemCtx = createCtx();
+  jitComp->assemCtx = ctx;
+  jitComp->pkgJit = pkgJit;
   jitComp->freeRegs = defltAvailRegSet();
   jitComp->minOffset = -stackDelta(mtd);
   jitComp->maxOffset = mtdArity(mtd);
   jitComp->lclCnt = lclCount(mtd);
   jitComp->arity = mtdArity(mtd);
 
+  jitComp->errMsg[0] = '\0';
   jitComp->failed = False;
 
   return jitComp;
+}
+
+jitCompPo jitContext(methodPo mtd) {
+  return jitContextWithAssem(mtd, createCtx(), Null);
+}
+
+void releaseJitContext(jitCompPo jit) {
+  freePool(contextPool, jit);
 }
 
 void clearJitContext(jitCompPo jit) {

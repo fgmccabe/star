@@ -387,6 +387,7 @@ isFunctionType(funType(A,_),Ar) :- is_list(A), length(A,Ar).
 isProcedureType(T) :- deRef(T,Tp), isProcedureType(Tp,_).
 
 isProcedureType(allType(_,T),Ar) :- deRef(T,Tp),isProcedureType(Tp,Ar).
+isProcedureType(constrained(T,_),Ar) :- deRef(T,Tp),isProcedureType(Tp,Ar).
 isProcedureType(prcType(A),Ar) :- is_list(A), length(A,Ar).
 
 isCnsType(Tp,Arg,Rep) :- deRef(Tp,T), isCnsTp(T,Arg,Rep).

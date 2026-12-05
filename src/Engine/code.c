@@ -294,6 +294,8 @@ packagePo createPkg(char* name, char* version) {
   packagePo pkg = (packagePo)allocPool(pkgPool);
   uniCpy((char*)&pkg->packageName, NumberOf(pkg->packageName), name);
   uniCpy((char*)&pkg->version, NumberOf(pkg->version), version);
+  pkg->jitBase = Null;
+  pkg->jitSize = 0;
   hashPut(packages, pkg, pkg);
   return pkg;
 }

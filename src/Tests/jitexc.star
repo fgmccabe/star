@@ -406,43 +406,6 @@ test.jitexc{
 
   main:(){}.
   main(){
-    try{
-      _jit_compile("#(__pkg__)@divPressure", 9);
-      _jit_compile("#(__pkg__)@divBorrowedRcx", 8);
-      _jit_compile("#(__pkg__)@divBorrowedRdx", 8);
-      _jit_compile("#(__pkg__)@regTryDiv", 2);
-      _jit_compile("#(__pkg__)@regTryMod", 2);
-      _jit_compile("#(__pkg__)@throwCode", 2);
-      _jit_compile("#(__pkg__)@catchThrow", 1);
-      _jit_compile("#(__pkg__)@multiPopTry", 1);
-      _jit_compile("#(__pkg__)@deepTry", 3);
-      _jit_compile("#(__pkg__)@fiberThrowBody", 3);
-      _jit_compile("#(__pkg__)@fiberThrowCheck", 1);
-      _jit_compile("#(__pkg__)@cancelFiber", 1);
-      _jit_compile("#(__pkg__)@cancelCheck", 2);
-      _jit_compile("#(__pkg__)@rsxExact", 1);
-      _jit_compile("#(__pkg__)@escXR10", 6);
-      _jit_compile("#(__pkg__)@escXR10Throw", 6);
-      _jit_compile("#(__pkg__)@escXCallee", 2);
-      _jit_compile("#(__pkg__)@escXCallerLive", 3);
-      _jit_compile("#(__pkg__)@escNonThrow", 2);
-      _jit_compile("#(__pkg__)@fabsLive", 7);
-      _jit_compile("#(__pkg__)@makeAdder", 1);
-      _jit_compile("#(__pkg__)@ocallPressure", 7);
-      _jit_compile("#(__pkg__)@rot7", 8);
-      _jit_compile("#(__pkg__)@rotZeroFree", 10);
-      _jit_compile("#(__pkg__)@rotZeroFree12", 13);
-      _jit_compile("#(__pkg__)@fmodGc", 3);
-      _jit_compile("#(__pkg__)@tryZeroFree", 7);
-      _jit_compile("#(__pkg__)@tryOneFreeRegTok", 7);
-      _jit_compile("#(__pkg__)@throwExprPrec", 1);
-      _jit_compile("#(__pkg__)@wideCallee", 16);
-      _jit_compile("#(__pkg__)@deepWideTry", 3);
-      _jit_compile("#(__pkg__)@fltNanCheck", 1)
-    } catch {
-      (_:errorCode) do { assert .false }
-    };
-
     -- Normal high-pressure div/mod: T1=3, T2=7, T3=11, sum=21; Q=21/4=5, R=21%5=1
     -- total = (1+2+3+4+5+6+4+5) + (3+7+11) + 5 + 1 = 30 + 21 + 6 = 57
     try{

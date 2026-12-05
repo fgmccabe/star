@@ -13,7 +13,6 @@
 	    "test.e1": "compile",
 	    "test.e2": "compile",
 	    "test.lftap4": "run",
-	    "test.prcraise": "compile",
 	    "test.rc3": "compile",
 	    "test.stats": "compile",
 	    "test.w": "run",

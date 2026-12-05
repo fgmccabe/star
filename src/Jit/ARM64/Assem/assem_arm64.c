@@ -253,7 +253,7 @@ void bics_(uint1 w, armReg Rd, armReg Rn, FlexOp S2, assemCtxPo ctx) {
 }
 
 void bl_(codeLblPo lbl, assemCtxPo ctx) {
-  TRACE(outMsg(logFile,"blr %E\n%_",lbl));
+  TRACE(outMsg(logFile,"bl %E\n%_",lbl));
   encodeBranchImm(1, lbl, ctx);
 }
 

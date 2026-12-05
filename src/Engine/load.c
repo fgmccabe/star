@@ -49,7 +49,7 @@ static retCode ldPackage(packagePo pkg, char* errorMsg, long msgSize, pickupPkg 
       if (fileStatus(file) == Ok) {
         skipShellPreamble(O_FILE(file));
 
-        PackageRec lddPkg;
+        PackageRec lddPkg = {0};
         strBufferPo sigBuffer = newStringBuffer();
 
         if ((ret = isLookingAt(file, stringSig)) == Ok)
@@ -96,8 +96,20 @@ static retCode ldPackage(packagePo pkg, char* errorMsg, long msgSize, pickupPkg 
             if (ret == Ok)
               ret = skipEncoded(O_IO(sigBuffer), errorMsg, msgSize); // Skip local declarations
 
-            if (ret == Ok)
-              ret = loadDefs(O_IO(sigBuffer), markLoaded(lddPkg.packageName, lddPkg.version), errorMsg, msgSize);
+            if (ret == Ok) {
+              ret = loadDefs(O_IO(sigBuffer), &lddPkg, errorMsg, msgSize);
+              if (ret == Ok) {
+                packagePo loaded = markLoaded(lddPkg.packageName, lddPkg.version);
+                if (loaded == Null) {
+                  strMsg(errorMsg, msgSize, "package %P version conflict", &lddPkg);
+                  ret = Error;
+                } else if (lddPkg.jitBase != Null) {
+                  assert(loaded->jitBase == Null);
+                  loaded->jitBase = lddPkg.jitBase;
+                  loaded->jitSize = lddPkg.jitSize;
+                }
+              }
+            }
           }
           closeIo(O_IO(sigBuffer));
         }
@@ -138,7 +150,7 @@ retCode installPackage(char* pkgText, long pkgTxtLen, char* errorMsg, long msgSi
   strBufferPo inBuff = newReadStringBuffer(pkgText, pkgTxtLen);
 
   retCode ret;
-  PackageRec lddPkg;
+  PackageRec lddPkg = {0};
   strBufferPo sigBuffer = newStringBuffer();
 
   if ((ret = isLookingAt(O_IO(inBuff), "s")) == Ok)
@@ -152,22 +164,43 @@ retCode installPackage(char* pkgText, long pkgTxtLen, char* errorMsg, long msgSi
     if (isLookingAt(pkgIn, pkgSig) == Ok)
       ret = decodePkgName(pkgIn, &lddPkg, errorMsg, msgSize);
 
-    if (ret == Ok && !isLoadedPackage(&lddPkg)) {
-      ret = decodeImportsSig(sigBuffer, errorMsg, msgSize, pickup, cl);
-
-      if (ret == Ok)
-        ret = skipEncoded(pkgIn, errorMsg, msgSize); // Skip export declarations
-
-      if (ret == Ok)
-        ret = skipEncoded(pkgIn, errorMsg, msgSize); // Skip local declarations
-
-      if (ret == Ok)
-        ret = loadDefs(pkgIn, markLoaded(lddPkg.packageName, lddPkg.version), errorMsg, msgSize);
-    }
+    if (ret == Ok) {
+      char* version = loadedVersion(lddPkg.packageName);
+      if (version != NULL) {
+        if (!compatiblVersion(lddPkg.version, version)) {
+          strMsg(errorMsg, msgSize, "invalid version of package already loaded: %P, version %s expected", &lddPkg,
+                 version);
+          ret = Error;
+        }
 #ifdef TRACEPKG
-    else if (tracePkg >= generalTracing)
-      logMsg(logFile, "package %P already installed", &lddPkg);
+        else if (tracePkg >= generalTracing)
+          logMsg(logFile, "package %P already installed", &lddPkg);
 #endif
+      } else {
+        ret = decodeImportsSig(sigBuffer, errorMsg, msgSize, pickup, cl);
+
+        if (ret == Ok)
+          ret = skipEncoded(pkgIn, errorMsg, msgSize); // Skip export declarations
+
+        if (ret == Ok)
+          ret = skipEncoded(pkgIn, errorMsg, msgSize); // Skip local declarations
+
+        if (ret == Ok) {
+          ret = loadDefs(pkgIn, &lddPkg, errorMsg, msgSize);
+          if (ret == Ok) {
+            packagePo loaded = markLoaded(lddPkg.packageName, lddPkg.version);
+            if (loaded == Null) {
+              strMsg(errorMsg, msgSize, "package %P version conflict", &lddPkg);
+              ret = Error;
+            } else if (lddPkg.jitBase != Null) {
+              assert(loaded->jitBase == Null);
+              loaded->jitBase = lddPkg.jitBase;
+              loaded->jitSize = lddPkg.jitSize;
+            }
+          }
+        }
+      }
+    }
   }
 
   closeIo(O_IO(inBuff));
@@ -205,7 +238,7 @@ static retCode decodeImportsSig(strBufferPo sigBuffer, char* errorMsg, long msgL
         ret = skipEncoded(in, errorMsg, msgLen); // Move over the tuple constructor
       integer ix = 0;
       while (ix++ < len) {
-        PackageRec lddPkg;
+        PackageRec lddPkg = {0};
 
         if (ret == Ok)
           ret = decodePkgName(in, &lddPkg, errorMsg, msgLen);
@@ -229,6 +262,8 @@ static retCode decodeImportsSig(strBufferPo sigBuffer, char* errorMsg, long msgL
 }
 
 retCode decodePkgName(ioPo in, packagePo pkg, char* errorMsg, integer msgLen) {
+  pkg->jitBase = Null;
+  pkg->jitSize = 0;
   if (isLookingAt(in, "n2o2\1pkg\1s") == Ok) {
     strBufferPo pkgB = fixedStringBuffer(pkg->packageName, NumberOf(pkg->packageName));
     strBufferPo vrB = fixedStringBuffer(pkg->version, NumberOf(pkg->version));
@@ -273,19 +308,31 @@ retCode loadDefs(ioPo in, packagePo owner, char* errorMsg, long msgLen) {
   int32 count;
   if (decodeTplCount(in, &count, errorMsg, msgLen) == Ok) {
     retCode ret = Ok;
+#ifndef NOJIT
+    arrayPo pkgMethods = allocArray(sizeof(methodPo), 32, True);
+#else
+    arrayPo pkgMethods = Null;
+#endif
 
     for (int32 ix = 0; ret == Ok && ix < count; ix++) {
       if (isLookingAt(in, codePreamble) == Ok)
-        ret = loadCode(in, owner, errorMsg, msgLen);
+        ret = loadCode(in, owner, pkgMethods, errorMsg, msgLen);
       else if (isLookingAt(in, typePreamble) == Ok)
         ret = loadType(in, owner, errorMsg, msgLen);
       else if (isLookingAt(in, structPreamble) == Ok || isLookingAt(in, consPreamble) == Ok)
         ret = loadCtor(in, owner, errorMsg, msgLen);
       else {
         strMsg(errorMsg, msgLen, "invalid code stream");
-        return Error;
+        ret = Error;
       }
     }
+
+#ifndef NOJIT
+    if (ret == Ok && jitOnLoad && arrayCount(pkgMethods) > 0) {
+      ret = jitPackage(owner, pkgMethods, errorMsg, msgLen);
+    }
+    eraseArray(pkgMethods, Null, Null);
+#endif
     return ret;
   }
   else

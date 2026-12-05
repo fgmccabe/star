@@ -25,21 +25,6 @@ test.jt5{
     assert lift(B,dbl) == .some(6);
     assert lift(lift(B,dbl),dbl) == .some(12);
 
-    try{
-      _jit_compile("#(__pkg__)@lift",2);
-      _jit_compile("#(__pkg__)@dbl",1);
-      _jit_compile("#(__pkg__)@dbl^",2);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
-
-    show "lift A=$(lift(A,dbl))";
-    show "lift B=$(lift(B,dbl))";
-
-    assert lift(B,dbl) == .some(6);
-    assert lift(lift(B,dbl),dbl) == .some(12);
-
     valis 0
   }
 

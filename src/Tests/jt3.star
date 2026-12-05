@@ -9,16 +9,6 @@ test.jt3{
   main:(string,string)=>integer.
   main(A,B) => valof{
     showMsg(conc(A,B));
-
-    try{
-      _jit_compile("#(__pkg__)@conc",2);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
-
-    showMsg(conc(A,B));
-    
     assert conc("hello","there")=="hellothere";
     valis 0
   }

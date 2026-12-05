@@ -42,21 +42,6 @@ test.jt14{
   main(){
     (Itree,Stree) = splits(.node(.node(.empty,(1,"a"),.empty),(2,"b"),.empty));
     show dispTree(Itree,dInt);
-
-    try{
-      _jit_compile("#(__pkg__)@dispTree",2);
-      _jit_compile("#(__pkg__)@splits",1);
-      _jit_compile("#(__pkg__)@Γ_1@spl",2);
-      _jit_compile("#(__pkg__)@dInt",1);
-      _jit_compile("#(__pkg__)@dInt^",2);
-      _jit_compile("#(__pkg__)@Γ_0@dTree",2);
-      _jit_compile("#(__pkg__)@concat",2);
-      _jit_compile("#(__pkg__)@conc",2);
-      _jit_compile("#(__pkg__)@logM",1);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
     logM(dispTree(Itree,dInt));
 
     logM(dispTree(splits(.node(.node(.empty,(1,"a"),.empty),(2,"b"),.empty)).0,dInt));

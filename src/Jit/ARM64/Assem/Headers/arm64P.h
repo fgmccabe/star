@@ -74,7 +74,7 @@ void encodeSve(assemCtxPo ctx);
 #define sxt_bt(X,S) (((X)&0xffffu)<<(S))
 #define snt_bt(X,S) (((X)&0x1ffffu)<<(S))
 #define ntn_bt(X,S) (((X)&0x7ffffu)<<(S))
-#define tsx_bt(X,S) (((X)&0x7ffffffu)<<(S))
+#define tsx_bt(X,S) (((X)&0x3ffffffu)<<(S))
 
 static inline logical is12bit(integer vl){
   return (vl&0xfffu)==vl;

@@ -36,6 +36,13 @@ typedef struct lbl_ref {
   integer pc;
 } AssemLblRefRecord;
 
+typedef struct reloc_entry {
+  relocUpdater updater;
+  integer pc;
+  codeLblPo lbl;
+  void* target;
+} AssemRelocRecord;
+
 static char *regNames[] = {
   "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
   "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"
@@ -87,21 +94,35 @@ void initAssem() {
   }
 }
 
-assemCtxPo createCtx() {
+assemCtxPo createCtxWithSize(uint32 initSize) {
   initAssem();
 
+  if (initSize < 16)
+    initSize = 16;
+
   assemCtxPo ctx = (assemCtxPo)allocPool(asmPool);
-  ctx->bytes = malloc(1024);
-  ctx->size = 1024;
+  ctx->bytes = malloc(initSize);
+  if (ctx->bytes == Null)
+    syserr("Could not allocate buffer for code generation");
+  ctx->size = initSize;
   ctx->pc = 0;
+  ctx->lblCnt = 0;
   ctx->labels = allocArray(sizeof(codeLblPo), 16, True);
+  ctx->relocs = Null;
 
   clearCodeCtxMaps(ctx);
   return ctx;
 }
 
+assemCtxPo createCtx() {
+  return createCtxWithSize(1024);
+}
+
 void discardCtx(assemCtxPo ctx) {
   cleanupLabels(ctx);
+  if (ctx->relocs != Null) {
+    ctx->relocs = eraseArray(ctx->relocs, NULL, NULL);
+  }
   if (ctx->bytes != Null) {
     free(ctx->bytes);
     ctx->bytes = Null;
@@ -113,15 +134,29 @@ uint32 currentPc(assemCtxPo ctx) {
   return ctx->pc;
 }
 
-retCode clearLbl(codeLblPo lbl) {
-  check(isLabelDefined(lbl), "label not defined");
+void alignCode(assemCtxPo ctx, uint32 align) {
+  assert(align >= 1 && (align & (align - 1)) == 0);
+  while ((ctx->pc & (align - 1)) != 0) {
+    emitU8(ctx, NOP);
+  }
+}
+
+static retCode clearLbl(codeLblPo lbl) {
   if (lbl->refs != Null)
     lbl->refs = eraseArray(lbl->refs, NULL, NULL);
+  freePool(lblPool, lbl);
   return Ok;
 }
 
-retCode clrLblProc(void *l, int32 ix, void *cl) {
-  return clearLbl(*(codeLblPo*) l);
+static retCode clrLblProc(void *l, int32 ix, void *cl) {
+  return clearLbl(*(codeLblPo*)l);
+}
+
+static retCode verifyLblDefined(void *l, int32 ix, void *cl) {
+  codeLblPo lbl = *(codeLblPo*)l;
+  if (!isLabelDefined(lbl))
+    syserr("undefined label in code generation");
+  return Ok;
 }
 
 retCode cleanupLabels(assemCtxPo ctx) {
@@ -182,7 +217,31 @@ retCode addLabelReference(assemCtxPo ctx, codeLblPo lbl, integer pc, lblRefUpdat
     lbl->refs = allocArray(sizeof(AssemLblRefRecord), 4, True);
   }
   AssemLblRefRecord ref = {.updater = updater, .pc = pc};
-  return appendEntry(lbl->refs, &ref);
+  return appendEntry(lbl->refs, &ref) >= 0 ? Ok : Space;
+}
+
+typedef struct {
+  void* base;
+  uint32 codeSize;
+} RelocApplyCtx;
+
+retCode addRelocation(assemCtxPo ctx, integer pc, codeLblPo lbl, void* target, relocUpdater updater) {
+  assert(updater != Null);
+  if (ctx->relocs == Null) {
+    ctx->relocs = allocArray(sizeof(AssemRelocRecord), 16, True);
+  }
+  AssemRelocRecord rel = {.updater = updater, .pc = pc, .lbl = lbl, .target = target};
+  return appendEntry(ctx->relocs, &rel) >= 0 ? Ok : Space;
+}
+
+static retCode applyRelocEntry(void* entry, int32 ix, void* cl) {
+  AssemRelocRecord* rel = (AssemRelocRecord*)entry;
+  RelocApplyCtx* rctx = (RelocApplyCtx*)cl;
+  if (rel->pc < 0 || rel->pc >= (integer)rctx->codeSize)
+    syserr("relocation pc out of bounds");
+  if (rel->lbl != Null && !isLabelDefined(rel->lbl))
+    syserr("relocation references undefined label");
+  return rel->updater(rctx->base, rel->pc, rel->lbl, rel->target);
 }
 
 logical isLabelDefined(codeLblPo lbl) {
@@ -203,9 +262,9 @@ void labelConst(codeLblPo lbl, assemCtxPo ctx) {
 void labelDisp32(assemCtxPo ctx, codeLblPo lbl, integer pc) {
   check(readCtxAtPc(ctx, pc) == UNDEF_LBL_LANDING_PAD, "bad label reference");
 
-  uint32 delta = (uint32)((integer)labelTgt(lbl) - (pc + PLATFORM_PC_DELTA));
+  integer delta = (integer)labelTgt(lbl) - (pc + PLATFORM_PC_DELTA);
   if (isI32(delta)) {
-    updateU32(ctx, pc, delta);
+    updateU32(ctx, pc, (uint32)delta);
   }
   else {
     check(False, "adjusted displacement too large");
@@ -290,43 +349,57 @@ logical isI32(int64 x) {
 }
 
 jittedCode createCode(assemCtxPo ctx) {
+  if (ctx->pc == 0)
+    syserr("cannot create empty JIT code block");
+
+  if (ctx->labels != Null)
+    processArray(ctx->labels, verifyLblDefined, Null);
+
   extern int errno;
   errno = 0;
   void* code = mmap(Null, ctx->pc, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
 
-  switch (errno) {
-  case 0:
-    break;
-  default:
-  case EACCES:
-    syserr("could not allocate JIT memory");
-
-  case EBADF:
-    syserr("The fd argument is not a valid open file descriptor");
-
-  case EINVAL:
-    syserr("flags includes bits that are not part of any valid flags value.");
-
-  case ENXIO:
-    syserr("Addresses in the specified range are invalid for fd.");
-
-  case EOVERFLOW:
-    syserr("Addresses in the specified range exceed the maximum offset set for fd.");
+  if (code == MAP_FAILED) {
+    switch (errno) {
+    case EACCES:
+      syserr("could not allocate JIT memory");
+    case EBADF:
+      syserr("The fd argument is not a valid open file descriptor");
+    case EINVAL:
+      syserr("flags includes bits that are not part of any valid flags value.");
+    case ENOMEM:
+      syserr("out of memory allocating JIT code");
+    case ENXIO:
+      syserr("Addresses in the specified range are invalid for fd.");
+    case EOVERFLOW:
+      syserr("Addresses in the specified range exceed the maximum offset set for fd.");
+    default:
+      syserr("could not allocate JIT memory");
+    }
   }
   memcpy(code, ctx->bytes, ctx->pc);
 
-  switch (mprotect(code, ctx->pc, PROT_READ | PROT_EXEC)) {
-  case 0:
-    break;
-  case EACCES:
-    syserr(
-      "The requested protection conflicts with the access permissions of the process on the specified address range");
-  case EINVAL:
-    syserr("addr is not a multiple of the page size (i.e. addr is not page-aligned).");
-  case ENOMEM:
-    syserr("The specified address range is outside of the address range of the process or includes an unmapped page");
-  case ENOTSUP:
-    syserr("The combination of accesses requested in prot is not supported.");
+  if (ctx->relocs != Null) {
+    RelocApplyCtx rctx = {.base = code, .codeSize = ctx->pc};
+    if (processArray(ctx->relocs, applyRelocEntry, &rctx) != Ok)
+      syserr("failed to apply JIT relocation");
+    ctx->relocs = eraseArray(ctx->relocs, NULL, NULL);
+  }
+
+  if (mprotect(code, ctx->pc, PROT_READ | PROT_EXEC) != 0) {
+    switch (errno) {
+    case EACCES:
+      syserr(
+        "The requested protection conflicts with the access permissions of the process on the specified address range");
+    case EINVAL:
+      syserr("addr is not a multiple of the page size (i.e. addr is not page-aligned).");
+    case ENOMEM:
+      syserr("The specified address range is outside of the address range of the process or includes an unmapped page");
+    case ENOTSUP:
+      syserr("The combination of accesses requested in prot is not supported.");
+    default:
+      syserr("mprotect failed on JIT code");
+    }
   }
 
   free(ctx->bytes);

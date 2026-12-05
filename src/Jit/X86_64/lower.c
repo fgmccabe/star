@@ -368,6 +368,17 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       methodPo callee = labelMtd(tgt);
 
       int32 argPnt = loadArguments(state, nextPc, pc + 3, arity);
+      codeLblPo pkgEntry = lookupPkgEntryLabel(jit, tgt);
+      if (pkgEntry != Null) {
+        pushFrme(state, pc, argPnt);
+        codeLblPo rtn = newLabel(ctx);
+        lea(RG(LR), LB(rtn));
+        jmp(LB(pkgEntry));
+        bind(rtn);
+        dropArguments(state, nextPc, argPnt);
+        pc = nextPc;
+        continue;
+      }
 
       if (callee != Null && hasJitCode(callee)) {
         jittedCode jitted = jitCode(callee);
@@ -423,14 +434,18 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       bind(haveMtd);
       mcRegister lamReg = X16;
       int32 argPnt = loadLambdaArguments(state, pc, nextPc, pc + 3, numArgs, lamVar, lamReg) - 1;
-      pushFrme(state, pc, argPnt);
       ldr(X0, OF(lamReg, OffsetOf(ClosureRecord, free)));
-      ldr(lamReg, OF(lamReg, OffsetOf(ClosureRecord, lbl))); // Pick up the label
-      // pick up the pointer to the method
+      ldr(lamReg, OF(lamReg, OffsetOf(ClosureRecord, lbl)));
       ldr(lamReg, OF(lamReg, OffsetOf(LblRecord, mtd)));
-
-      // Pick up the jit code itself
+      codeLblPo noMtd = newLabel(ctx);
+      codeLblPo haveCode = newLabel(ctx);
+      cbz(lamReg, noMtd);
       ldr(X16, OF(lamReg, OffsetOf(MethodRec, jit.code)));
+      cbnz(X16, haveCode);
+      bind(noMtd);
+      bailOut(state, pc, undefinedCode);
+      bind(haveCode);
+      pushFrme(state, pc, argPnt);
       blr(X16);
       dropArguments(state, pc + insSize, argPnt);
       pc = nextPc;
@@ -453,6 +468,15 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
 
       int32 argPc = pc + 3;
       int32 tgtOff = overrideArguments(state, defaultArgRegs(), argPc, arity);
+      codeLblPo pkgEntry = lookupPkgEntryLabel(jit, tgt);
+      if (pkgEntry != Null) {
+        adjustAG(state, pc, tgtOff);
+        mov(BS(STK, OffsetOf(StackRecord, args)), RG(AG));
+        mov(RG(LR), BS(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
+        jmp(LB(pkgEntry));
+        pc = nextPc;
+        continue;
+      }
 
       if (callee != Null && hasJitCode(callee)) {
         jittedCode jitted = jitCode(callee);
@@ -510,8 +534,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       mcRegister lamReg = X0;
       int32 tgtOff = overrideArgumentsAnd(state, lambdaArgRegs(), argPc, numArgs, lam, lamReg) - 1;
 
-      ldr(X16, OF(lamReg, OffsetOf(ClosureRecord, lbl))); // Pick up the label
-      // pick up the pointer to the method
+      ldr(X16, OF(lamReg, OffsetOf(ClosureRecord, lbl)));
       ldr(X16, OF(X16, OffsetOf(LblRecord, mtd)));
       // the free vars overwrite lamReg, so this has to come after the label is extracted
       ldr(X0, OF(lamReg, OffsetOf(ClosureRecord, free)));

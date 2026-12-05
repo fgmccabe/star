@@ -45,6 +45,8 @@ retCode dispPkgNm(ioPo f, void *data, long depth, long precision, logical alt){
 }
 
 retCode parsePkg(char *text,integer len,packagePo p){
+  p->jitBase = Null;
+  p->jitSize = 0;
   integer colonP = uniIndexOf(text,len,0,':');
   if(colonP>0){
     tryRet(uniNCpy(p->packageName,NumberOf(p->packageName),text,colonP));

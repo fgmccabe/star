@@ -47,21 +47,6 @@ test.jt11{
   main:(){}.
   main(){
     logM(_int2str(adder(0,10)));
-
-    try{
-      _jit_compile("#(__pkg__)@add",2);
-      _jit_compile("#(__pkg__)@adder",2);
-      _jit_compile("#(__pkg__)@conc",2);
-      _jit_compile("#(__pkg__)@genr",2);
-      _jit_compile("#(__pkg__)@logM",1);
-      _jit_compile("#(__pkg__)@lt",2);
-      _jit_compile("#(__pkg__)@λ1",3);
-    } catch {
-      | .eNOPERM do logM("JIT not enabled")
-      | Cde do logM(_stringOf(Cde,0))
-    };
-
-    logM(_int2str(adder(0,10)));
   }
 
   conc:(string,string)=>string.

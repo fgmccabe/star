@@ -334,8 +334,6 @@ escape(_stackTrace, func(/**/, strng), "Print a stack trace")
 escape(_gc,throws(int, unit, ERR), "Force invokation of gc")
 escape(_break, proc(strng), "break")
 
-escape(_jit_compile,throws(strng int, unit, ERR),"Jit compile function")
-
 #undef io
 #undef ERR
 #undef option

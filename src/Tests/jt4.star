@@ -15,15 +15,6 @@ test.jt4{
     show L;
 
     show conc(L,M);
-
-    try{
-      _jit_compile("#(__pkg__)@conc",2);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
-
-    show conc(L,M);
   }
 
   asInt:(string)=>integer.

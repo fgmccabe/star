@@ -11,12 +11,15 @@
 #include "code.h"
 #include "infra.h"
 
+typedef struct pkg_jit_ *pkgJitPo;
+
 typedef struct jit_compiler_ {
   methodPo mtd;
   int32 arity;
   int32 lclCnt;
   registerMap freeRegs;
   assemCtxPo assemCtx;
+  pkgJitPo pkgJit;
   int32 minOffset;
   int32 maxOffset;
   char errMsg[MAXLINE];
@@ -26,7 +29,10 @@ typedef struct jit_compiler_ {
 assemCtxPo assemCtx(jitCompPo jitCtx);
 
 jitCompPo jitContext(methodPo mtd);
+jitCompPo jitContextWithAssem(methodPo mtd, assemCtxPo ctx, pkgJitPo pkgJit);
 void clearJitContext(jitCompPo ctx);
+void releaseJitContext(jitCompPo ctx);
+codeLblPo lookupPkgEntryLabel(jitCompPo jit, labelPo tgt);
 
 jittedCode createCode(assemCtxPo ctx);
 

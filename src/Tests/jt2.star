@@ -15,13 +15,6 @@ test.jt2{
     t1 = timer_finish(timer!)::float;
     showMsg("Fib of $(V) is $(F1)");
 
-    try{
-      _jit_compile("#(__pkg__)@fib",1);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
-
     timer2 = ref timer_start(V*V, "jit fib");
     F2 = fib(V);
     t2 = timer_finish(timer2!)::float;

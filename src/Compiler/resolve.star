@@ -546,17 +546,27 @@ star.compiler.resolve{
   resolveRef(C,DArg,Args,_,St) default => (C,[DArg,..Args],St).
 
   overApply(_,OverOp,[],_) => OverOp.
-  overApply(Lc,OverOp,Args,Tp) where ~ _ ?= isFunType(Tp) =>
+  overApply(Lc,OverOp,Args,Tp) where (ArgTps,ResTp) ?= isFunType(deRef(Tp)) =>
+    curryFun(Lc,OverOp,Args,ArgTps,ResTp).
+  overApply(Lc,OverOp,Args,Tp) where ArgTps ?= isPrType(Tp) =>
+    curryPrc(Lc,OverOp,Args,ArgTps).
+  overApply(Lc,OverOp,Args,Tp) default =>
     .apply(Lc,OverOp,Args,Tp).
-  overApply(Lc,OverOp,Args,Tp) =>
-    curryOver(Lc,OverOp,Args,Tp).
 
-  curryOver(Lc,OverOp,Args,Tp) where ArgTps ?= funTypeArg(Tp) => valof{
+  curryFun(Lc,OverOp,Args,ArgTps,ResTp) => valof{
     Vrs = { .vr(Lc,genSym("A"),ArgTp) | ArgTp in ArgTps};
     NArgs = Args++Vrs;
     valis .lambda(Lc,lambdaLbl(Lc),
-      .eqn(Lc,Vrs,.none,.apply(Lc,OverOp,NArgs,Tp)),
-      funcType(ArgTps,Tp))
+      .eqn(Lc,Vrs,.none,.apply(Lc,OverOp,NArgs,ResTp)),
+      funcType(ArgTps,ResTp))
+  }
+
+  curryPrc(Lc,OverOp,Args,ArgTps) => valof{
+    Vrs = { .vr(Lc,genSym("A"),ArgTp) | ArgTp in ArgTps};
+    NArgs = Args++Vrs;
+    valis .prc(Lc,lambdaLbl(Lc),
+      .prle(Lc,Vrs,.none,.doExp(Lc,.apply(Lc,OverOp,NArgs,.voidType))),
+      procType(ArgTps))
   }
 
   implementation resolve[canonAction] => {

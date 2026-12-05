@@ -195,10 +195,14 @@ void encodeBranch(uint8 opc, uint8 op2, uint8 op3, armReg Rn, uint8 op4, assemCt
 
 static void updateBImm(assemCtxPo ctx, codeLblPo lbl, integer pc) {
   assert(isLabelDefined(lbl));
-  uint32 delta = (uint32) ((integer) labelTgt(lbl) - pc);
+  integer delta = (integer) labelTgt(lbl) - pc;
+  assert((delta & 3) == 0);
+  integer deltaWords = delta >> 2;
+  if (deltaWords < -(1 << 25) || deltaWords >= (1 << 25))
+    syserr("branch target out of range");
   uint32 oldIns = readCtxAtPc(ctx, pc);
   uint32 newIns =
-    six_bt((oldIns >> 26), 26) | tsx_bt(delta >> 2, 0);
+    six_bt((oldIns >> 26), 26) | tsx_bt((uint32) deltaWords, 0);
   updateU32(ctx, pc, newIns);
 }
 
@@ -208,8 +212,11 @@ void encodeBranchImm(uint1 op, codeLblPo lbl, assemCtxPo ctx) {
     emitU32(ctx, one_bt(op, 31) | fiv_bt(5, 26)); // The rest of the instruction
   } else {
     integer delta = lblDeltaRef(ctx, lbl);
-    check(absolute(delta >> 2) < (1 << 26), "label out of range");
-    uint32 ins = one_bt(op, 31) | fiv_bt(0x5, 26) | tsx_bt(((uint32) delta) >> 2, 0);
+    assert((delta & 3) == 0);
+    integer deltaWords = delta >> 2;
+    if (deltaWords < -(1 << 25) || deltaWords >= (1 << 25))
+      syserr("branch target out of range");
+    uint32 ins = one_bt(op, 31) | fiv_bt(0x5, 26) | tsx_bt((uint32) deltaWords, 0);
     emitU32(ctx, ins);
   }
 }

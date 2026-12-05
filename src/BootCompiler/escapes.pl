@@ -237,7 +237,6 @@ escapeType("_shell",constrained(funType([type("string"),tpExp(tpFun("cons",1),ty
 escapeType("_stackTrace",funType([],type("string"))).
 escapeType("_gc",constrained(funType([type("integer")],tplType([])),raises(type("errorCode")))).
 escapeType("_break",prcType([type("string")])).
-escapeType("_jit_compile",constrained(funType([type("string"),type("integer")],tplType([])),raises(type("errorCode")))).
 
 
 isEscape("_exit").
@@ -475,5 +474,4 @@ isEscape("_shell").
 isEscape("_stackTrace").
 isEscape("_gc").
 isEscape("_break").
-isEscape("_jit_compile").
 

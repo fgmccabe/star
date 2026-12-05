@@ -338,9 +338,14 @@ overloadLambda(Lc,Lbl,[],prle(Lc,Args,G,Exp),Tp,Dict,Opts,St,Stx,
   overloadTerm(Args,RDict,Opts,St,St0,RArgs),
   overloadGuard(G,RDict,Opts,St0,St1,RG),
   overloadAction(Exp,RDict,Opts,St1,Stx,RExp).
-overloadLambda(Lc,Lbl,Cx,Eqn,Tp,Dict,Opts,Stx,Stx,lambda(Lc,Lbl,[],OEqn,Tp)) :-
+overloadLambda(Lc,Lbl,Cx,rule(RLc,Args,G,Exp),Tp,Dict,Opts,Stx,Stx,
+	       lambda(Lc,Lbl,[],OEqn,Tp)) :-!,
   defineCVars(Lc,Cx,Dict,CVars,FDict),
-  overloadEquation(CVars,Eqn,FDict,Opts,OEqn).
+  overloadEquation(CVars,rule(RLc,Args,G,Exp),FDict,Opts,OEqn).
+overloadLambda(Lc,Lbl,Cx,prle(RLc,Args,G,Act),Tp,Dict,Opts,Stx,Stx,
+	       lambda(Lc,Lbl,[],ORle,Tp)) :-
+  defineCVars(Lc,Cx,Dict,CVars,FDict),
+  overloadRule(CVars,prle(RLc,Args,G,Act),FDict,Opts,ORle).
 					      
 overloadLet(Lc,Decls,Defs,Bound,RR,Dict,Opts,St,Stx,RDefs,RBound) :-
   declareAllDecls(Decls,Lc,Dict,RDict),
@@ -494,13 +499,24 @@ overApply(Lc,OverOp,Args,Tp,Make,Lam) :-
 makeApply(Lc,Op,Args,Tp,apply(Lc,Op,tple(Lc,Args),Tp)).
 
 curryOver(Lc,OverOp,Cx,Tp,Make,
-    lambda(Lc,Lbl,[],rule(Lc,tple(Lc,Args),none,
-			  Call),funType(ArTps,Tp))) :-
+    lambda(Lc,Lbl,[],prle(Lc,tple(Lc,Args),none,
+			  doExp(Lc,Call)),prcType(ArTps))) :-
+  isProcedureType(Tp),!,
   progArgTypes(Tp,ArTps),
   genVrs(ArTps,Lc,Args),
   concat(Cx,Args,NArgs),
   lcPk(Lc,Path),
-  call(Make,Lc,OverOp,NArgs,Tp,Call),
+  call(Make,Lc,OverOp,NArgs,voidType,Call),
+  lambdaLbl(Path,"curry",Lbl).
+curryOver(Lc,OverOp,Cx,Tp,Make,
+    lambda(Lc,Lbl,[],rule(Lc,tple(Lc,Args),none,
+			  Call),funType(ArTps,ResTp))) :-
+  progArgTypes(Tp,ArTps),
+  funResType(Tp,ResTp),
+  genVrs(ArTps,Lc,Args),
+  concat(Cx,Args,NArgs),
+  lcPk(Lc,Path),
+  call(Make,Lc,OverOp,NArgs,ResTp,Call),
   lambdaLbl(Path,"curry",Lbl).
 
 genVrs([],_,[]).

@@ -1741,6 +1741,15 @@ void emitCallInvoke(codeGenPo state, int32 pc, int32 nextPc, int32 key, int32 ar
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
   labelPo tgt = C_LBL(getConstant(key));
+  codeLblPo pkgEntry = lookupPkgEntryLabel(jit, tgt);
+
+  if (pkgEntry != Null) {
+    pushFrme(state, pc, argPnt, X17);
+    bl(pkgEntry);
+    dropArguments(state, nextPc);
+    return;
+  }
+
   methodPo callee = labelMtd(tgt);
 
   if (callee != Null && hasJitCode(callee)) {
@@ -1775,6 +1784,16 @@ void emitTCallInvoke(codeGenPo state, int32 pc, int32 key, int32 tgtOff) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
   labelPo tgt = C_LBL(getConstant(key));
+  codeLblPo pkgEntry = lookupPkgEntryLabel(jit, tgt);
+
+  if (pkgEntry != Null) {
+    adjustAG(state, pc, tgtOff, X17);
+    str(AG, OF(STK, OffsetOf(StackRecord, args)));
+    ldr(LR, OF(FP, OffsetOf(StackFrame, link) - (int32)sizeof(StackFrame)));
+    b(pkgEntry);
+    return;
+  }
+
   methodPo callee = labelMtd(tgt);
 
   if (callee != Null && hasJitCode(callee)) {
@@ -1810,14 +1829,18 @@ void emitTCallInvoke(codeGenPo state, int32 pc, int32 key, int32 tgtOff) {
 void emitOCallInvoke(codeGenPo state, int32 pc, int32 nextPc, armReg lamReg, int32 argPnt) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
-  pushFrme(state, pc, argPnt, X16);
+  ldr(X16, OF(lamReg, OffsetOf(ClosureRecord, lbl)));
+  ldr(X16, OF(X16, OffsetOf(LblRecord, mtd)));
+  codeLblPo noMtd = newLabel(ctx);
+  codeLblPo haveCode = newLabel(ctx);
+  cbz(X16, noMtd);
+  ldr(X16, OF(X16, OffsetOf(MethodRec, jit.code)));
+  cbnz(X16, haveCode);
+  bind(noMtd);
+  bailOut(state, pc, undefinedCode);
 
-  ldr(lamReg, OF(lamReg, OffsetOf(ClosureRecord, lbl))); // Pick up the label
-  // pick up the pointer to the method
-  ldr(lamReg, OF(lamReg, OffsetOf(LblRecord, mtd)));
-
-  // Pick up the jit code itself
-  ldr(X16, OF(lamReg, OffsetOf(MethodRec, jit.code)));
+  bind(haveCode);
+  pushFrme(state, pc, argPnt, X17);
   blr(X16);
   dropArguments(state, nextPc);
 }
@@ -1827,13 +1850,12 @@ void emitOCallInvoke(codeGenPo state, int32 pc, int32 nextPc, armReg lamReg, int
 void emitTOCallInvoke(codeGenPo state, int32 pc, armReg lamReg, int32 tgtOff) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
-  ldr(lamReg, OF(lamReg, OffsetOf(ClosureRecord, lbl))); // Pick up the label
-  // pick up the pointer to the method
+  ldr(lamReg, OF(lamReg, OffsetOf(ClosureRecord, lbl)));
   ldr(lamReg, OF(lamReg, OffsetOf(LblRecord, mtd)));
   codeLblPo haveMtd = newLabel(ctx);
   codeLblPo noMtd = newLabel(ctx);
   cbz(lamReg, noMtd);
-  assert(lamReg!=X17);
+  assert(lamReg != X17);
   ldr(X17, OF(lamReg, OffsetOf(MethodRec, jit.code)));
   cbnz(X17, haveMtd);
   bind(noMtd);

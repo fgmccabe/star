@@ -110,20 +110,6 @@ test.fmod{
 
   main:(){}.
   main(){
-    try{
-      _jit_compile("#(__pkg__)@chk", 3);
-      _jit_compile("#(__pkg__)@reuseCheck", 1);
-      _jit_compile("#(__pkg__)@divZeroMod", 1);
-      _jit_compile("#(__pkg__)@divNegZeroMod", 1);
-      _jit_compile("#(__pkg__)@divZeroDiv", 1);
-      _jit_compile("#(__pkg__)@divNegZeroDiv", 1);
-      _jit_compile("#(__pkg__)@nanDivNoThrow", 2);
-      _jit_compile("#(__pkg__)@nanModNoThrow", 2);
-      _jit_compile("#(__pkg__)@smallModBounds", 2)
-    } catch {
-      (_:errorCode) do { assert .false }
-    };
-
     assert chk(7.0, 2.0, 1.0);
     assert chk(-7.0, 2.0, -1.0);
     assert chk(7.0, -2.0, 1.0);

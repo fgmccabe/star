@@ -126,33 +126,6 @@ test.jt8{
     } catch {
       Msg do showMsg("We got exception: #(Msg)")
     };
-    
-    try{
-      _jit_compile("#(__pkg__)@isEven",1);
-      _jit_compile("#(__pkg__)@add",2);
-      _jit_compile("#(__pkg__)@sub",2);
-      _jit_compile("#(__pkg__)@mul",2);
-      _jit_compile("#(__pkg__)@div",2);
-      _jit_compile("#(__pkg__)@mod",2);
-      _jit_compile("#(__pkg__)@ieq",2);
-      _jit_compile("#(__pkg__)@ilt",2);
-      _jit_compile("#(__pkg__)@ige",2);
-      _jit_compile("#(__pkg__)@iand",2);
-      _jit_compile("#(__pkg__)@ior",2);
-      _jit_compile("#(__pkg__)@ixor",2);
-      _jit_compile("#(__pkg__)@ilsl",2);
-      _jit_compile("#(__pkg__)@ilsr",2);
-      _jit_compile("#(__pkg__)@iasr",2);
-      _jit_compile("#(__pkg__)@abs",1);
-      _jit_compile("#(__pkg__)@fabs",1);
-      _jit_compile("#(__pkg__)@not",1);
-      _jit_compile("#(__pkg__)@feq",2);
-      _jit_compile("#(__pkg__)@flt",2);
-      _jit_compile("#(__pkg__)@fge",2);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
 
     assert isEven(2);
     assert ~isEven(7);

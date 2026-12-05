@@ -43,7 +43,6 @@ set(SOURCE_FILES
         timeout.c
         futops.c
         outops.c
-        jitcompile.c
         meta.c)
 
 add_library(escapes STATIC ${SOURCE_FILES})

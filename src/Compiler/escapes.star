@@ -241,7 +241,6 @@ star.compiler.escapes{
     | "_stackTrace" => .some(.funType([],.nomnal("string")))
     | "_gc" => .some(.constrainedType(.funType([.nomnal("integer")],.tupleType([])),.raIses(.nomnal("errorCode"))))
     | "_break" => .some(.prcType([.nomnal("string")]))
-    | "_jit_compile" => .some(.constrainedType(.funType([.nomnal("string"),.nomnal("integer")],.tupleType([])),.raIses(.nomnal("errorCode"))))
     | _ default => .none
   }
 
@@ -482,7 +481,6 @@ star.compiler.escapes{
     | "_stackTrace" => .true
     | "_gc" => .true
     | "_break" => .true
-    | "_jit_compile" => .true
     | _ default => .false
   }
 }

@@ -5,6 +5,7 @@
 #ifndef STAR_ENCODED_H
 #define STAR_ENCODED_H
 
+#include "array.h"
 #include "engine.h"
 #include "encoding.h"
 #include "stringBuffer.h"
@@ -24,5 +25,5 @@ retCode decode(ioPo in, encodePo S, termPo *tgt, strBufferPo strBuffer);
 
 retCode decodeTplCount(ioPo in, int32 *count, char *errorMsg, integer msgSize);
 
-retCode loadCode(ioPo in, packagePo owner, char *errorMsg, long msgSize);
+retCode loadCode(ioPo in, packagePo owner, arrayPo pkgMethods, char *errorMsg, long msgSize);
 #endif //STAR_ENCODED_H

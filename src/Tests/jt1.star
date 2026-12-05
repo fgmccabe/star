@@ -9,14 +9,6 @@ test.jt1{
   main:(){}.
   main(){
     assert fct(3)==6;
-
-    try{
-      _jit_compile("test.jt1@fct",1);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
-
     assert fct(4)==24;
   }
 }

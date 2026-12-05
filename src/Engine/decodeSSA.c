@@ -340,7 +340,7 @@ retCode decodePolicies(ioPo in, DefinitionMode* redefine, char* errorMsg, long m
   return ret;
 }
 
-retCode loadCode(ioPo in, packagePo owner, char* errorMsg, long msgSize) {
+retCode loadCode(ioPo in, packagePo owner, arrayPo pkgMethods, char* errorMsg, long msgSize) {
   char prgName[MAX_SYMB_LEN];
   int32 arity;
   int32 lclCount = 0;
@@ -406,16 +406,9 @@ retCode loadCode(ioPo in, packagePo owner, char* errorMsg, long msgSize) {
             }
 
             recordMethodCode(mtd);
-
-#ifndef NOJIT
-            if (jitOnLoad) {
-              retCode jitRet = jitMethod(mtd, errorMsg, msgSize);
-              if (jitRet != Ok) {
-                logMsg(logFile, "warning: JIT compilation failed for %A: %s (falling back to interpreter)\n", lbl, errorMsg);
-                errorMsg[0] = '\0';
-              }
+            if (pkgMethods != Null) {
+              appendEntry(pkgMethods, &mtd);
             }
-#endif
           }
         }
       }

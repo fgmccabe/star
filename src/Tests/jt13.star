@@ -23,22 +23,6 @@ test.jt13{
     assert add(2,3) == 5;
     show o(dbl,inc)(2);
     show o(inc,dbl)(2);
-    
-    try{
-      _jit_compile("#(__pkg__)@add",2);
-      _jit_compile("#(__pkg__)@mul",2);
-      _jit_compile("#(__pkg__)@inc",1);
-      _jit_compile("#(__pkg__)@inc^",2);
-      _jit_compile("#(__pkg__)@dbl",1);
-      _jit_compile("#(__pkg__)@dbl^",2);
-      _jit_compile("#(__pkg__)@o",2);
-      _jit_compile("#(__pkg__)@o^",3);
-      _jit_compile("#(__pkg__)λ_0",2);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
-
     assert o(dbl,inc)(2)==5;
     assert o(inc,dbl)(2)==6;
   }

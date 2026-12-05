@@ -2,7 +2,9 @@
 // Created by Francis McCabe on 1/13/24.
 //
 
+#include "array.h"
 #include "heapP.h"
+#include "pkg.h"
 #include "stack.h"
 
 retCode gcCollect(long amount) {
@@ -24,7 +26,7 @@ retCode scanProcesses(termHelper helper, void* cl) {
   return Ok;
 }
 
-retCode jitMethod(methodPo mtd, char* errMsg, integer msgLen) {
+retCode jitPackage(packagePo pkg, arrayPo methods, char* errMsg, integer msgLen) {
   return Error;
 }
 

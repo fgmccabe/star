@@ -610,8 +610,13 @@ star.compiler.types{
   isFunType(_) default => .none.
 
   public isPrType:(tipe) => option[cons[tipe]].
-  isPrType(Tp) where .prcType(A) .= deRef(Tp) => .some(A).
-  isPrType(_) default => .none.
+  isPrType(Tp) => case deRef(Tp) in {
+    | .allType(_,T) => isPrType(T)
+    | .existType(_,T) => isPrType(T)
+    | .constrainedType(T,_) => isPrType(T)
+    | .prcType(A) => .some(A)
+    | _ default => .none
+  }
 
   public isConsType:(tipe) => option[(cons[tipe],tipe)].
   isConsType(Tp) => isCnType(deRef(Tp)).

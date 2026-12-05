@@ -11,6 +11,8 @@
 typedef struct _package_record_ {
   char packageName[MAX_SYMB_LEN];
   char version[MAX_SYMB_LEN];
+  void *jitBase;
+  uint32 jitSize;
 } PackageRec;
 
 static inline PackageRec makePkg(char *name,char *vers){
@@ -18,6 +20,8 @@ static inline PackageRec makePkg(char *name,char *vers){
 
   uniCpy(pkg.packageName,NumberOf(pkg.packageName),name);
   uniCpy(pkg.version,NumberOf(pkg.version),vers);
+  pkg.jitBase = Null;
+  pkg.jitSize = 0;
 
   return pkg;
 }

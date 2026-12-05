@@ -19,17 +19,6 @@ test.jt6{
 
     show map(dbl,L);
 
-    try{
-      _jit_compile("#(__pkg__)@map",2);
-      _jit_compile("#(__pkg__)@dbl",1);
-      _jit_compile("#(__pkg__)@dbl^",2);
-    } catch {
-      | .eNOPERM do showMsg("JIT not enabled")
-      | Cde do showMsg("We got errr: $(Cde)")
-    };
-
-    show map(dbl,L);
-
     assert map(dbl,L) == [2,4,6,8,10,12,14,16,18];
     valis 0
   }
