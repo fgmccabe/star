@@ -61,7 +61,7 @@ This is equivalent to the condition:
 
 [source,star]
 ----
-(C,C1,X) where C==C1 in zip3(Secret,Guess,Index)
+((C,C1,X) where C==C1) in zip3(Secret,Guess,Index)
 ----
 
 To compute the yellow scores, it is convenient to first of all strip out from
@@ -90,7 +90,7 @@ yellows(Se,Gu,Ix) => collect{
   SecretChars := Se;
   for (Ch,X) in zip(Gu,Ix) do{
     if Ch.<.SecretChars! then{
-      secretChars := SecretChars!\-Ch;
+      SecretChars := SecretChars!\-Ch;
       elemis result{col=.yellow. ch=Ch. index=X}
     } else
       elemis result{col=.grey. ch=Ch. index=X}
@@ -109,7 +109,7 @@ we drop it from our stash of secret letters using:
 
 [source,star]
 ----
-secretChars := SecretChars!\-Ch;
+SecretChars := SecretChars!\-Ch;
 ----
 
 NOTE: It is quite possible to express this function in a more purely functional
@@ -140,7 +140,7 @@ A type declaration such as:
 
 [source,star]
 ----
-nameOf:all p ~~ p <~ {name:string}.
+nameOf:all p ~~ p <~ {name:string} |= (p)=>string.
 ----
 
 declares the `nameOf` function to apply to any types that have a `name` field in
@@ -158,7 +158,7 @@ score(Secret,Guess) => valof{
   Grns = greens(S,G,Ix);
   (RestSecret,RestGuess,RestIx) = unzip3(nongreens(S,G,Ix));
   Ylws = yellows(RestSecret,RestGuess,RestIx);
-  Score = sort(Grns++Ylws,compIndex);
+  Score = sort(Grns++Ylws,compResult);
   valis showScore(Score)
 }
 ----

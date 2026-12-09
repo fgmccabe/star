@@ -302,7 +302,7 @@ typewriter-like font, often broken out in a display form:
 
 [source, star]
 ----
-P:integer;
+P:integer.
 ----
 
 NOTE: As we noted above, Star is a rich language with many features. As a

@@ -7,7 +7,7 @@
 This game is explained in <<wordleGame>>.
 
 [source,star]
-++++
+----
 test.wordle{
   import star.
   import star.io.
@@ -125,11 +125,11 @@ test.wordle{
 	  valis Cnt!
 	}
       } catch {
-	| .pastEof => {
+	| .pastEof do {
 	  showMsg("Ending after $(Cnt!) moves");
 	  exit(0)
 	}
-	| E => {
+	| E do {
 	  showMsg("IO error: $(E)");
 	  valis 0
 	}
@@ -139,13 +139,18 @@ test.wordle{
     valis Cnt!
   }
 
-  _main:(cons[string])=>().
-  _main([S,G]) => 
-    showMsg(score(S,G)).
-  _main([]) => main().
-         
-  main:()=>().
-  main() => valof{
+  _main:(cons[string])=>integer.
+  _main([S,G]) => valof{
+    showMsg(score(S,G));
+    valis 0
+  }
+  _main([]) => valof{
+    main();
+    valis 0
+  }
+
+  main:(){}.
+  main(){
     try{
       Words = parseWordFile("wordle.txt");
       _seed(_ticks());
@@ -155,9 +160,8 @@ test.wordle{
 	autoplay(Secret,Words);
       }
     } catch {
-      M => showMsg("We got an exception: $(M)")
-    };
-    valis ()
+      (M:ioException) do showMsg("We got an exception: $(M)")
+    }
   }
 }
-++++
+----

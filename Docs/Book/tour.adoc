@@ -98,7 +98,7 @@ sample.main{
   import sample.factorial.
 
   main:(integer){}.
-  main(Ix)
+  main(Ix){
     logMsg(.info,"Factorial of $(Ix) is $(fact(Ix))");
   }
 }
@@ -190,11 +190,10 @@ terminate a statement; unless the last character of the statement is a closing
 brace -- or unless the statement is itself the last statement in a brace
 sequence.footnote:[This is one of those somewhat pedantic notes!]
 
-Another aspect of Star’s texture that may not be visible at this stage is the
-reliance on an underlying meta-grammar -- specifically on an _operator
-precedence grammar_. OPGs are likely already familiar to you: it is the almost
-universally used grammar that underpins arithmetic expressions. We take the OPG
-and stretch its use to include the whole language.
+Another aspect of Star's texture that may not be visible at this stage is that
+its concrete syntax is defined directly using Star's own grammar notation, with
+operator precedence handling expressions in the familiar way while keywords and
+delimiters give clear structure to statements, types, and actions.
 
 === Types
 Star is a strongly, statically typed language. This means that all variables and
@@ -658,13 +657,13 @@ algorithm will infer a type such as:
 
 [source,star]
 ----
-concat : (cons[%T],%T)=> %T
+concat : (cons[%T],cons[%T])=> cons[%T]
 ----
 
 for some undetermined type `%T`, as opposed to:
 [source,star]
 ----
-concat : t ~~ (cons[t],t)=> t
+concat : all t ~~ (cons[t],cons[t])=> cons[t]
 ----
 
 The difference is subtle, but the consequences may be large: the first
@@ -759,8 +758,8 @@ We can also write an equivalent loop in Star:
 total = valof{
   tot := 0;
   for ix in L do
-    tot := tot+ix;
-  valis tot
+    tot := tot!+ix;
+  valis tot!
 }
 ----
 
@@ -805,11 +804,11 @@ using:
 [source, star]
 ----
 for (ix where ix>0) in L do
-  tot := tot+ix
+  tot := tot!+ix
 ----
 
 * The value of the `action` expression is denoted by the action
-`valis tot`. This may appear anywhere in an action sequence --
+`valis tot!`. This may appear anywhere in an action sequence --
 with the proviso that it always denotes the end of the action: no
 actions are performed after executing `valis`.
 
@@ -828,18 +827,18 @@ to use a function. For example, we can write:
 
 [source, star]
 ----
-let{
+let{.
   total:(cons[integer])=>integer.
   total(.nil) => 0.
   total(.cons(E,L)) => total(L)+E
-} in total(L)
+.} in total(L)
 ----
 while short, this code too has some of the same drawbacks as the for iteration.
 
 The type expression `cons[integer]` refers to the standard type of
-``cons lists`. Similarly, `nil` refers to the empty list and
-`cons(E,L)` refers to the list obtained by prepending ``E` to the list
-``L`. We will explore this in more detail in <<Functional
+`cons` lists. Similarly, `.nil` refers to the empty list and
+`.cons(E,L)` refers to the list obtained by prepending `E` to the list
+`L`. We will explore this in more detail in <<Functional
 Programming>>.
 
 Even if it is more declarative, there is still a lot of extra detail
@@ -852,11 +851,11 @@ constraint:
 
 [source, star]
 ----
-let{
+let{.
   total:all i ~~ arith[i] |= (cons[i])=>i.
   total(.nil) => zero.
   total(.cons(E,L)) => total(L)+E
-} in total(L)
+.} in total(L)
 ----
 
 This replaces the specific dependency on integer arithmetic with a
@@ -866,13 +865,13 @@ way of denoting the zero value of an ``arith``metic type.]
 
 Like other functional languages, Star has a range of higher-order
 operators that may come to the rescue. For example, we can avoid the
-explicit recursion altogether by using `leftFold`:
+explicit recursion altogether by using `foldLeft`:
 
 [source, star]
 ----
-total = leftFold((+),zero,L)
+total = foldLeft((+),zero,L)
 ----
-where `leftFold` means
+where `foldLeft` means
 
 [aside]
 ****
@@ -885,7 +884,7 @@ either the explicit loop or the explicit recursion; and it begins to
 illustrate the productivity gains that are potentially available to
 the functional programmer.
 
-Using `leftFold` means that we can often abstract away the
+Using `foldLeft` means that we can often abstract away the
 machinery of loops and recursion completely --- instead we can solve
 the problem at a more holistic level. This is one of the hallmarks of
 functional programming -- it is possible to eliminate many instances
@@ -893,8 +892,8 @@ of explicit loops and recursions.
 
 === A totalizer query
 
-While concise, expressions involving much use of `leftFold` (and
-the analogous `rightFold`) can be difficult to follow. An even
+While concise, expressions involving much use of `foldLeft` (and
+the analogous `foldRight`) can be difficult to follow. An even
 clearer way of adding up numbers is to use a _query expression_:
 
 [source, star]
@@ -1019,7 +1018,7 @@ only:
 ----
 some.pkg{
   import star.
-  import star.script.
+  import star.assert.
   
   contract all t ~~ four[t] ::= {
     plus : (t,t)=>t.
@@ -1056,7 +1055,7 @@ four over `integer`s:
 ----
 some.pkg{
   import star.
-  import star.script.
+  import star.assert.
   
   contract all t ~~ four[t] ::= {
     plus : (t,t)=>t.
@@ -1166,8 +1165,8 @@ involving two types:
 
 [source, star]
 ----
-contract all s,t,e ~~ coercion[s,t->>e] ::= {
-  _coerce :: (s)=>t throws e
+contract all s,d ~~ coercion[s,d] ::= {
+  _coerce : (s)=>d.
 }
 ----
 
@@ -1179,7 +1178,7 @@ and floating point is explicitly given:
 
 [source, star]
 ----
-implementation coercion[integer,float->>exception] => { ... }
+implementation coercion[integer,float] => { ... }
 ----
 
 This statement gives the implementation for coercing integers to

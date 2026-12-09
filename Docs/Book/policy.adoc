@@ -117,9 +117,9 @@ We can model such atomic policies by using type definitions:
 
 [source,star]
 ----
-compilerConfig ::= repoDir(directory).
+compilerConfig ::= .repoDir(directory).
 
-readerFinancialConfig ::= maximumBalance(money).
+readerFinancialConfig ::= .maximumBalance(money).
 ----
 
 
@@ -131,9 +131,9 @@ not be mixed with the concerns of readers:
 
 [source,star]
 ----
-deployment ::= concurrentServers(integer)
-           | standardPort(integer)
-           | databaseUrl(uri).
+deployment ::= .concurrentServers(integer)
+           | .standardPort(integer)
+           | .databaseUrl(uri).
 ----
 
 
@@ -191,8 +191,8 @@ ask what that is:
 
 [source,star]
 ----
-mayBorrow(Reader,Book) where {? maximumBalance(Max) in oracle ?} =>
-  accountBalanace(Reader) < Max.
+mayBorrow(Reader,Book) where {? .maximumBalance(Max) in oracle ?} =>
+  accountBalance(Reader) < Max.
 ----
 
 
@@ -200,7 +200,7 @@ The condition
 
 [source,star]
 ----
-{? maximumBalance(Max) in oracle ?}
+{? .maximumBalance(Max) in oracle ?}
 ----
 
 is a simple query that is satisfied if the `oracle` has a record
@@ -214,6 +214,6 @@ lend the book if it does not have a policy about reader balances:
 
 [source,star]
 ----
-mayBorrow(Reader,Book) default => true.
+mayBorrow(Reader,Book) default => .true.
 ----
 

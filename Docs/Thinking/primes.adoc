@@ -51,7 +51,7 @@ introduce Star's exception handling:
 
 [source,star]
 ----
-divides(X,Y) => (try Y%X==0 catch {_ => .false}).
+divides(X,Y) => (try Y%X==0 catch { (_:exception) => .false }).
 ----
 
 This states that `X` evenly divides `Y` if Y modulo X is zero. Since
@@ -71,6 +71,7 @@ sieve(Bound) => let{.
 
   nonMultiple(P) => (X)=>~divides(X,P).
 
+  primes([]) => [].
   primes([P,..Rest]) => [P,..primes(filter(Rest,P))].
 .} in primes(iota(2,Bound))
 ----
@@ -143,10 +144,10 @@ the first prime larger than the requested minimum:
 
 [source,star]
 ----
-primeSieve:(integer,generator[integer]) => integer
+primeSieve:(integer,generator[integer]) => integer.
 primeSieve(Limit,Gen) => valof{
   case Gen resume ._next in {
-  | ._yld(Nxt) => {
+  | ._yld(Nxt) do {
       if Nxt<Limit then{
         valis primeSieve(Limit,primeFilter(Nxt,Gen))
       }
@@ -173,8 +174,8 @@ looks for prime numbers up to some limit:
 
 [source,star]
 ----
-main:(integer)=>().
-main(Min) => valof{
+main:(integer){}.
+main(Min){
   Prime = primeSieve(Min,genOdds);
   show "first prime greater than $(Min) is $(Prime)"
 }

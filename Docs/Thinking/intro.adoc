@@ -63,10 +63,8 @@ transactions to be modeled.
 Star is a full-featured language. It is an intentionally rich
 language. In addition to the features described here are concurrency
 features, data abstraction features that include the concept of
-existentially quantified types – that enables abstract data types –
-and computation expressions – that are important when designing
-systems that rely on being able to delay and control how expressions
-are evaluated; and many more.
+existentially quantified types – that enable abstract data types –
+and type-directed exception handling; and many more.
 
 This is part of a `batteries included` strategy: we can enhance
 programmer productivity by including many of the features that they

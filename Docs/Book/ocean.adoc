@@ -91,25 +91,25 @@ types in records is not a common feature in programming languages ---
 this may be one reason why the correspondence between packages and
 records is not more widely understood.
 
-It turns out that we _can_ account for types like ``too`` in
+It turns out that we _can_ account for types like ``foo`` in
 our semantics of packages. Similarly to our previous unfolding, the
 simple package is equivalent to:
 [source,star]
 ----
 simple: exists foo/1 ~~ {
-  type foo/1.
+  all t ~~ foo[t] <~ {}.
 
   foo:all t ~~ (t) <=> foo[t].
-  bar:all t ~~ foo[t].
+  bar:all t ~~ () <=> foo[t].
 
   fooMe:all t ~~ (t)=>foo[t].
 }
 
 simple = {
-   all t ~~ foo[t] ::= .foo(t) | .bar.
+  all t ~~ foo[t] ::= .foo(t) | .bar.
 
   fooMe:all t ~~ (t)=>foo[t].
-  fooMe(X) => foo(X).
+  fooMe(X) => .foo(X).
 }
 ----
 
@@ -117,9 +117,9 @@ This is clearly quite a bit more complex than our super-simple
 example; but the basic story is still there: a package consists of a
 variable definition whose value is an anonymous record. In this case,
 the anonymous record contains a type, two constructors as well as a
-regular function. It also includes a _type_ statement that, in
+regular function. It also includes a _type exists_ statement (`<~`) that, in
 this case, informs the type system that the existentially quantified
-type foo type should also be viewed as being part of the record.
+`foo` type should also be viewed as being part of the record.
 
 Having constructors in a type is only a small extension to the
 conventional notion of a record --- while many languages restrict
@@ -154,9 +154,9 @@ and is a type constructor of 1 argument.
 The statement:
 [source,star]
 ----
-type foo/1.
+all t ~~ foo[t] <~ {}.
 ----
-is a _type_ statement. Its role is to `bridge the gap' between
+is a _type exists_ statement. Its role is to `bridge the gap' between
 the quantifier and external views of the record: in effect, it is a
 reminder that a _type annotation_ such as
 [source,star]
@@ -237,7 +237,7 @@ constraints. The simplest way is to provide a type definition for it:
 ----
 simple = {
   all t ~~ foo[t] ::= .foo(t) | .bar.
-  fooMe(X) => foo(X).
+  fooMe(X) => .foo(X).
 }
 ----
 
@@ -255,7 +255,7 @@ but we cannot further constrain it. For example, we can use simple's
 it; for example, in:
 [source,star]
 ----
-m:for all t ~~ (t)=>simple.foo[t].
+m:all t ~~ (t)=>simple.foo[t].
 m(X) => simple.fooMe(X).
 ----
 There is something a little different going on here: the type of
@@ -314,7 +314,7 @@ Think about a function with the type:
 
 [source,star]
 ----
-exFn:for all t ~~ (t)=>exists e ~~ R[e,t]
+exFn:all t ~~ (t)=>exists e ~~ R[e,t]
 ----
 
 For the moment, we don't much care about ``R``. Now, consider how
@@ -322,9 +322,9 @@ we might use ``exFn``:
 
 [source,star]
 ----
-X1 = exFn("alpha")
-@dots{}
-X2 = exFn("alpha")
+X1 = exFn("alpha").
+...
+X2 = exFn("alpha").
 ----
 
 An important question is `'what is the relationship between the type of
@@ -400,9 +400,9 @@ Our original simple package record had the type
 [source,star]
 ----
 simple: exists foo/1 ~~ {
-  type foo/1.
+  all t ~~ foo[t] <~ {}.
   foo:all t ~~ (t) <=> foo[t].
-  bar:all t ~~ foo[t].
+  bar:all t ~~ () <=> foo[t].
 
   fooMe:all t ~~ (t)=>foo[t].
 }
@@ -455,7 +455,7 @@ One might start with a type definition that defines some operators over sets:
 [source,star]
 ----
 exists coll/1 ~~ genSet ::= genSet{
-  type coll/1.
+  all t ~~ coll[t] <~ {}.
   z:all t ~~ coll[t].
   addElement:all t ~~ (t,coll[t])=>coll[t].
   present:all t ~~ (t,coll[t])=>boolean.
@@ -477,7 +477,7 @@ LS = genSet{
   all t ~~ coll[t] ~> cons[t].
   z = [].
   addElement(X,L) where X in L => L.
-  addElement(X,L) => list of [X,..L].
+  addElement(X,L) => [X,..L].
   present(X,L) => X in L
 }
 ----
@@ -489,13 +489,7 @@ all t ~~ coll[t] ~> cons[t].
 ----
 
 which is a type alias statement, represents one of the ways that we
-can give evidence for the existence (sic) of the coll type. We could
-also have simply declared that:
-
-[source,star]
-----
-type coll = cons
-----
+can give evidence for the existence (sic) of the `coll` type.
 
 Given ``LS``, we can use it like a set generator --- ``LS``
 provides a set of operators over sets:
@@ -572,7 +566,7 @@ of a record type:
 [source,star]
 ----
 fractionals ::= exists fraction ~~ fracts{
-  type fraction.
+  fraction <~ {}.
 
   frPlus:(fraction,fraction)=>fraction.
   frToString:(fraction)=>string.
@@ -621,7 +615,7 @@ allows us to unwrap a record like ``FR`` in a binding environment
 [source,star]
 ----
 let{
-  open FR
+  open FR.
 
   F0 = frParse("3/4").
   F1 = fraction(1,2).
@@ -635,6 +629,9 @@ it enables the functions, types and other elements that are embedded
 in a record to be made available as normal identifiers within the
 normal scope of the let action (or expression).
 
+NOTE: The `open` statement is currently reserved and not yet supported by the
+compiler; the examples below illustrate its intended semantics.
+
 Of course, this code is still fairly clumsy; since we would like to
 use normal arithmetic notation over fractions; which we can do by
 implementing the arith contract:
@@ -645,20 +642,20 @@ let{
   open FR.
 
   implementation arith[fraction] => {
-    X+Y => frPlus(X,Y)
+    X+Y => frPlus(X,Y).
     ...             -- more operators needed
   }
 } in {
-  F0 = frParse("3/4").
-  F1 = fraction(1,2).
-  F2 = F0+F1.
+  F0 = frParse("3/4");
+  F1 = fraction(1,2);
+  F2 = F0+F1;
 
-  show frString(F2)
+  show frToString(F2)
 }
 ----
 
 We can improve this further by also implementing the coercion contract
-between ``strings`` and ``fractions``:
+between ``string``s and ``fraction``s:
 
 [source,star]
 ----
@@ -666,34 +663,26 @@ let{
   open FR.
 
   implementation arith[fraction] => {
-    X+Y => frPlus(X,Y)
+    X+Y => frPlus(X,Y).
     ...  -- more operators needed
   }
-  implementation coercion[string,fraction->>exception] => {
+  implementation raises exception |= coercion[string,fraction] => {
     _coerce(S) => frParse(S)
   }
 
-  implementation coercion[fraction,string->>void] => {
+  implementation coercion[fraction,string] => {
     _coerce(F) => frToString(F)
   }
-}
-----
-
-This allows us to use a more natural notation for expressions
-involving our fractions:
-
-[source,star]
-----
-let{
-  open FR.
-  ...
 } in {
-  F0 = "3/4" :: fraction.
-  F1 = fraction(1,2).
+  F0 = "3/4" :: fraction;
+  F1 = fraction(1,2);
 
   show F0+F1
 }
 ----
+
+This allows us to use a more natural notation for expressions
+involving our fractions.
 
 While much better than our original, we still have too much code to
 write to use the fraction type: we have to get the type and then
@@ -709,8 +698,8 @@ the type definition for ``fractionals``:
 
 [source,star]
 ----
-fractionals ::= exists fraction ~~ arith[fraction], coercion[string,fraction->>exception], coercion[fraction,string->>void] |= fracts{
-  type fraction.
+fractionals ::= exists fraction ~~ arith[fraction], (raises exception |= coercion[string,fraction]), coercion[fraction,string] |= fracts{
+  fraction <~ {}.
 
   frPlus:(fraction,fraction)=>fraction.
   fraction:(integer,integer)=>fraction.
@@ -726,15 +715,15 @@ itself --- appropriate implementations of ``arith`` and ``coercion``:
 [source,star]
 ----
 FX = fracts{
-  fraction <~ myFraction.
+  fraction ~> myFraction.
   implementation arith[myFraction] => {
     X+Y => frPlus(X,Y).
-    ... --- more operators needed
+    ... -- more operators needed
   }
-  implementation coercion[string,myFraction->>exception] => {
+  implementation raises exception |= coercion[string,myFraction] => {
     _coerce(S) => frParse(S)
   }
-  implementation coercion[myFraction,string->>void] => {
+  implementation coercion[myFraction,string] => {
     _coerce(F) => frToString(F)
   }
   ...
@@ -754,9 +743,9 @@ actually need.] If we open the structure then indeed we can write programs like:
 let{
   open FX.
 } in {
-  F0 = "3/4" :: fraction.
-  F1 = fraction(1,2).
-  show F0+F1.
+  F0 = "3/4" :: fraction;
+  F1 = fraction(1,2);
+  show F0+F1
 }
 ----
 
@@ -789,7 +778,7 @@ exam. The function itself is pretty simple:
 [source,star]
 ----
 passes(L) => fraction(
-  size(list of { X | X in L && X.score>Pass}),
+  size({ X | X in L && X.score>Pass }:cons[_]),
   size(L))
 ----
   
@@ -805,7 +794,7 @@ value of ``Pass``:
 ----
 passes(Pass) =>
   (L)=>fraction(
-    size(list of { X | X in L && X.score>Pass}),
+    size({ X | X in L && X.score>Pass }:cons[_]),
     size(L))
 ----
 Using this passes is a two-step process; we first use a specific
@@ -816,7 +805,7 @@ measure performance on groups of students:
 ----
 HS = passes(60)
 
-allPass = list of { C | C in Courses && HS(C)>0.80 }
+allPass = { C | C in Courses && HS(C)>0.80 }:cons[_]
 ----
 
 The two-step process is a key part of the injection technique.
@@ -866,7 +855,7 @@ equipment to fail --- perhaps together with an expected failure date:
 
 [source,star]
 ----
-nextToFail:(list[maint],list[equip])=>(equip,date).
+nextToFail:(cons[maint],cons[equip])=>(equip,date).
 ----
 
 The details of this algorithm, while critical to an actual
@@ -949,7 +938,7 @@ equip ::= exists t ~~ equip{
   eqpType:string.
   nextMaint:date.
 
-  type t.
+  t <~ {}.
   extra:t.
 }
 ----
@@ -975,7 +964,7 @@ equip ::= exists t ~~ equip{
   id:string.
   eqpType:string.
   nextMaint:date.
-  type t.
+  t <~ {}.
   extra:t.
   extraDate:(t,date)=>date.
 }
@@ -990,7 +979,7 @@ updateEquip(E,W) => equip{
   id = E.id.
   eqpType = E.eqpType.
   nextMaint = E.extraDate(E.extra,W).
-  type t = E.t.     --- note evidence for type
+  t ~> E.t.         -- note evidence for type
   extra = E.extra.
   extraDate = E.extraDate.
 }
@@ -1007,7 +996,7 @@ equip(Id,Tp,Maint) => equip{
   id = Id.
   eqpType = Tp.
   nextMaint = Maint.
-  type t = ().  -- () is Star's void type
+  t ~> ().          -- () is Star's unit type
   extra = ().
   extraDate = (_,W) => W.
 }

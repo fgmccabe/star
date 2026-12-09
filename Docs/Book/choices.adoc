@@ -50,7 +50,7 @@ pair indicating a parent and child:
 [source,star]
 ----
 parents:cons[(string,string)].
-parents = [("john","peter), ("peter","jane"), ... ].
+parents = [("john","peter"), ("peter","jane"), ... ].
 ----
 and that we wanted to construct a result list -- also of pairs --
 along the lines of:
@@ -70,13 +70,13 @@ such a search using two ``foldLeft`` operations:
 [source,star]
 ----
 foldLeft(
- (SoFar,(X,Z)) => foldLeft(
+ ((X,Z),SoFar) => foldLeft(
    let {
-     acc((ZZ,Y),gp1) where Z==ZZ => [gp1..,(X,Y)].
-     acc(_,gp1) => gp1.
+     acc((ZZ,Y),gp1) where Z==ZZ => [(X,Y),..gp1].
+     acc(_,gp1) default => gp1.
    } in acc,
    SoFar,parents),
-   list of [],
+   [],
   parents)
 ----
 This, rather intimidating,footnote:[There are, unfortunately, some
@@ -151,13 +151,12 @@ features to make expressing queries easier; the fundamental semantics
 of Star's queries are similar in power to those of SQL.
 
 The available connectives include the usual favorites: conjunction
-(``&&``), disjunction (``||``), and negation (``~``). We may
-also see the need for some less familiar connectives: ``implies``
-and ``otherwise``.
+(``&&``), disjunction (``||``), and negation (``~``), together with
+the universal quantifier connective (``*>``).
 
 [aside]
 ****
-An ``implies`` connective is a way of testing complete compliance
+The universal (`*>`) connective is a way of testing complete compliance
 with a condition; for example, we can define a query capturing the
 situation that a manager earns more than his/her members by requiring
 that anyone who works for the manager earns less than they do:
@@ -185,7 +184,7 @@ grandparent-grandchild relation.
 Since it's an expression, we can assign it to a variable:
 [source,star]
 ----
-gp = { (X,Y) | (X,Z) in parents and (Z,Y) in parents}
+gp = { (X,Y) | (X,Z) in parents && (Z,Y) in parents }
 ----
 and we can feed this set into another query:
 [source,star]
@@ -313,12 +312,12 @@ negation (``~``).
 We have already seen match conditions; for example:
 [source,star]
 ----
-some(X) .= opValue
+.some(X) .= opValue
 ----
 is a match condition that is satisfied if the value of ``opValue``
-matches the pattern ``some(X)``. A successful match has the
+matches the pattern `.some(X)`. A successful match has the
 additional effect of binding ``X`` to the value embedded in the
-``some`` value.footnote:[The form ``X?=opValue`` is actually a
+`.some` value.footnote:[The form ``X?=opValue`` is actually a
 short form of the same condition.]
 
 Where a match condition has at most one way of being satisfied, a
@@ -336,7 +335,7 @@ We saw an example of this earlier in our grandparent query:
 (X,Z) in parents
 ----
 As should be anticipated at this point, search is realized via a contract. This
-allows us to search any type -- so long as the ``iterable`` contract is
+allows us to search any type -- so long as the `iter` contract is
 implemented for that type.
 
 Maps also have their own special variant of a _query search
@@ -349,7 +348,7 @@ where D is a ``map`` will be satisfied if there is a key/value pair
 in D corresponding to K and V. For example, the condition:
 [source,star]
 ----
-K->V in map of [1->"alpha", 2->"beta"] && V=="alpha"
+K->V in { 1->"alpha", 2->"beta" } && V=="alpha"
 ----
 is satisfied for only one pair of ``K`` and ``V``: namely
 ``1`` and ``"alpha"`` respectively.
@@ -358,38 +357,26 @@ The final form of query condition is simply the boolean-valued expression. Note
 that, unlike the other forms of query condition, boolean expressions are
 test-only: they cannot result in bindings for query variables.
 
-==== The ``iterable`` contract
+==== The `iter` contract
 
-The ``iterable`` contract is similar in intention to the
-``folding`` contract we saw before. However, it is more tuned to
-supporting different combination of queries.
+The `iter` contract is similar in intention to the
+``folding`` contract we saw before, and underpins query evaluation
+over collections:
 
-The ``iterable`` contract looks like:
 [source,star]
 ----
-contract all s,e ~~ iterable[s->>e] ::= {
-  _iterate:all r ~~ (s,(e,iterState[r])=>iterState[r],iterState[r]) => iterState[r].
+contract all s,t ~~ iter[s->>t] ::= {
+  _iter:all x ~~ (s,x,(t,x)=>x) => x.
 }
 ----
 This contract states that to search a collection, you have to be able
-to iterate over it using the ``_iterate`` function. The
-``_iterate`` function uses the ``iterState`` type to help guide
-the search:
-[source,star]
-----
-all t ~~ iterState[t] ::= .noneFound      -- no results yet
-                      | .noMore(t)        -- all needed results found
-                      | .continueWith(t)  -- keep going
-                      | .abortIter(string).
-----
-The different cases in the ``iterState`` type codify different
-things that can happen during a search. The most commonly used case is
-the ``continueWith`` case -- which is used to encapsulate the
-results found so far.
+to iterate over its elements with `_iter`, threading an accumulator
+through each element found.
 
-There are two companion contracts to the ``iterable`` contract: the
-``indexed_iterable`` contract supports search over key/value pairs
-and the ``generator`` contract is used to help construct answers.
+Companion contracts support the other parts of querying and iteration:
+`build` constructs result collections, `ixfold` supports folding over
+key/value pairs, `iterate` powers `for` loops, and `generate` produces
+coroutine ``generator``s.
 
 ==== Answer Templates
 
@@ -397,46 +384,28 @@ The result of a query is governed by the _answer template_ of the
 query abstraction. There are two main forms of answer template: the
 expression template and the fold template.
 
-Expression Template:: A _expression template_ is simply an expression. 
+Expression Template:: An _expression template_ is simply an expression.
 
 The expression template is evaluated for each successful way that the
 query condition can be satisfied; typically, there are free variables
 in the template expression that refer to variables bound in the query
-condition. That way. values found during the search can be extracted
+condition. That way, values found during the search can be extracted
 and made part of the overall answer.
 
 Fold Template:: A fold template is used when it is desired to aggregate over the found
 solutions. The form of a fold template is:
 
-[source,star]
+[source,star,subs="quotes"]
 ----
-fold Exp with Fn
----- 
+_Fn_ <* _Exp_ <* _Zero_
+----
 
 We saw this form of query at the beginning of the book where we looked
 at nice ways of adding up elements of a list:
 
 [source,star]
 ----
-{ fold X with (+) | X in L }
-----
-
-Bounded Query:: A bounded query is similar to the regular query except that we
-restrict the search to a fixed number of answers.
-
-The form of a bounded query template is:
-
-[source,star]
-----
-N of Exp 
-----
-For example, since we know that a person can have at most 2 parents
-(special gene therapy excepted), we can ask for someone's parents
-using:
-
-[source,star]
-----
-parentsOf(X) => { 2 of P | (P,X) in parents }
+{ (+) <* X <* 0 | X in L }
 ----
 
 == Classifying

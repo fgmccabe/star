@@ -123,16 +123,16 @@ translating sequence terms to a series of calls to those functions.
 The standard ``stream`` contract is
 [source,star]
 ----
-contract stream[t->>e] ::= {
-  _eof:()=>boolean.   -- is stream empty
+contract all t,e ~~ stream[t->>e] ::= {
+  _eof:(t)=>boolean.        -- is stream empty
   _hdtl:(t)=>option[(e,t)]. -- match front of stream
 }
 ----
 and the standard ``sequence`` contract is:
 [source,star]
 ----
-contract stream[t->>e] ::= {
-  _nil:t.     -- empty stream
+contract all t,e ~~ sequence[t->>e] ::= {
+  _nil:t.         -- empty sequence
   _cons:(e,t)=>t. -- add to front
 }
 ----
@@ -185,9 +185,9 @@ in a pattern?
 The term ``[1,2,..X]`` _as a pattern_ is rewritten as:
 [source,star]
 ----
-_hdtl^(1,_hdtl^(2,X))
+_hdtl?(1,_hdtl?(2,X))
 ----
-where the ``^`` is syntactic sugar for the more elaborate form:
+where the ``?`` is syntactic sugar for the more elaborate form:
 [source,star]
 ----
 S0 where (1,S1) ?= _hdtl(S0) && (2,X)?=_hdtl(S1)
@@ -216,17 +216,17 @@ concat([E,..X],Y) => [E,..concat(X,Y)]
 is transformed into the pattern:
 [source,star]
 ----
-_hdtl^(E,X)
+_hdtl?(E,X)
 ----
 and the entire ``concat`` equation becomes:
 [source,star]
 ----
-concat(_hdtl^(E,X),Y) => _cons(E,concat(X,Y))
+concat(_hdtl?(E,X),Y) => _cons(E,concat(X,Y))
 ----
 which, as we noted above, is actually equivalent to:
 [source,star]
 ----
-concat(S0,Y) where .some((E,X)).=S0 =>
+concat(S0,Y) where .some((E,X)) .= _hdtl(S0) =>
   _cons(E,concat(X,Y)).
 ----
 
@@ -407,7 +407,7 @@ As might be expected, given the discussion above, the type of an index
 expression is optional.
 
 The most natural way of making use of an index expression is to use it
-in combination with a ``?=`` condition or an ``^|`` expression
+in combination with a ``?=`` condition or a ``?|`` expression
 -- which allows for smooth handling of the case where the index
 fails. For example, we might have:
 
@@ -437,7 +437,7 @@ D["beta"] := "three"
 is entirely equivalent to:
 [source,star]
 ----
-D := D["beta"->"three"]
+D := D!["beta"->"three"]
 ----
 always assuming that the type of ``D`` permits assignment.
 
@@ -502,10 +502,10 @@ With this statement in scope, we can treat appropriate ``tree``
 expressions as though they were regular arrays or dictionaries:
 [source,star]
 ----
-T = .tNode(.tEmpty,("alpha","one"),.tEmpty)
-assert "one" ?= T["alpha"].
-U = T["beta"->"two"]. -- Add in "beta"
-assert "one" ?= U["alpha"].
+T = .tNode(.tEmpty,("alpha","one"),.tEmpty);
+assert "one" ?= T["alpha"];
+U = T["beta"->"two"]; -- Add in "beta"
+assert "one" ?= U["alpha"];
 ----
 The implementation statement relies on another feature of the
 type system -- we need to constrain the implementation of indexed to a
@@ -609,21 +609,16 @@ that come after ``fx`` (including ``fx`` itself);footnote:[The
 complement of the tail slice is simple: ``C[0:tx]``].
 ////
 
-[source,star]
-----
-C[fx:tx->D]
-----
-denotes the result of splicing ``D`` into ``C``. This last form
-has an additional incarnation -- in the form of an assignment
-statement:
+The slice assignment action:
 [source,star]
 ----
 C[fx:tx] := D
 ----
-This action is equivalent to the assignment:
+replaces the slice between ``fx`` and ``tx`` with ``D`` and is equivalent to
+the assignment:
 [source,star]
 ----
-C := _splice(C,fx,tx,D)
+C := _splice(C!,fx,tx,D)
 ----
 which, of course, assumes that ``C`` is defined as a read/write
 variable.
@@ -665,7 +660,7 @@ elegance. Using filter is fairly straightforward; for example, to
 remove all odd numbers from a collection we can use the expression:
 [source,star]
 ----
-Nums^/((X)=>divides(2,X)
+Nums^/((X)=>divides(2,X))
 ----
 For example, if ``Nums`` were the `cons` list:
 [source,star]
@@ -690,7 +685,7 @@ into the second:
 
 [source,star]
 ----
-divides(K,X) => (try X%K==0 catch { _ => .false}).
+divides(K,X) => (try X%K==0 catch { (_:exception) => .false }).
 ----
 
 [NOTE]
@@ -763,9 +758,9 @@ primes(Max) => let{.
   sieve([]) => [].
   sieve([N,..rest]) => [N,..sieve(filterMultiples(N,rest))].
 
-  filterMultiples(K,N) => N^/~divides(K,X).
+  filterMultiples(K,N) => N^/((X)=>~divides(K,X)).
 
-  divides(K,X) => (try X%K==0 catch { _ => .false}).
+  divides(K,X) => (try X%K==0 catch { (_:exception) => .false }).
 
   iota(Mx,St) where Mx>Max => [].
   iota(Cx,St) => [Cx,..iota(Cx+St,St)].
@@ -948,7 +943,7 @@ contract:
 average(C) => (try
     foldLeft((+),0,C)::float/size(C)::float
   catch
-    {_ => 0.0})
+    { (_:exception) => 0.0 })
 ----
 
 This definition of the ``average`` function is about as close to a
@@ -1048,7 +1043,7 @@ The ``sieve`` function itself is now very short: we simply invoke
 a function that checks for odd numbers:
 [source,star]
 ----
-sieve(C) => foldRight(stp,(K)=>K%2=!=0,C).
+sieve(C) => foldRight(stp,(K)=>~divides(2,K),C).
 ----
 
 This version of ``sieve`` is not quite satisfactory as, while it does find prime
@@ -1060,23 +1055,23 @@ primes. Instead of the previous ``stp`` function, we modify it to create the
 
 [source,star]
 ----
-step:((list[integer],(integer)=>boolean),integer) => (list[integer],(integer)=>boolean).
+step:(integer,(cons[integer],(integer)=>boolean)) => (cons[integer],(integer)=>boolean).
 step(X,(P,F)) where F(X) => ([X,..P],cascade(F,X)).
 step(_,(P,F)) => (P,F).
 ----
 and the initial state has an empty list:
 [source,star]
 ----
-sieve(C) is fst(foldRight(step,([],(K)=>K%2=!=0),C)).
+sieve(C) => fst(foldRight(step,([],(K)=>~divides(2,K)),C)).
 ----
 where ``fst`` and ``snd`` are standard functions that pick the
 left and right hand sides of a tuple pair:
 [source,star]
 ----
 fst:all s,t ~~ ((s,t))=>s.
-fst((L,R)) => L
+fst((L,R)) => L.
 snd:all s,t ~~ ((s,t))=>t.
-snd((L,R)) => R
+snd((L,R)) => R.
 ----
 There is one final step we can make before leaving our sieve of
 Eratosthenes -- we can do something about the initial list of
@@ -1164,7 +1159,7 @@ the advantages that more complex collections offer.
 
 ===  The ``map`` type
 
-Unlike the ``cons`` or ``list`` type, the ``map`` type is
+Unlike the ``cons`` or ``vect`` type, the ``map`` type is
 oriented for access by arbitrary keys. The ``map`` is also quite
 different to hash maps as found in Java (say), the ``map`` type is
 _persistent_: the functions that access dictionaries such as by
@@ -1176,7 +1171,7 @@ The template for the ``map`` type is:
 
 [source,star]
 ----
-all k,v ~~ equality[k], hash[k] |= map[k,v]
+all k,v ~~ equality[k], hashable[k] |= map[k,v]
 ----
 
 Notice that there is an implied constraint here: the ``map``
@@ -1188,7 +1183,7 @@ arrow term -- enclosed in braces:
 
 [source,star]
 ----
-{1->"alpha",2->"beta”}
+{1->"alpha",2->"beta"}
 ----
 
 [NOTE]: For the curious, dictionaries are implemented using techniques similar

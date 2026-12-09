@@ -67,10 +67,9 @@ sample.first{
   doubleUs:(integer,integer)=>integer.
   doubleUs(x, y) => doubleMe(x) + doubleMe(y).
 
-  main:()=>().
-  main() => valof {
-    show doubleUs(3,4);
-    valis ()
+  main:(){}.
+  main(){
+    show doubleUs(3,4)
   }
 }
 ----
@@ -111,11 +110,11 @@ importantly, de-structuring such values.
 ----
 lucky:(integer)=>string.
 lucky(7) => "LUCKY NUMBER SEVEN!".
-lucky(x) default => "Sorry, you’re out of luck, pal!"
+lucky(x) default => "Sorry, you're out of luck, pal!".
 
 fctrl:(integer)=>integer.
 fctrl(0) => 1.
-fctrl(n) where n > 0 => n * fctrl(n-1)
+fctrl(n) where n > 0 => n * fctrl(n-1).
 ----
 
 In fact, this last function is not fully paradigmatic of Star. A
@@ -123,9 +122,9 @@ better, albeit more complex, version of this would be:
 
 [source, star]
 ----
-factorial:all t ~~ arith[t] |= (t)=>t.
+factorial:all t ~~ arith[t],equality[t],comp[t] |= (t)=>t.
 factorial(zero) => one.
-factorial(n) where n > zero => n * factorial(n-one)
+factorial(n) where n > zero => n * factorial(n-one).
 ----
 
 This version of factorial will work with integers, floats anything
@@ -178,12 +177,12 @@ For example, we can define functions over collections that allow us to
 
 [source, star]
 ----
-maximum:all t ~~ arith[t] |= (list[t],t)=>t.
-maximum([H,..T]) => let {
+maximum:all t ~~ comp[t] |= (cons[t])=>t.
+maximum([H,..T]) => let {.
   max([],Mx) => Mx.
   max([F,..R],Mx) where F>Mx => max(R,F).
   max([_,..R],Mx) default => max(R,Mx).
-} in max(T,H)
+.} in max(T,H)
 ----
 
 The `max` function enclosed in the `let` body uses patterns to
@@ -220,16 +219,16 @@ programming.
 ====
 
 Notice that the type annotation for `maximum` has a special
-`arith` clause attached to it:
+`comp` clause attached to it:
 
 [source, star]
 ----
-maximum:all t ~~ arith[t] |= (cons[t],t)=>t.
+maximum:all t ~~ comp[t] |= (cons[t])=>t.
 ----
 
-The clause `arith[t] |=` means that the type variable `t` is
+The clause `comp[t] |=` means that the type variable `t` is
 _constrained_ -- it must be a type that _implements_ the
-arithmetic contract -- `arith`.
+comparison contract -- `comp`.
 
 Type contracts like this one are fairly ubiquitous in Star; they
 represent similar functionality to type classes in Haskell or traits
@@ -559,7 +558,7 @@ An example of the latter might be:
 
 [source, star]
 ----
-sumUp(C) => { (+) <* X <* 0 | X in C where X > 0}
+sumUp(C) => { (+) <* X <* 0 | X in C && X > 0 }
 ----
 
 which adds up all the positive elements of the collection in ``C``.

@@ -221,14 +221,14 @@ predicate. For example, in the equation:
 
 [source,star]
 ----
-same(X,X) => true.
+same(X,X) => .true.
 ----
 the second occurrence of ``X`` is regarded as an equality test;
 i.e., this equation is equivalent to:
 
 [source,star]
 ----
-same(X,X1 where X==X1) => true.
+same(X,X1 where X==X1) => .true.
 ----
 
 Sometimes, the earlier occurrence of a variable is not in the pattern
@@ -500,7 +500,7 @@ For example, we can define a type that denotes a point in a
 two-dimensional space:
 [source,star]
 ----
-point ::= cart(float,float).
+point ::= .cart(float,float).
 ----
 This kind of statement is called a _type definition statement_
 and is legal in the same places that a function definition is legal.
@@ -508,19 +508,19 @@ and is legal in the same places that a function definition is legal.
 The new type that is named by this statement is point; so, a variable
 may have point type, we can pass point values in functions and so on.
 
-The constructor cart allows us to have expression that allow new
+The constructor `.cart` allows us to have expressions that allow new
 point structures to be made:
 [source,star]
 ----
-cart(3.4,2.1)
+.cart(3.4,2.1)
 ----
-``cart`` is also the name of a _pattern_ operator that we can
+`.cart` is also the name of a _pattern_ operator that we can
 use to take apart point values. For example, the euclid function
 computes the Euclidian distance associated with a point:
 [source,star]
 ----
 euclid:(point)=>float.
-euclid(cart(X,Y)) => sqrt(X*X+Y*Y).
+euclid(.cart(X,Y)) => sqrt(X*X+Y*Y).
 ----
 Of course, this particular ``point`` type is based on the
 assumption that point values are represented in a cartesian coordinate
@@ -531,26 +531,26 @@ coordinates and in polar coordinates. We can do this by introducing
 another case in the type definition statement:
 [source,star]
 ----
-point ::= cart(float,float)
-        | polar(float,float).
+point ::= .cart(float,float)
+        | .polar(float,float).
 ----
 Of course, our ``euclid`` function also needs updating with the new
 case:
 [source,star]
 ----
 euclid:(point)=>float.
-euclid(cart(X,Y)) => sqrt(X*X+Y*Y).
-euclid(polar(R,T)) => R.
+euclid(.cart(X,Y)) => sqrt(X*X+Y*Y).
+euclid(.polar(R,T)) => R.
 ----
-``cart`` and ``polar`` are called _constructor
+`.cart` and `.polar` are called _constructor
 functions_. The term _constructor_ refers to the common
 programming concept of constructing data structures. They are called
 functions because, logically, they _are_ functions.
 
-For example, we might give a type to ``polar``:
+For example, we might give a type to `.polar`:
 [source,star]
 ----
-polar : (float,float)=>point
+polar : (float,float)<=>point
 ----
 In fact, constructor functions are one-to-one functions. Variously
 known as _free functions_ (in logic), _bijections_ (in
@@ -632,11 +632,11 @@ that denotes a literal value of any type.
 
 Just as we can define ``sTree`` values, so we can also define
 functions over ``sTree``s. For example, the ``check`` function
-returns ``true`` if a given tree contains a particular search term:
+returns `.true` if a given tree contains a particular search term:
 [source,star]
 ----
 check(.sEmpty,_) => .false.
-check(sNode(L,Lb,R),S) => Lb==S || check(L,S) || check(R,S).
+check(.sNode(L,Lb,R),S) => Lb==S || check(L,S) || check(R,S).
 ----
 Here we see several new aspects of Star syntax:
 
@@ -653,12 +653,12 @@ We can use ``sTest`` to check for the occurrence of particular
 strings:
 [source,star]
 ----
-T .= sNode(sNode(.sEmpty,"alpha",.sEmpty),
-          "beta",
-          sNode(.sEmpty,"gamma",.sEmpty));
+T = .sNode(.sNode(.sEmpty,"alpha",.sEmpty),
+           "beta",
+           .sNode(.sEmpty,"gamma",.sEmpty));
 
-show check(T,"alpha");          -- results in true
-show check(T,"delta");          -- results in false
+show check(T,"alpha");          -- results in .true
+show check(T,"delta");          -- results in .false
 ----
 
 == Functions as values
@@ -680,7 +680,7 @@ We will first of all define our ``fTest`` function itself:
 ----
 fTest:(sTree,(string)=>boolean)=>boolean.
 fTest(.sEmpty,_) => .false.
-fTest(sNode(L,Lb,R),F) => F(Lb) || fTest(L,F) || fTest(R,F).
+fTest(.sNode(L,Lb,R),F) => F(Lb) || fTest(L,F) || fTest(R,F).
 ----
 The substantial change here is that, rather than passing a string to
 look for, we pass ``fTest`` a boolean-valued function to apply;
@@ -703,7 +703,7 @@ or _lambda expression_. The expression
 ----
 (X)=>X==S
 ----
-denotes a function of one argument, which returns ``true`` if its
+denotes a function of one argument, which returns `.true` if its
 argument is the same value as ``S``.
 
 Interestingly, it would be difficult to define a top-level function
@@ -905,7 +905,7 @@ definition are similarly quantified:
 ----
 tEmpty:all t ~~ ()<=>tree[t].
 
-tNode:all t ~~ (tree[t],t,tree[t)]<=>tree[t].
+tNode:all t ~~ (tree[t],t,tree[t])<=>tree[t].
 ----
 The type ``tree[t]`` on the right hand side of ``.tEmpty``'s type
 annotation raises a couple of interesting points:
@@ -1203,7 +1203,7 @@ types of the elements:
 [source,star]
 ----
 check:all c,t ~~
-  visitor[c->>t], equality[c] |= (c,t)=>boolean
+  visitor[c->>t], equality[t] |= (c,t)=>boolean
 ----
 This type annotation now has two contract constraints associated with
 it: the collection must be something that is visitable and the
@@ -1304,8 +1304,8 @@ choice for the numeric type.
 If we take another look at our original ``fact`` function:
 [source,star]
 ----
-fact(0) => 1
-fact(N) => N*fact(N-1)
+fact(0) => 1.
+fact(N) => N*fact(N-1).
 ----
 this is constrained to be a function from ``integer`` to
 ``integer`` because we introduced the literal integers ``0`` and
@@ -1324,8 +1324,8 @@ numeric literals without compromising our type by using
 _coercion_; although it is more clumsy:
 [source,star]
 ----
-factorialC:all t,e ~~
-  arith[t],coercion[integer,t->>e] |= (t)=>t throws e.
+factorialC:all t ~~
+  arith[t],equality[t],coercion[integer,t] |= (t)=>t.
 factorialC(N) where N==0::t => 1::t.
 factorialC(N) => N*factorialC(N-1::t).
 ----
@@ -1333,8 +1333,7 @@ The expressions ``0::t`` and ``1::t`` are coercions from
 ``integer`` to ``t``.
 
 Of course, coercion is also governed by contract, a fact represented in the type
-signature by the coercion contract constraints on the type of ``t`` -- and the
-implicit exception type ``e``.
+signature by the coercion contract constraint on the type of ``t``.
 
 In any case, using these techniques, it is possible to write numeric functions
 without unnecessarily committing to specific number types. That in turn helps to
@@ -1363,10 +1362,10 @@ differently than where it is not. Specifically, we do this via the
 The type definition of ``option`` is quite straightforward:
 [source,star]
 ----
-all t ~~ option[t] ::= .none | some(t).
+all t ~~ option[t] ::= .none | .some(t).
 ----
-where ``none`` is intended to denote the non-existence of a value
-and ``some`` denotes an actual value.
+where `.none` is intended to denote the non-existence of a value
+and `.some` denotes an actual value.
 
 The ``option`` type is intended to be used in cases where functions
 are known to be partial.footnote:[A partial function does not have a
@@ -1374,7 +1373,7 @@ value across the whole range of its arguments.] An ``option``
 return type signals that the function may not always have a value.
 
 Normal pattern matching can be used to access a value wrapped in a
-``some``; for example, to access someone's ``spouse`` we can use
+`.some`; for example, to access someone's ``spouse`` we can use
 the condition:
 [source,star]
 ----
@@ -1410,13 +1409,13 @@ isMarriedTo(P,J) where JJ?=P.spouse => J==JJ.
 isMarriedTo(_,_) default => .false.
 ----
 The meaning of ``?=`` is similar to the pattern match condition
-``.=``; except that the pattern is assumed to be for a ``some``
+``.=``; except that the pattern is assumed to be for a `.some`
 value.
 
 While the ``?=`` operatorfootnote:[Read as `has a value'.] is very
 useful in unpacking an optional value, the ``?|`` operator allows
 us to handle cases where we always need to be able to give some kind
-of value. For example, normally a ``map`` returns none if an entry
+of value. For example, normally a ``map`` returns `.none` if an entry
 is not present. However, a _cache_ is structured differently: if
 a value is not present in a cache then we must go fetch it:
 
@@ -1494,19 +1493,21 @@ A `try` `catch` expression looks like:
 For example, we can define a _safe_ divide as:
 [source,star]
 ----
-safeDivide(X,Y) => (try X/Y catch { _ => 0}).
+safeDivide(X,Y) => (try X/Y catch { (_:exception) => 0 }).
 ----
 
 Some special features of this:
 
-* The type checker is able to verify that the type of the `_Ptn_` in
-  the catch handler is consistent with exceptions that might be thrown
-  in `_Exp~1~_`.
+* The type checker infers which exception type a `try` catches from the
+  patterns in its `catch` handler (so a bare wildcard must carry a type
+  annotation such as `(_:exception)`) and verifies that any matching
+  exception thrown in `_Exp~1~_` is consistent with it.
 * Furthermore, the type of `_Exp~2~_` must be the same as that of
   `_Exp~1~_` and is the type of the whole expression.
-* Only one type of exception may be thrown within `_Exp~1~_`.
+* Each `try` handles one exception type, and `try` blocks may be nested
+  to handle multiple distinct exception types within `_Exp~1~_`.
 
-The way to think about expression forms like `try` catch` (and their
+The way to think about expression forms like `try` `catch` (and their
 analogous actions) is that the form allows a kind of short circuit
 evaluation: if the body of the `try` `catch` throws an alternate value
 then the overall evaluation if short circuited and evaluation
@@ -1521,7 +1522,7 @@ in the definition of the division operator itself:
 
 [source,star]
 ----
-(/):(x,x) throws exception
+(/):(x,x) => x throws exception
 ----
 
 (This is part of the standard `arith` contract.)
@@ -1691,8 +1692,8 @@ this policy would require the ``concat`` program above to be written:
 [source,star]
 ----
 concat:all t ~~ (cons[t],cons[t])=>cons[t].
-concat(.nil,x:list[t])=>x.
-concat(cons(h:t,tl:cons[t]),x:cons[t]) => cons(h,concat(t,x))
+concat(.nil,x:cons[t])=>x.
+concat(.cons(h:t,tl:cons[t]),x:cons[t]) => .cons(h,concat(tl,x)).
 ----
 The design of Star aims to strike a balance between useability and rigor:
 most variables do not require explicit type annotations. We require
