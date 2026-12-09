@@ -329,7 +329,6 @@ ruleHead --> pattern, operator, pattern.
 ruleHead --> operator, pattern.
 ruleHead --> ["("], pattern, operator, pattern, [")"].
 ruleHead --> ["("], operator, pattern, [")"].
-ruleHead --> ["[|"], pattern, ["|]"].
 
 ruleModifiers --> guardCondition, ? ruleModifiers.
 ruleModifiers --> ["default"], ? ruleModifiers.
@@ -338,8 +337,7 @@ guardCondition --> ["where"], condition.
 ----
 
 NOTE: When defining an operator (see <<operator>>), the head may be written in
-infix, prefix, or parenthesized operator form, or using the circumfix
-`[|` ... `|]` brackets for measure functions. For unparenthesized unary operator
+infix, prefix, or parenthesized operator form. For unparenthesized unary operator
 heads, the operand must be a primary or parenthesized pattern.
 
 TIP: Functions and other program values are first class values; as a
@@ -761,21 +759,17 @@ definition for each of the elements of the `contract` specification.
 NOTE: A `contract` implementation often takes the form of a regular
 _AnonymousRecord_ or an anonymous _ThetaRecord_.
 
-Usually, the implementation of a `contract` is fairly straightforward. The
-program in <<consSizeProg>>, for example, gives the implementation of the
-standard `sizeable` contract for the `cons` type.
+Usually, the implementation of a `contract` is fairly straightforward. For
+example, implementing `equality` for a simple enumerated type:
 
-[#consSizeProg]
-.Implementation of `sizeable` for `cons` values
 [source,star]
 ----
-implementation all e ~~ sizeable[cons[e]] => {.
-  size(nil) => 0
-  size(cons(_,T)) => size(T)+1
-
-  isEmpty(nil) => .true.
-  isEmpty(_) default  => .false
-.}
+implementation equality[color] => {
+  .red == .red => .true.
+  .green == .green => .true.
+  .blue == .blue => .true.
+  _ == _ default => .false
+}
 ----
 
 [#implContractFunctionalDependency]
@@ -784,8 +778,25 @@ implementation all e ~~ sizeable[cons[e]] => {.
 (((type,contracts!functional dependencies)))
 Implementing a contract which has a functional dependency is exactly analogous
 to implementing a regular contract. The dependent type(s) must be identified in
-the `implementation` statement. For example, the initial part of the
-implementation of the `stream` contract over `cons` lists:
+the `implementation` statement. The program in <<consSizeProg>>, for example,
+gives the implementation of the standard `measure` contract for the `cons`
+type:
+
+[#consSizeProg]
+.Implementation of `measure` for `cons` values
+[source,star]
+----
+implementation all e ~~ measure[cons[e]->>integer] => {.
+  size(.nil) => 0.
+  size(.cons(_,T)) => size(T)+1.
+
+  isEmpty(.nil) => .true.
+  isEmpty(_) default => .false
+.}
+----
+
+Similarly, the initial part of the implementation of the `stream` contract over
+`cons` lists:
 
 [source,star]
 ----

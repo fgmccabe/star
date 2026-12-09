@@ -54,7 +54,7 @@ star.cons{
     _nil = .nil.
   }
 
-  public implementation all e ~~ sizeable[cons[e]] => let{.
+  public implementation all e ~~ measure[cons[e]->>integer] => let{.
     consLength:all e ~~ (cons[e],integer) => integer.
     consLength(.nil,Ln) => Ln.
     consLength(.cons(_,T),Ln) => consLength(T,Ln+1).
@@ -62,10 +62,6 @@ star.cons{
     size(L) => consLength(L,0).
     isEmpty(.nil) => .true.
     isEmpty(_) default => .false.
-  }
-
-  public implementation all e ~~ measured[cons[e]->>integer] => {
-    [|L|] => size(L)
   }
 
   last:all e ~~ (cons[e]) => (cons[e],e).
@@ -171,7 +167,7 @@ star.cons{
       if Ix ?= strFind(F,"[",0) && Iz ?= strFind(F,"]",Ix) && Iy ?= strFind(F,",..",Ix) then{
 	Pre = subString(F,0,Ix);
 	Sep = subString(F,Iy+3,Iz-Iy-3);
-	Post = subString(F,Iz+1,[|F|]);
+	Post = subString(F,Iz+1,size(F));
 	ElFmt = subString(F,Ix+1,Iy-Ix-1);
 	valis .some((Pre,ElFmt,Sep,Post))
       }

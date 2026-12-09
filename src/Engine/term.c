@@ -90,7 +90,7 @@ retCode dispTerm(ioPo out, termPo t, integer precision, integer depth, logical a
     labelPo lbl = termLbl(nml);
 
     if (isTplLabel(lblName(lbl))) {
-      return showArgs(out, nml, precision, depth, alt, "⟨", "⟩");
+      return showArgs(out, nml, precision, depth, alt, "(", ")");
     }
     else if (lblArity(lbl) == 0) {
       return outMsg(out, ".%s", (alt ? lblSuffix(lbl, '#') : lblName(lbl)));

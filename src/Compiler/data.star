@@ -25,7 +25,7 @@ star.compiler.data{
     disp(.tLbl(Nm,Ar)) => "#(Nm)/$(Ar)".
   }
 
-  public implementation sizeable[termLbl] => {
+  public implementation measure[termLbl->>integer] => {
     size(.tLbl(_,Ar))=>Ar.
 
     isEmpty(.tLbl(_,Ar))=>Ar==0.

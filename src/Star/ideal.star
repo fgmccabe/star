@@ -122,7 +122,7 @@ star.ideal{
     T1==T2 => mapPairs(T1,.nil)==mapPairs(T2,.nil).
   }
 
-  public implementation all k,v ~~ sizeable[map[k,v]] => let{.
+  public implementation all k,v ~~ measure[map[k,v]->>integer] => let{.
     countEls(.ihNil,Cnt) => Cnt.
     countEls(.ihLeaf(_,Els),Cnt) => countCons(Els,Cnt).
     countEls(.ihNode(A1,A2,A3,A4),Cnt) => countEls(A4,countEls(A3,countEls(A2,countEls(A1,Cnt)))).
@@ -133,10 +133,6 @@ star.ideal{
     size(M) => countEls(M,0).
     isEmpty(.ihNil) => .true.
     isEmpty(M) => countEls(M,0)==0.
-  }
-
-  public implementation all k,v ~~ measured[map[k,v]->>integer] => {
-    '[||]'(M) => size(M)
   }
 
   public implementation all k,v ~~ display[k],display[v] |= display[map[k,v]] => let{.

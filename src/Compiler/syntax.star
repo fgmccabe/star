@@ -159,41 +159,6 @@ star.compiler.syntax{
       (S=="," || S=="|=" || S==". " || S==";" || S=="=>" || S=="::=" || S=="~>" || S=="-->") => .false.
   scanForLtTilde([_,..Ts], D) => scanForLtTilde(Ts, D).
 
-  -- Depth-0 lookahead for `<-` in monad actions
-  hasMonadLiftAhead:(cons[token]) => option[((), cons[token])].
-  hasMonadLiftAhead(Toks) where scanForMonadLift(Toks, 0) => .some(((), Toks)).
-  hasMonadLiftAhead(_) default => .none.
-
-  scanForMonadLift:(cons[token], integer) => boolean.
-  scanForMonadLift([], _) => .false.
-  scanForMonadLift([.endTok(_),.._], _) => .false.
-  scanForMonadLift([.tok(_, .idTok("<-")),.._], 0) => .true.
-  scanForMonadLift([.tok(_, .lftTok(_)),..Ts], D) => scanForMonadLift(Ts, D+1).
-  scanForMonadLift([.tok(_, .rgtTok(_)),.._], 0) => .false.
-  scanForMonadLift([.tok(_, .rgtTok(_)),..Ts], D) => scanForMonadLift(Ts, D-1).
-  scanForMonadLift([.tok(_, .idTok(S)),.._], 0) where isMonadLiftStop(S) => .false.
-  scanForMonadLift([_,..Ts], D) => scanForMonadLift(Ts, D).
-
-  isMonadLiftStop:(string) => boolean.
-  isMonadLiftStop(S) => case S in {
-    | ";" => .true
-    | ". " => .true
-    | "then" => .true
-    | "else" => .true
-    | "do" => .true
-    | "in" => .true
-    | "catch" => .true
-    | "=>" => .true
-    | "::=" => .true
-    | "~>" => .true
-    | "<~" => .true
-    | "-->" => .true
-    | "|" => .true
-    | "=" => .true
-    | ":=" => .true
-    | _ default => .false
-  }
-
   -- Depth-0 lookahead for `.=` / `?=` match conditions/actions
   hasMatchOpAhead:(cons[token]) => option[((), cons[token])].
   hasMatchOpAhead([.tok(_, .idTok("~")),.._]) => .none.
@@ -254,7 +219,6 @@ star.compiler.syntax{
   isThetaStart([.tok(_, .idQTok(_)), .tok(_, .idTok(":")),..Ts]) => ~hasBarBeforeTerm(Ts, 0).
   isThetaStart([.tok(_, .idTok(_)), .tok(_, .idTok(Op)),.._]) where isThetaDefOp(Op) => .true.
   isThetaStart([.tok(_, .idQTok(_)), .tok(_, .idTok(Op)),.._]) where isThetaDefOp(Op) => .true.
-  isThetaStart([.tok(_, .lftTok("[|")),..Ts]) where hasRuleAfterBracket(Ts, 1) => .true.
   isThetaStart([.tok(_, .idTok(Id)), .tok(_, .lftTok("(")),..Ts]) where ~isOperator(Id) && ~keyword(Id) && hasRuleAfterBracket(Ts, 1) => .true.
   isThetaStart([.tok(_, .idQTok(_)), .tok(_, .lftTok("(")),..Ts]) where hasRuleAfterBracket(Ts, 1) => .true.
   isThetaStart(_) default => .false.
@@ -386,7 +350,6 @@ star.compiler.syntax{
   legalRightTk(.idTok("try"), Pr) => 1200 =< Pr.
   legalRightTk(.idTok("valof"), Pr) => 300 =< Pr.
   legalRightTk(.idTok("collect"), Pr) => 300 =< Pr.
-  legalRightTk(.idTok("do"), Pr) => 200 =< Pr.
   legalRightTk(.idTok("generator"), _) => .true.
   legalRightTk(.idTok("task"), _) => .true.
   legalRightTk(.idTok("fiber"), _) => .true.
@@ -464,8 +427,6 @@ star.compiler.syntax{
   rbr >> Lc --> rgt("}") >> Lc.
   lqbr:() >> locn --> cons[token].
   lqbr >> Lc --> lft("{.") >> Lc.
-  lmb:() >> locn --> cons[token].
-  lmb >> Lc --> lft("[|") >> Lc.
   ltest:() >> locn --> cons[token].
   ltest >> Lc --> lft("{?") >> Lc.
   liota:() >> locn --> cons[token].
@@ -673,9 +634,6 @@ star.compiler.syntax{
   definition >> unary(mergeLoc(.some(L), locOf(E)), "@", E) -->
     kw("@") >> L, expression >> E.
   definition >> D --> quantifiedTypeDef >> D.
-  definition >> Eq -->
-    lmb >> L1, pattern >> P, expectRgt("|]", "measure equation head") >> L2,
-    ruleTail(unary(mergeLoc(.some(L1), L2), "[||]", P)) >> Eq.
   definition >> Eq -->
     [.tok(OLc, .idTok(Op))], { isExprPrefixDefOp(Op) },
     primaryPattern >> P,
@@ -1138,9 +1096,6 @@ star.compiler.syntax{
   exprLeft(MaxPr) >> (unary(mergeLoc(.some(L), BrLc), "collect", brTuple(BrLc, Acts)), 300) -->
     { 300 =< MaxPr },
     kw("collect") >> L, actionBraceBlock >> (BrLc, Acts).
-  exprLeft(MaxPr) >> (unary(mergeLoc(.some(L), BrLc), "do", brTuple(BrLc, Acts)), 200) -->
-    { 200 =< MaxPr },
-    kw("do") >> L, monadBraceBlock >> (BrLc, Acts).
   exprLeft(_) >> (mkGenerator(mergeLoc(.some(L), BrLc), reSeq(Acts)), 0) -->
     kw("generator") >> L, actionBraceBlock >> (BrLc, Acts).
   exprLeft(_) >> (mkTaskExp(mergeLoc(.some(L), BrLc), reSeq(Acts)), 0) -->
@@ -1175,8 +1130,6 @@ star.compiler.syntax{
   primaryExpr >> Out --> dot >> L, dotExprTail(L) >> Out.
   primaryExpr >> sqTuple(mergeLoc(.some(L), R), Els) -->
     lb >> L, seqExprElems >> Els, expectRgt("]", "sequence literal") >> R.
-  primaryExpr >> unary(mergeLoc(.some(L), R), "[||]", E) -->
-    lmb >> L, expression >> E, expectRgt("|]", "measure expression") >> R.
   primaryExpr >> mkTestComprehension(mergeLoc(.some(L), R), C) -->
     ltest >> L, condition >> C, expectRgt("?}", "test comprehension") >> R.
   primaryExpr >> mkIotaComprehension(mergeLoc(.some(L), R), E, C) -->
@@ -1417,29 +1370,6 @@ star.compiler.syntax{
     actBlockElems >> Rest.
   actBlockMore(_) default >> [] --> [].
 
-  monadBraceBlock:() >> (option[locn], cons[ast]) --> cons[token].
-  monadBraceBlock >> (mergeLoc(.some(L), .some(R)), []) --> lbr >> L, rbr >> R.
-  monadBraceBlock >> (mergeLoc(.some(L), R), normActList(Els)) -->
-    lbr >> L, monadBlockElems >> Els, expectRgt("}", "do block") >> R.
-
-  monadBlockElems:() >> cons[ast] --> cons[token].
-  monadBlockElems >> [] --> peekRgt("}").
-  monadBlockElems >> [] --> atEnd.
-  monadBlockElems >> [Seq,..Rest] -->
-    monadSeq >> Seq,
-    monadBlockMore(astNeedsTerm(Seq)) >> Rest.
-
-  monadBlockMore:(needsTerm) >> cons[ast] --> cons[token].
-  monadBlockMore(_) >> Rest --> dotSpace, monadBlockElems >> Rest.
-  monadBlockMore(_) >> [] --> peekRgt("}").
-  monadBlockMore(_) >> [] --> atEnd.
-  monadBlockMore(.noNeed) >> Rest --> monadBlockElems >> Rest.
-  monadBlockMore(.needOne) >> Rest -->
-    ~peekRgt("}"), ~atEnd,
-    peekLoc >> Lc, { err("missing ';' in do block", Lc) },
-    monadBlockElems >> Rest.
-  monadBlockMore(_) default >> [] --> [].
-
   actSeq:() >> ast --> cons[token].
   actSeq >> Out --> singleAction >> First, actSeqRest(First) >> Out.
 
@@ -1449,31 +1379,6 @@ star.compiler.syntax{
   actSeqRest(First) >> unary(mergeLoc(locOf(First), .some(S)), ";", First) -->
     semi >> S.
   actSeqRest(First) default >> First --> [].
-
-  monadSeq:() >> ast --> cons[token].
-  monadSeq >> Out --> monadAction >> First, monadSeqRest(First) >> Out.
-
-  monadSeqRest:(ast) >> ast --> cons[token].
-  monadSeqRest(First) >> actionSeq(mergeLoc(locOf(First), locOf(Rest)), First, Rest) -->
-    semi, ~peekRgt("}"), monadSeq >> Rest.
-  monadSeqRest(First) >> unary(mergeLoc(locOf(First), .some(S)), ";", First) -->
-    semi >> S.
-  monadSeqRest(First) default >> First --> [].
-
-  monadAction:() >> ast --> cons[token].
-  monadAction >> brTuple(BrLc, Acts) --> monadBraceBlock >> (BrLc, Acts).
-  monadAction >> Out -->
-    kw("if") >> L, condition >> C,
-    expectId("then", "if action"), monadAction >> Th,
-    optElseMonadAction(L, C, Th) >> Out.
-  monadAction >> mkLift(mergeLoc(locOf(P), locOf(E)), P, E) -->
-    hasMonadLiftAhead, pattern >> P, kw("<-"), expression >> E.
-  monadAction >> A --> singleAction >> A.
-
-  optElseMonadAction:(locn, ast, ast) >> ast --> cons[token].
-  optElseMonadAction(L, C, Th) >> mkIfThenElse(mergeLoc(.some(L), locOf(El)), C, Th, El) -->
-    kw("else"), monadAction >> El.
-  optElseMonadAction(L, C, Th) default >> mkIfThen(mergeLoc(.some(L), locOf(Th)), C, Th) --> [].
 
   singleAction:() >> ast --> cons[token].
   singleAction >> brTuple(BrLc, Acts) --> actionBraceBlock >> (BrLc, Acts).

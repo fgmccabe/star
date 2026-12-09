@@ -79,7 +79,6 @@ interpretation.
 |`+++;+++` | 1251 | right associative infix | sequencing operator
 |`+++&lt;+++` | 900 | non-associative infix | less than
 |`+++&lt;*+++` | 600 | left associative infix | left fold
-|`+++&lt;-+++` | 975 | non-associative infix | monadic valof
 |`+++&lt;=&gt;+++` | 950 | non-associative infix | constructor arrow
 |`+++&lt;~+++` | 999 | non-associative infix | type interface rule
 |`+++=+++` | 975 | non-associative infix | definition
@@ -114,7 +113,6 @@ interpretation.
 |`+++collect+++` | 300 | non-associative prefix | build a sequence from an action expression
 |`+++contract+++` | 1560 | non-associative prefix | contract definition
 |`+++default+++` | 940 | non-associative postfix | default value marker
-|`+++do+++` | 200 | non-associative prefix | do {}
 |`+++do+++` | 1200 | non-associative infix | while T do {}
 |`+++elemis+++` | 930 | non-associative prefix | element of built sequence
 |`+++else+++` | 1200 | right associative infix | if ... then ... else
@@ -189,7 +187,6 @@ interpretation.
 |`+++::+++`
 |`+++::=+++`
 |`+++;+++`
-|`+++&lt;-+++`
 |`+++&lt;=&gt;+++`
 |`+++&lt;~+++`
 |`+++=+++`
@@ -201,7 +198,6 @@ interpretation.
 |`+++?}+++`
 |`+++@+++`
 |`+++[+++`
-|`+++[\|+++`
 |`+++]+++`
 |`+++all+++`
 |`+++async+++`
@@ -246,7 +242,6 @@ interpretation.
 |`+++{?+++`
 |`+++\|+++`
 |`+++\|=+++`
-|`+++\|]+++`
 |`+++\|\|+++`
 |`+++}+++`
 |`+++~+++`

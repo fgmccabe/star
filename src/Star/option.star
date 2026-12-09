@@ -62,8 +62,10 @@ star.option{
     pull_(.none) => throw .exception("cannot pull from none")
   }
 
-  public implementation all a,b ~~ measured[a->>b] |= measured[option[a]->>option[b]] => {
-    [|.none|] => .none.
-    [|.some(A)|] => .some([|A|]).
+  public implementation all a,b ~~ measure[a->>b] |= measure[option[a]->>option[b]] => {
+    size(.none) => .none.
+    size(.some(A)) => .some(size(A)).
+    isEmpty(.none) => .true.
+    isEmpty(.some(A)) => isEmpty(A).
   }
 }

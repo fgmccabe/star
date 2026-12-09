@@ -323,7 +323,7 @@ star.compiler.inline{
   simplifyCase((Lc,Ptn,Rep),Map,Dp) => (Lc,Ptn,simplify(Rep,Map,Dp)).
 
   isSingletonType:(string,map[defnSp,cDefn])=>boolean.
-  isSingletonType(Nm,Map) where .tpDef(_,_,_,CMp)?=Map[.tpSp(Nm)] => [|CMp|]==1.
+  isSingletonType(Nm,Map) where .tpDef(_,_,_,CMp)?=Map[.tpSp(Nm)] => size(CMp)==1.
   isSingletonType(_,_) default => .false.
 
   implementation all e ~~ simplify[e],display[e] |= simplify[cCase[e]] => {
@@ -374,8 +374,8 @@ star.compiler.inline{
       Def ?= Map[.varSp(Nm)] && .fnDef(_,_,FTp,Vrs,Rep).=Def && isSmall(Def) && haveContent(Args) => valof{
     CallTp = .fnTipe(Args//typeOf,Tp);
 
-    if [|Args|] ~= [|Vrs|] then
-      reportError("inlining call to #(Nm) has mismatched arguments: $([|Args|]) vs $([|Vrs|])",Lc);
+    if size(Args) ~= size(Vrs) then
+      reportError("inlining call to #(Nm) has mismatched arguments: $(size(Args)) vs $(size(Vrs))",Lc);
 
     if traceInline! then{
       showMsg("Inlining call #(Nm)$(Args) @ $(Lc), expecting $(CallTp)");
@@ -436,7 +436,7 @@ star.compiler.inline{
       (.cOCall(_,_,_,_).=Cll || .cCall(_,_,_,_).=Cll)).
 
   isSmall:(cDefn) => boolean.
-  isSmall(Df) => isLeafDef(Df) || [|Df|] < 32.
+  isSmall(Df) => isLeafDef(Df) || size(Df) < 32.
 
   haveContent:(cons[cExp])=>boolean.
   haveContent(Vrs) => {? V in Vrs *> (isGround(V) || .cTerm(_,_,_,_) .= V) ?}

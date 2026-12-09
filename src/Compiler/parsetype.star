@@ -486,7 +486,7 @@ star.compiler.typeparse{
     DlTp = makeTpExp(FullNm,ArgTps++DepTps);
 
     TypeRl = foldLeft(((_,QV),Rl) => .allRule(QV,Rl),.typeExists(DlTp,Face),Qv);
-    Tmplte = .tpFun(FullNm,[|ArgTps|]+[|DepTps|]);
+    Tmplte = .tpFun(FullNm,size(ArgTps)+size(DepTps));
 
     ConConTp = reQ(Qv,wrapConstraints(Cx,.structType(.faceType(Flds,Tps),DlTp)));
 
@@ -498,7 +498,7 @@ star.compiler.typeparse{
 
     (ConAccs,AccDecs) = buildAccessors(Flds,mkBrTerm(Lc,.nme(Lc,DlId),Els),Qv,Cx,DlTp,Path);
 
-    TpeDec = .tpeDec(Lc,Id,Tmplte,TypeRl,[.tLbl(ConFullNm,[|Flds|])->0]);
+    TpeDec = .tpeDec(Lc,Id,Tmplte,TypeRl,[.tLbl(ConFullNm,size(Flds))->0]);
     TDef = .typeDef(Lc,Id,Tmplte,TypeRl);
 
     valis ([TDef,.cnsDef(Lc,ConFullNm,0,ConConTp),..ConAccs], [TpeDec,ConDec,ConCns,..AccDecs])
@@ -700,7 +700,7 @@ star.compiler.typeparse{
 
     ConTp = wrapConstraints(Cx,.structType(.faceType(Flds,Tps),Tp));
     if Ix?=Mp[Nm] then
-      valis ([.cnsDef(Lc,ConNm,Ix,ConTp)],[.cnsDec(Lc,Nm,ConNm,Ix,ConTp)],Idx[.tLbl(ConNm,[|Flds|])->Ix])
+      valis ([.cnsDef(Lc,ConNm,Ix,ConTp)],[.cnsDec(Lc,Nm,ConNm,Ix,ConTp)],Idx[.tLbl(ConNm,size(Flds))->Ix])
     else{
       reportError("(internal) cant find #(Nm) in $(Mp)",Lc);
       valis ([],[],Idx)

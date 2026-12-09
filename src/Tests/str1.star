@@ -9,13 +9,13 @@ test.str1{
       showMsg("Ix=$(Ix)");
       Pkg = subString(Fl,0,Ix);
       showMsg("Pk=$(Pkg)");
-      Tl = subString(Fl,Ix+5,[|Fl|]);
+      Tl = subString(Fl,Ix+5,size(Fl));
       showMsg("Tl=$(Tl), $(Tl=="")");
       
       if Tl=="" then
 	valis .some((Pkg,""))
       else if strPrefix(":",Tl) then
-	valis .some((Pkg,subString(Tl,1,[|Tl|])))
+	valis .some((Pkg,subString(Tl,1,size(Tl))))
       else
       valis .none
     }

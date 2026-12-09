@@ -92,9 +92,9 @@ star.compiler.wasm.gen{
     | .cTerm(_,Nm,Args,Tp) =>
       compExps(Args,Lc,allocCont(.tLbl(Nm,size(Args)),pushStack(Tp,Stk),Cont),Ctx,Stk)
     | .cCall(Lc,Nm,Args,Tp) =>
-      compExps(Args,callCont(.tLbl(Nm,[|Args|]),TM,pushStack(Tp,Stk),Cont),Ctx,Stk)
+      compExps(Args,callCont(.tLbl(Nm,size(Args)),TM,pushStack(Tp,Stk),Cont),Ctx,Stk)
     | .cOCall(Lc,Op,Args,Tp) =>
-      compExps(Args,expCont(Op,.notLast,oclCont([|Args|]+1,TM,pushStack(Tp,Stk),Cont)),Ctx,Stk)
+      compExps(Args,expCont(Op,.notLast,oclCont(size(Args)+1,TM,pushStack(Tp,Stk),Cont)),Ctx,Stk)
     | .cNth(Lc,E,Ix,Tp) =>
       compExp(E,.notLast,nthCont(Ix,Cont,pushStack(Tp,Stk)),Ctx,Stk)
     | .cSetNth(Lc,R,Ix,V) => compExp(R,.notLast,expCont(V,.notLast,setNthCont(Ix,Cont,Stk)),Ctx,Stk)
@@ -333,7 +333,7 @@ star.compiler.wasm.gen{
     C(Ctx,AStk,GCde) => valof{
       (Stk2,JCde,CCde) = compCnsCases(Cases,Comp,Cont,Ctx,AStk);
 
-      valis (Stk2,GCde++[.iIndxJmp([|Cases|])]++JCde++CCde)
+      valis (Stk2,GCde++[.iIndxJmp(size(Cases))]++JCde++CCde)
     }
   }
 
@@ -592,7 +592,7 @@ star.compiler.wasm.gen{
   condCont:(cExp,tailMode,Cont,Cont,stack) => Cont.
   condCont(Cond,TM,Succ,Fail,Stk) => cont{
     C(Ctx,XStk,Cde) => valof{
-      (Stk1,SSCde) = resetStack([|Stk|],XStk);
+      (Stk1,SSCde) = resetStack(size(Stk),XStk);
       (Stk2,CCde) = compCond(Cond,TM,Succ,Fail,Ctx,Stk1);
       valis (Stk2,Cde++SSCde++CCde)
     }
@@ -714,7 +714,7 @@ star.compiler.wasm.gen{
 
   resetStack:(option[integer],stack) => (stack,multi[wOp]).
   resetStack(.some(Dp),.some(Stk)) =>
-    case [|Stk|] in {
+    case size(Stk) in {
     | Dp => (.some(Stk),[])
     | Dp1 where Dp == Dp1-1 => (tail(Stk),[.iDrop])
     | Dp1 where Dp1>Dp => (.some(popTo(Stk,Dp)),[.iRst(Dp)])
@@ -729,7 +729,7 @@ star.compiler.wasm.gen{
   resetCont(Stk,Cont) => cont{
     C(Ctx,XStk,Cde) => valof{
 --      showMsg("reset stack $(XStk) to $(Stk)");
-      (NStk,SCde) = resetStack([|Stk|],XStk);
+      (NStk,SCde) = resetStack(size(Stk),XStk);
       valis Cont.C(Ctx,NStk,Cde++SCde)
     }
   }
@@ -737,9 +737,9 @@ star.compiler.wasm.gen{
   dropCont:(stack,Cont) => Cont.
   dropCont(EStk,Cont) => cont{
     C(Ctx,XStk,Cde) => valof{
-      if TgtDpth ?= [|EStk|] && CurDpth?=[|XStk|] then{
+      if TgtDpth ?= size(EStk) && CurDpth?=size(XStk) then{
 	if CurDpth > TgtDpth then{
-	  (_,DCde) = resetStack([|EStk|],XStk);
+	  (_,DCde) = resetStack(size(EStk),XStk);
 	  valis Cont.C(Ctx,EStk,Cde++[.iRot(CurDpth-TgtDpth-1)]++DCde)
 	} else
 	valis Cont.C(Ctx,EStk,Cde)
@@ -854,7 +854,7 @@ star.compiler.wasm.gen{
       | [_,..L] where Ix>0 => pop(L,Ix-1)
       | _ where Ix==0 => Ls
     }
-  .} in pop(LL,[|LL|]-D).
+  .} in pop(LL,size(LL)-D).
 
   implementation display[codeCtx] => {
     disp(C) => "<C hwm:$(C.hwm!)\:$(C.vars)>C>".

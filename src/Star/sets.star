@@ -53,7 +53,7 @@ star.sets{
     disp(.set(M)) => "{#(interleave(ixLeft(dispEntry,[],M),", ")*)}".
   }
 
-  public implementation all e ~~ sizeable[set[e]] => {
+  public implementation all e ~~ measure[set[e]->>integer] => {
     size(.set(M)) => size(M).
     isEmpty(.set(M)) => isEmpty(M).
   }

@@ -850,12 +850,15 @@ star.compiler.term{
   rwAct:(aAction,(cExp)=>option[cExp]) => aAction.
   rwAct(A,Tst) => foldAct(A,Tst,rewriteAlgebra).
 
-  public implementation measured[cDefn->>integer] => {
-    [|.fnDef(_,_,_,_,Vl)|] => termCnt(Vl).
-    [|.prDef(_,_,_,_,Act)|] => actCnt(Act).
-    [|.glDef(_,_,_,Vl)|] => termCnt(Vl).
-    [|.tpDef(_,_,_,_)|] => 0.
-    [|.lblDef(_,_,_,_)|] => 0.
+  public implementation measure[cDefn->>integer] => {
+    size(.fnDef(_,_,_,_,Vl)) => termCnt(Vl).
+    size(.prDef(_,_,_,_,Act)) => actCnt(Act).
+    size(.glDef(_,_,_,Vl)) => termCnt(Vl).
+    size(.tpDef(_,_,_,_)) => 0.
+    size(.lblDef(_,_,_,_)) => 0.
+    isEmpty(.tpDef(_,_,_,_)) => .true.
+    isEmpty(.lblDef(_,_,_,_)) => .true.
+    isEmpty(_) default => .false.
   }
 
   /* termCnt/actCnt: using treeAlgebra[(),integer,integer]  */

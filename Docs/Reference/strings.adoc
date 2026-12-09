@@ -28,11 +28,11 @@ of characters.
 
 == Implemented Contracts
 
-=== Sizeable for String
+=== Measure for String
 
 (((contract, implemented for string)))
 (((string contracts)))
-<<sizeableContract>> is a specification of the `sizeable` contract.
+<<measureContract>> is a specification of the `measure` contract.
 
 ==== The `isEmpty` function
 

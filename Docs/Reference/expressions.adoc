@@ -34,14 +34,12 @@ expression --> thunkExpression.
 expression --> letExpression.
 expression --> valofExpression.
 expression --> collectExpression.
-expression --> doExpression.
 expression --> coroutineExpression.
 expression --> typedExpression.
 expression --> sequenceExpression.
 expression --> rangeExpression.
 expression --> indexExpression.
 expression --> sliceExpression.
-expression --> measureExpression.
 expression --> traceExpression.
 expression --> unreachableExpression.
 expression --> grammarCall.
@@ -1496,22 +1494,16 @@ NOTE: The `collect` expression does not have enough structure to fully determine
 the type of the resulting collection. Therefore, it may be necessary to use a
 <<typeAnnotation>> to constrain the result type.
 
-[#doExpression]
-=== Do, Measure, Trace, and Unreachable Expressions
+[#traceExpression]
+=== Trace and Unreachable Expressions
 
-Star provides several additional expression forms for monadic blocks,
-measures, diagnostic tracing, and statically unreachable branches:
+Star provides additional expression forms for diagnostic tracing and statically
+unreachable branches:
 
 [#specialExpressionFig]
 .Special Expressions
 [source,star]
 ----
-doExpression --> ["do"], monadBlock.
-monadBlock --> ["{"], ? (monadAction + [";"], ? [";"]), ["}"].
-monadAction --> pattern, ["<-"], expression.
-monadAction --> action.
-
-measureExpression --> ["[|"], expression, ["|]"].
 traceExpression --> ["trace"], expression.
 traceExpression --> condition, ["trace"], expression.
 unreachableExpression --> ["unreachable"].

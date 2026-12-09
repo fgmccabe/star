@@ -549,45 +549,45 @@ _push : all S,E ~~ build[S->>E] |= (E,S) => S
 This function puts an element onto the end of the collection; and
 returns the resulting extended collection.
 
-[#sizeableContract]
-== The `sizeable` Contract
+[#measureContract]
+== The `measure` Contract
 
-The `sizeable` contract defines two functions for measuring the
-size of an entity.
+The `measure` contract defines two functions for measuring an entity and
+checking whether it is empty.
 
-The standard `sizeable` contract is defined for those collections
-that have a concept of size associated with them.
+The standard `measure` contract is defined for collections and other types
+that have a concept of size or measure associated with them.
 
-[#sizeableContractProg]
-.The Standard `sizeable` Contract
+[#measureContractProg]
+.The Standard `measure` Contract
 [source,star]
 ----
-contract all t ~~ sizeable[t] ::= {
-  size : (t) => integer.
-  isEmpty : (t) => boolean.
+contract all a,b ~~ measure[a->>b] ::= {
+  size : (a) => b.
+  isEmpty : (a) => boolean.
 }
 ----
 
-=== Size of a `sizeable` Entity
+=== Size of a Measured Entity
 
 [source,star]
 ----
-size : all t ~~ sizeable[t] |= (t)=>integer
+size : all a,b ~~ measure[a->>b] |= (a)=>b
 ----
 
-The `size` function returns the number of elements of a `sizeable`
-collection. The precise meaning of the `size` function is likely to be
-type-specific; for example, for ``string``s, the ``size`` of a ``string`` is the
-number of characters (Unicode code points) in the string.
+The `size` function returns the measure (typically the number of elements) of
+an entity. The precise meaning of the `size` function is type-specific; for
+example, for ``string``s, the `size` of a `string` is the number of characters
+(Unicode code points) in the string.
 
-=== Is a `sizeable` Entity Empty
+=== Is a Measured Entity Empty
 
 [source,star]
 ----
-isEmpty : all t ~~ sizeable[t] |= (t)=>boolean
+isEmpty : all a,b ~~ measure[a->>b] |= (a)=>boolean
 ----
 
-The `isEmpty` function returns `true` if the entity is empty, i.e., has size zero.
+The `isEmpty` function returns `.true` if the entity is empty.
 
 [#indexedContract]
 == The `indexed` Contract

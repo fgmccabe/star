@@ -52,7 +52,7 @@ test.qprf{
     gpsq = gpq(idxes);
     qTime = timer_finish(timer!);
 
-    assert [|gps|] == [|gpfld|] && [|gpfld|] == [|gpsq|] && [|gpcs|] == [|gpsq|];
+    assert size(gps) == size(gpfld) && size(gpfld) == size(gpsq) && size(gpcs) == size(gpsq);
 
     try{
       showMsg("Query/Iterative = $(qTime/itTime)");

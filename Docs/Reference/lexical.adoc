@@ -510,8 +510,17 @@ symbolicChar >> Ch --> [Ch], { mathSymbol(Ch) || currencySymbol(Ch) ||
   modifierSymbol(Ch) || otherSymbol(Ch) }.
 ----
 
-The standard ``graphicIdentifier``s are listed in <<standardOperatorsTbl>>. I.e., such
-identifiers are normally also operators.
+The standard ``graphicIdentifier``s are listed in <<standardOperatorsTbl>>. Such
+identifiers are normally also operators. Note that the only graphic identifiers
+are those listed in that table. So, for example, the character sequence:
+
+[source,star]
+----
+*+=
+----
+
+is actually three separate graphic identifiers, even though they are contiguous
+and all involve symbolic characters.
 
 TIP: Apart from their graphic form there is no particular semantic
 distinction between a graphic form identifier and a alphanumeric form
@@ -585,6 +594,7 @@ terminator --> [`.`], whiteSpace.
 ----
 
 The exceptions are:
+
 * After a brace.
 If a statement's last character is a brace, then it does not need to
 be terminated with a dot-space terminator. This mimics C-style
@@ -644,8 +654,6 @@ specialBr >> .lftTok("{!") --> [`{`,`!`].
 specialBr >> .rgtTok("!}") --> [`!`,`}`].
 specialBr >> .lftTok("{?") --> [`{`,`?`].
 specialBr >> .rgtTok("?}") --> [`?`,`}`].
-specialBr >> .lftTok("[|") --> [`[`,`|`].
-specialBr >> .rgtTok("|]") --> [`|`,`]`].
 ----
 
 As with other brackets, these must be appropriately paired. Each one

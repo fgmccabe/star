@@ -217,10 +217,10 @@ star.compiler.checker{
 	    .defnSpec(.tpSp(_),Lc,[St]) .= S &&
 		_ ?= isTypeFunStmt(St)}:cons[_]).
   .} in valof{
-    if [|typeLambdas|] > 0 then{
+    if size(typeLambdas) > 0 then{
       -- A poor man fixed point. Will not happen often.
       Ev := Env;
-      for ix in 0..<[|typeLambdas|] do{
+      for ix in 0..<size(typeLambdas) do{
 	(_,Xpts,Dcs) = checkDefs(Specs,[],[],[],Ev!);
 	if traceCanon! then{
 	  showMsg("extra declarations $(Dcs)");
@@ -711,7 +711,7 @@ star.compiler.checker{
     valis ([Pt], Cond, Ev)
   }
   typeOfArgPtn(A,Tps,Env,_) => valof{
-    reportError("expecting $([|Tps|]) arguments, not $(A)",locOf(A));
+    reportError("expecting $(size(Tps)) arguments, not $(A)",locOf(A));
     valis ([],.none,Env)
   }
 
@@ -1041,7 +1041,7 @@ star.compiler.checker{
       CnsDc = .cnsDec(Lc,brTplNm,brTplNm,0,CnsTp);
 
       AnTpDef = .typeDef(Lc,brTplNm,Tmplte,AnRl);
-      AnTpDec = .tpeDec(Lc,brTplNm,Tmplte,AnRl,[.tLbl(brTplNm,[|Tps|])->0]);
+      AnTpDec = .tpeDec(Lc,brTplNm,Tmplte,AnRl,[.tLbl(brTplNm,size(Tps))->0]);
 
       if traceCanon! then
 	showMsg("generated type $(AnTpDef), constructor $(CnsDf)");

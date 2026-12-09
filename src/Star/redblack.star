@@ -279,7 +279,7 @@ star.redblack{
     _iterate(Tr,Fn) do walk(Tr,Fn)
   }
 
-  public implementation all k,v ~~ sizeable[rbtree[k,v]] => let{.
+  public implementation all k,v ~~ measure[rbtree[k,v]->>integer] => let{.
     count(.lf,Cx)=>Cx.
     count(.nd(_,L,_,_,R),Cx)=>count(R,count(L,Cx+1)).
   .} in {

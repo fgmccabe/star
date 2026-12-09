@@ -711,11 +711,6 @@ star.compiler.wff{
 
   public mkDefn(Lc,L,R) => binary(Lc,"=",L,R).
 
-  public isLift:(ast) => option[(option[locn],ast,ast)].
-  isLift(A) => isBinary(A,"<-").
-
-  public mkLift(Lc,L,R) => binary(Lc,"<-",L,R).
-
   public isAssignment:(ast) => option[(option[locn],ast,ast)].
   isAssignment(A) => isBinary(A,":=").
 
@@ -961,11 +956,6 @@ star.compiler.wff{
   isSuspend(_) default => .none.
 
   public mkSuspend(Lc,L,R) => binary(Lc,"suspend",L,R).
-
-  public isDo:(ast) => option[(option[locn],cons[ast])].
-  isDo(E) where (Lc,A) ?= isUnary(E,"do") && (_,Els) ?= isBrTuple(A) =>
-    .some((Lc,deSequence(Els))).
-  isDo(_) default => .none.
 
   public isIfThenElse:(ast) => option[(option[locn],ast,ast,ast)].
   isIfThenElse(A) where

@@ -67,7 +67,6 @@
   operator(";", [postfixOp(1250, 1251), infixOp(1250, 1251, 1251)]).
   operator("<", [infixOp(899, 900, 899)]).
   operator("<*", [infixOp(600, 600, 599)]).
-  operator("<-", [infixOp(974, 975, 974)]).
   operator("<=>", [infixOp(949, 950, 949)]).
   operator("<~", [infixOp(998, 999, 998)]).
   operator("=", [infixOp(974, 975, 974)]).
@@ -99,7 +98,7 @@
   operator("collect", [prefixOp(300, 299)]).
   operator("contract", [prefixOp(1560, 1559)]).
   operator("default", [postfixOp(939, 940)]).
-  operator("do", [prefixOp(200, 199), infixOp(1199, 1200, 1199)]).
+  operator("do", [infixOp(1199, 1200, 1199)]).
   operator("elemis", [prefixOp(930, 929)]).
   operator("else", [infixOp(1199, 1200, 1200)]).
   operator("exists", [prefixOp(1010, 1009)]).
@@ -140,7 +139,6 @@
   operator("••", [infixOp(450, 450, 449)]).
   operator("⊕", [infixOp(720, 720, 719)]).
 
-  bracket("[||]", "[|", "|]", "", 2000).
   bracket("/../", "/.", "./", "", 2000).
   bracket("{..}", "{.", ".}", ".\n", 2000).
   bracket("[]", "[", "]", ",", 2000).
@@ -234,7 +232,6 @@
   follows(':','=',':=').
   follows('::','=','::=').
   follows('<','*','<*').
-  follows('<','-','<-').
   follows('<','=','<=').
   follows('<','~','<~').
   follows('<=','>','<=>').
@@ -249,7 +246,6 @@
   follows('?','?','??').
   follows('?','|','?|').
   follows('?','}','?}').
-  follows('[','|','[|').
   follows('\\','+','\\+').
   follows('\\','-','\\-').
   follows('\\','/','\\/').
@@ -259,7 +255,6 @@
   follows('{','.','{.').
   follows('{','?','{?').
   follows('|','=','|=').
-  follows('|',']','|]').
   follows('|','|','||').
   follows('~','=','~=').
   follows('~','>','~>').
@@ -322,7 +317,6 @@
   final(';',";").	 /* sequencing operator */
   final('<',"<").	 /* less than */
   final('<*',"<*").	 /* left fold */
-  final('<-',"<-").	 /* monadic valof */
   final('<=>',"<=>").	 /* constructor arrow */
   final('<~',"<~").	 /* type interface rule */
   final('=',"=").	 /* definition */
@@ -341,7 +335,6 @@
   final('?}',"?}").	 /* test comprehension */
   final('@',"@").	 /* meta annotation */
   final('[',"[").	 /* square brackets */
-  final('[|',"[|").	 /* measure brackets */
   final('\\',"\\").	 /* difference */
   final('\\+',"\\+").	 /* add element to set */
   final('\\-',"\\-").	 /* remove element from set */
@@ -355,7 +348,6 @@
   final('{?',"{?").	 /* test comprehension */
   final('|',"|").	 /* type union, case union */
   final('|=',"|=").	 /* constrained type */
-  final('|]',"|]").	 /* measure brackets */
   final('||',"||").	 /* disjunction */
   final('}',"}").	 /* non-recursive braces */
   final('~',"~").	 /* logical negation */
@@ -388,7 +380,6 @@
   keyword("::").
   keyword("::=").
   keyword(";").
-  keyword("<-").
   keyword("<=>").
   keyword("<~").
   keyword("=").
@@ -400,7 +391,6 @@
   keyword("?}").
   keyword("@").
   keyword("[").
-  keyword("[|").
   keyword("]").
   keyword("all").
   keyword("async").
@@ -445,7 +435,6 @@
   keyword("{?").
   keyword("|").
   keyword("|=").
-  keyword("|]").
   keyword("||").
   keyword("}").
   keyword("~").

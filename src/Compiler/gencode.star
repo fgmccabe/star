@@ -65,7 +65,7 @@ star.compiler.gencode{
     [.iLbl(AbrtLbl,.iBlock([],
 	  EC++genDbg(Lc,[.iRet(EV)]))),..AbrtCde];
 
-    Code = .func(.tLbl(FnNm,[|Tp|]),.hardDefinition,Tp,varInfo(Ct1),C0);
+    Code = .func(.tLbl(FnNm,size(Tp)),.hardDefinition,Tp,varInfo(Ct1),C0);
 
     if traceCodegen! then{
       showMsg("non-peep code is $(Code)");
@@ -100,7 +100,7 @@ star.compiler.gencode{
     C0 = genDbg(Lc,[.iEntry(Args//((.cV(Nm,_))=>Nm),varNms(Ctx))])++
     [.iLbl(AbrtLbl,.iBlock([],EC++genDbg(Lc,[.iRtn]))),..AbrtCde];
 
-    Code = .func(.tLbl(PrNm,[|Tp|]),.hardDefinition,Tp,varInfo(Ct1),C0);
+    Code = .func(.tLbl(PrNm,size(Tp)),.hardDefinition,Tp,varInfo(Ct1),C0);
 
     if traceCodegen! then
       showMsg("non-peep code is $(Code)");
@@ -194,17 +194,17 @@ star.compiler.gencode{
   compExp(.cAnon(_,_),_Lc,Vr,Brks,Last,Ctx) => [.iMC(Vr,.symb(.tLbl("void",0)))].
   compExp(.cTerm(_,Nm,Ix,Args),Lc,Vr,Brks,Last,Ctx) => valof{
     (AC,AV) = bindExpsToVars(Args,Lc,Brks,Ctx);
-    valis AC++[.iAlloc(.tLbl(Nm,[|Args|]),Vr,AV)]
+    valis AC++[.iAlloc(.tLbl(Nm,size(Args)),Vr,AV)]
   }
   compExp(.cCall(Lc,Nm,Args,Tp),OLc,Vr,Brks,Last,Ctx) => valof{
     {
       (ArgCode,AV) = bindExpsToVars(Args,Lc,Brks,Ctx);
       if .noMore.=Last then
 	valis chLine(OLc,Lc)++ArgCode++
-	genDbg(Lc,[.iTCall(.tLbl(Nm,[|Args|]),AV)])
+	genDbg(Lc,[.iTCall(.tLbl(Nm,size(Args)),AV)])
       else
       valis chLine(OLc,Lc)++ArgCode++
-	genDbg(Lc,[.iCall(.tLbl(Nm,[|Args|]),AV),.iRSP(Vr)])
+	genDbg(Lc,[.iCall(.tLbl(Nm,size(Args)),AV),.iRSP(Vr)])
     }
   }
   compExp(.cECall(Lc,Nm,Args,Tp),OLc,Vr,Brks,Last,Ctx) =>

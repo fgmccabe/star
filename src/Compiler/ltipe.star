@@ -150,10 +150,15 @@ star.compiler.ltipe{
   extendFunTipe(Tp,.some(T)) => .fnTipe([T],Tp).
   extendFunTipe(Tp,.none) => Tp.
 
-  public implementation measured[ltipe->>integer] => {
-    [| .fnTipe(A,_) |] => size(A).
-    [| .prTipe(A) |] => size(A).
-    [| .tplTipe(A) |] => size(A).
+  public implementation measure[ltipe->>integer] => {
+    size(.fnTipe(A,_)) => size(A).
+    size(.prTipe(A)) => size(A).
+    size(.tplTipe(A)) => size(A).
+    size(_) default => 0.
+    isEmpty(.fnTipe(A,_)) => isEmpty(A).
+    isEmpty(.prTipe(A)) => isEmpty(A).
+    isEmpty(.tplTipe(A)) => isEmpty(A).
+    isEmpty(_) default => .true.
   }
 
 }

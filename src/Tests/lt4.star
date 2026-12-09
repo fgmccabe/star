@@ -28,7 +28,7 @@ test.lt4{
     }.
 
     redoDoWe = valof{
-      valis [|Specs|]>1
+      valis size(Specs)>1
     }
   .} in valof{
     if redoDoWe then{

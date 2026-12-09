@@ -76,7 +76,7 @@ test.bench{
     };
     timer_finish(timer!);
 
---    showMsg("measure $([|id_list!|])");
+--    showMsg("measure $(size(id_list!))");
 
     if Count =< 100000 then {
       timer := timer_start(Count, "Changing elements in ideal map");

@@ -22,8 +22,8 @@ test.ac2{
   main:(){}.
   main(){
     show gps(parent);
-    show [|gps(parent)|];
-    assert [|gps(parent)|]=<[|parent|];
+    show size(gps(parent));
+    assert size(gps(parent))=<size(parent);
   }
 }
 

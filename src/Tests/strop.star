@@ -30,13 +30,11 @@ test.strop{
 
     -- size/isEmpty
     assert size("hello")==5;
-    assert [|"hello"|]==5;
     assert isEmpty("");
     assert ~isEmpty("x");
 
     -- multi-byte text is measured in code points, not bytes
     assert size("てすと")==3;
-    assert [|"てすと"|]==3;
 
     -- display
     assert disp("hello\nworld") == "\"hello\\nworld\"";

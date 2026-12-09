@@ -126,7 +126,7 @@ star.compiler.types{
   mkTypeExp(Tp,[A,..L]) => mkTypeExp(.tpExp(Tp,A),L).
 
   public makeTpExp:(string,cons[tipe]) => tipe.
-  makeTpExp(Nm,Args) => mkTypeExp(.tpFun(Nm,[|Args|]),Args).
+  makeTpExp(Nm,Args) => mkTypeExp(.tpFun(Nm,size(Args)),Args).
 
   public getTypeArgs:(tipe) => option[(tipe,cons[tipe])].
   getTypeArgs(T) => case deRef(T) in {

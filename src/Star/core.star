@@ -35,18 +35,14 @@ star.core {
     _splice : (s,k,k,s)=>s.
   }
 
-  public contract all c ~~ sizeable[c] ::= {
-    size:(c) => integer.
-    isEmpty:(c) => boolean.
+  public contract all a,b ~~ measure[a->>b] ::= {
+    size:(a) => b.
+    isEmpty:(a) => boolean.
   }
 
-  public implementation all c ~~ sizeable[c] |= sizeable[ref c] => {
+  public implementation all a,b ~~ measure[a->>b] |= measure[ref a->>b] => {
     size(M) => size(M!).
     isEmpty(M) => isEmpty(M!)
-  }
-
-  public contract all a,b ~~ measured[a->>b] ::= {
-    '[||]':(a)=>b.
   }
 
   -- The head/tail contract

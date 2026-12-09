@@ -95,7 +95,7 @@ star.multi{
     (M//+F) => mapOver(M,plF(F)).
   }
 
-  public implementation all e ~~ sizeable[multi[e]] => {
+  public implementation all e ~~ measure[multi[e]->>integer] => {
     size(M) => multiSize(M).
     isEmpty(M) => multiIsEmpty(M)
   }

@@ -509,7 +509,7 @@ star.vector{
     _coerce(.vector(_,V)) => co(V,.nil)
   }
 
-  public implementation all x ~~ sizeable[vect[x]] => let{.
+  public implementation all x ~~ measure[vect[x]->>integer] => let{.
     sz(.e) => 0.
     sz(.lf1(_)) => 1.
     sz(.lf2(_,_)) => 2.

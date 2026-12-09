@@ -48,13 +48,9 @@ star.strings{
     _format(S,Fmt) => _str_format(S,Fmt).
   }
 
-  public implementation sizeable[string] => {
+  public implementation measure[string->>integer] => {
     size(S) => _str_len(S).
     isEmpty(S) => size(S)==0.
-  }
-
-  public implementation  measured[string->>integer] => {
-    [|L|] => _str_len(L)
   }
 
   public implementation indexed[string ->> integer,char] => {

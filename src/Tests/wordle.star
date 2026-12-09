@@ -78,7 +78,7 @@ test.wordle{
   filterGuesses(Guess,Score,Words) => 
     { C | C in Words && score(C,Guess)==Score }.
 
-  makeAGuess(Words) => _optval(Words[_irand([|Words|])]).
+  makeAGuess(Words) => _optval(Words[_irand(size(Words))]).
 
   autoplay:(string,cons[string]) => integer.
   autoplay(Secret,Words) => valof{
@@ -147,7 +147,7 @@ test.wordle{
     try{
       Words = parseWordFile("wordle.txt");
       _seed(_ticks());
-      Cnt = [|Words|];
+      Cnt = size(Words);
       
       if Secret ?= Words[_irand(Cnt)] then{
 	play(Secret,Words);
@@ -202,7 +202,7 @@ test.wordle{
 	  }
 	  else{
 	    Possibles := filterGuesses(word,showScore(Score),Possibles!);
-	    showMsg("$([|Possibles!|]) choices left");
+	    showMsg("$(size(Possibles!)) choices left");
 	    showMsg("I suggest #(makeAGuess(Possibles!))");
 	  }
 	}

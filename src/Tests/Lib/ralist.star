@@ -92,12 +92,19 @@ test.ralist{
   foldTRight(F,X,.leaf(E)) => F(E,X).
   foldTRight(F,X,.node(_,L,R)) => foldTRight(F,foldTRight(F,X,R),L).
 
-  implementation all e ~~ sizeable[tree[e]] => {
+  implementation all e ~~ measure[tree[e]->>integer] => {
     size(.leaf(_)) => 1.
     size(.node(w,_,_)) => w.
 
-    isEmpty(.leaf(_))=>.true.
-    isEmpty(.node(_,_,_))=>.false.
+    isEmpty(_) => .false.
+  }
+
+  public implementation all e ~~ measure[ra[e] ->> integer] ={
+    size(.zer) => 0.
+    size(.one(T)) => size(T).
+
+    isEmpty(.zer) => .true.
+    isEmpty(_) default => .false
   }
 
   public implementation all e ~~ sequence[ra[e]->>e] => {
@@ -140,7 +147,7 @@ test.ralist{
       ff(_,So) => So.
     } in foldDRight(ff,[],L)
   }
-  
+
   public implementation all e ~~ display[e] |= display[ra[e]] => let{.
     dispList:(cons[digit[e]],cons[string])=>cons[string].
     dispList(.nil,L) => L.

@@ -17,7 +17,7 @@ test.bench.hanoi{
     disp(.move(D,F,T)) => "Move $(D) from $(F) to $(T)"
   }
 
-  implementation sizeable[tower] => {
+  implementation measure[tower->>integer] => {
     size(T) => size(T.pile).
     isEmpty(T) => isEmpty(T.pile)
   }
@@ -44,7 +44,7 @@ test.bench.hanoi{
     towerB = build(`B`,0);
     towerC = build(`C`,0);
     (A,B,C,Ms) = moveDisks(Cx,towerA,towerB,towerC,[]);
-    valis [|Ms|]
+    valis size(Ms)
   }
 
   test(count) => 

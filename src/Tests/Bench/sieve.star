@@ -19,7 +19,7 @@ test.bench.sieve{
   divides(X,Y) => (try Y%X==0 catch {(_:exception) => unreachable}).
 
   test(count) =>
-    verfy([|sieve(count)|],count).
+    verfy(size(sieve(count)),count).
 
   verfy(669,5000) => .true.
   verfy(_,_) default => .false.

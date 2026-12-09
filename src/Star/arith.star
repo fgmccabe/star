@@ -38,8 +38,9 @@ star.arith{
     X>=Y => _int_ge(X,Y).
   }
 
-  public implementation measured[integer->>integer] => {
-    [|_|] => 1.
+  public implementation measure[integer->>integer] => {
+    size(_) => 1.
+    isEmpty(_) => .false.
   }
 
   public implementation display[integer] => {
@@ -88,8 +89,9 @@ star.arith{
     X>=Y => _big_ge(X,Y).
   }
 
-  public implementation measured[bigint->>integer] => {
-    [|_|] => 1.
+  public implementation measure[bigint->>integer] => {
+    size(_) => 1.
+    isEmpty(_) => .false.
   }
 
   public implementation display[bigint] => {

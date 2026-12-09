@@ -84,7 +84,6 @@ star.compiler.operators{
     | ";" => [.postfixOp(1250,1251), .infixOp(1250,1251,1251)]
     | "<" => [.infixOp(899,900,899)]
     | "<*" => [.infixOp(600,600,599)]
-    | "<-" => [.infixOp(974,975,974)]
     | "<=>" => [.infixOp(949,950,949)]
     | "<~" => [.infixOp(998,999,998)]
     | "=" => [.infixOp(974,975,974)]
@@ -116,7 +115,7 @@ star.compiler.operators{
     | "collect" => [.prefixOp(300,299)]
     | "contract" => [.prefixOp(1560,1559)]
     | "default" => [.postfixOp(939,940)]
-    | "do" => [.prefixOp(200,199), .infixOp(1199,1200,1199)]
+    | "do" => [.infixOp(1199,1200,1199)]
     | "elemis" => [.prefixOp(930,929)]
     | "else" => [.infixOp(1199,1200,1200)]
     | "exists" => [.prefixOp(1010,1009)]
@@ -161,9 +160,6 @@ star.compiler.operators{
 
   public isBracket:(string) => option[bracket].
   isBracket(Str) => case Str in {
-    | "[|" => .some(.bkt("[|","[||]","|]","",2000))
-    | "|]" => .some(.bkt("[|","[||]","|]","",2000))
-    | "[||]" => .some(.bkt("[|","[||]","|]","",2000))
     | "/." => .some(.bkt("/.","/../","./","",2000))
     | "./" => .some(.bkt("/.","/../","./","",2000))
     | "/../" => .some(.bkt("/.","/../","./","",2000))
@@ -285,7 +281,6 @@ star.compiler.operators{
   follows(":",`=`) => .some(":=").
   follows("::",`=`) => .some("::=").
   follows("<",`*`) => .some("<*").
-  follows("<",`-`) => .some("<-").
   follows("<",`=`) => .some("<=").
   follows("<",`~`) => .some("<~").
   follows("<=",`>`) => .some("<=>").
@@ -300,7 +295,6 @@ star.compiler.operators{
   follows("?",`?`) => .some("??").
   follows("?",`|`) => .some("?|").
   follows("?",`}`) => .some("?}").
-  follows("[",`|`) => .some("[|").
   follows("\\",`+`) => .some("\\+").
   follows("\\",`-`) => .some("\\-").
   follows("\\",`/`) => .some("\\/").
@@ -310,7 +304,6 @@ star.compiler.operators{
   follows("{",`.`) => .some("{.").
   follows("{",`?`) => .some("{?").
   follows("|",`=`) => .some("|=").
-  follows("|",`]`) => .some("|]").
   follows("|",`|`) => .some("||").
   follows("~",`=`) => .some("~=").
   follows("~",`>`) => .some("~>").
@@ -376,7 +369,6 @@ star.compiler.operators{
     | ";" => .true  /* sequencing operator */
     | "<" => .true  /* less than */
     | "<*" => .true  /* left fold */
-    | "<-" => .true  /* monadic valof */
     | "<=>" => .true  /* constructor arrow */
     | "<~" => .true  /* type interface rule */
     | "=" => .true  /* definition */
@@ -395,7 +387,6 @@ star.compiler.operators{
     | "?}" => .true  /* test comprehension */
     | "@" => .true  /* meta annotation */
     | "[" => .true  /* square brackets */
-    | "[|" => .true  /* measure brackets */
     | "\\" => .true  /* difference */
     | "\\+" => .true  /* add element to set */
     | "\\-" => .true  /* remove element from set */
@@ -409,7 +400,6 @@ star.compiler.operators{
     | "{?" => .true  /* test comprehension */
     | "|" => .true  /* type union, case union */
     | "|=" => .true  /* constrained type */
-    | "|]" => .true  /* measure brackets */
     | "||" => .true  /* disjunction */
     | "}" => .true  /* non-recursive braces */
     | "~" => .true  /* logical negation */
@@ -446,7 +436,6 @@ star.compiler.operators{
     | "::" => .true
     | "::=" => .true
     | ";" => .true
-    | "<-" => .true
     | "<=>" => .true
     | "<~" => .true
     | "=" => .true
@@ -458,7 +447,6 @@ star.compiler.operators{
     | "?}" => .true
     | "@" => .true
     | "[" => .true
-    | "[|" => .true
     | "]" => .true
     | "all" => .true
     | "async" => .true
@@ -503,7 +491,6 @@ star.compiler.operators{
     | "{?" => .true
     | "|" => .true
     | "|=" => .true
-    | "|]" => .true
     | "||" => .true
     | "}" => .true
     | "~" => .true

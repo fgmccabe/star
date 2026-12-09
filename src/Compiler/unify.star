@@ -83,7 +83,7 @@ star.compiler.unify{
       (Q1,F1) = freshen(T1,Env);
       (Q2,F2) = freshen(T2,Env);
 
-      if [|Q1|] == [|Q2|] && same(F1,F2,Env) then {
+      if size(Q1) == size(Q2) && same(F1,F2,Env) then {
 	if {? (_,TV1) in Q1 *> {? (_,TV2) in Q2 && deRef(TV1)==deRef(TV2) ?} ?} &&
 	    {? (_,TV2) in Q2 *> {? (_,TV1) in Q1 && deRef(TV1)==deRef(TV2) ?} ?} then
 	  valis .true

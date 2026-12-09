@@ -184,7 +184,7 @@ star.skew{
     .rl(L1) == .rl(L2) => equalList(L1,L2).
   }
 
-  public implementation all e ~~ sizeable[sk[e]] => {.
+  public implementation all e ~~ measure[sk[e]->>integer] => {.
     isEmpty(.rl(.nil)) => .true.
     isEmpty(.rl(_)) => .false.
 

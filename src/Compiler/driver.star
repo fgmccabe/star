@@ -149,7 +149,7 @@ star.compiler{
 		  PkgSpec.imports//(.pkgImp(_,_,IPkg))=>IPkg,
 		  .some(pkgLoc(P)),Repo,[P],[]);
 		if traceInline! then
-		  showMsg("$([|Merged|]) definitions for inlining");
+		  showMsg("$(size(Merged)) definitions for inlining");
 		valis simplifyDefs(Merged,N)
 	      } else
 	      valis N};

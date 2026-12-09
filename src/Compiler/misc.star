@@ -31,8 +31,8 @@ star.compiler.misc{
 
   public localName:(string,markerType)=>string.
   localName(QNm,M) where Ix?=strFind(QNm,markerString(M),0)
-      && MX .= [|markerString(M)|] =>
-    subString(QNm,Ix+MX,[|QNm|]-Ix-MX).
+      && MX .= size(markerString(M)) =>
+    subString(QNm,Ix+MX,size(QNm)-Ix-MX).
   localName(Nm,_) default => Nm.
 
   public dotName:(string)=>string.

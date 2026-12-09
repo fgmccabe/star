@@ -8,8 +8,9 @@ test.rc{
 
   aa ::= aA{A:integer. ii:map[integer,boolean]. b:string. c:map[string,boolean]}.
   
-  implementation measured[aa->>integer] => {
-    [|A|] => [|A.ii|]
+  implementation measure[aa->>integer] => {
+    size(A) => size(A.ii).
+    isEmpty(A) => isEmpty(A.ii)
   }
 
   contract all a,b ~~ lc[a->>b] ::= {
@@ -34,7 +35,7 @@ test.rc{
     show cont(2).C;
     AA = aA{A=10. ii=[1->.false, 2->.true]. b="hi". c=[]};
 
-    show [|AA|];
+    show size(AA);
 
     assert _?=AA.ii[2];
     assert ~_?=AA.ii[3];

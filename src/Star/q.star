@@ -53,14 +53,10 @@ star.q{
     reverse(.qc(F,B)) => .qc(B,F).
   }
 
-  public implementation all x ~~ sizeable[qc[x]] => {
+  public implementation all x ~~ measure[qc[x]->>integer] => {
     size(.qc(L,R)) => size(L)+size(R).
     isEmpty(.qc(.nil,.nil)) => .true.
     isEmpty(_) default => .false.
-  }
-
-  public implementation all e ~~ measured[qc[e]->>integer] => {
-    [|L|] => size(L)
   }
 
   public implementation all x ~~ glue[qc[x]->>x] => {
