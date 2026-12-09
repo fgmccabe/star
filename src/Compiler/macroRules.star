@@ -1,7 +1,6 @@
 star.compiler.macro.rules{
   import star.
   import star.sort.
-  import star.quote.
 
   import star.compiler.ast.
   import star.compiler.errors.
@@ -37,7 +36,6 @@ star.compiler.macro.rules{
     ":=" -> [(.actn,spliceAssignMacro), (.actn,indexAssignMacro)],
     "[]" -> [(.pattern,squarePtnMacro), (.expression,squareSequenceMacro)],
     "$[]" -> [(.expression,indexMacro),(.expression,sliceMacro),(.typeterm,generatorTypeMacro)],
-    "<||>" -> [(.expression,quoteMacro)],
     "::" -> [(.expression,coercionMacro)],
     ":" -> [(.actn,forGenLoopMacro),(.expression,rangeMacro)],
     "*" -> [(.expression,multicatMacro)],
@@ -317,37 +315,6 @@ star.compiler.macro.rules{
   multicatMacro(A,.expression) where (Lc,E) ?= isUnary(A,"*") =>
     .active(unary(Lc,"_multicat",E)).
   multicatMacro(_,.expression) => .inactive.
-
-  -- Convert <| E |> to a quote expression
-  -- which relies on the quote contract
-  quoteMacro(A,.expression) where (Lc,Trm) ?= isQuoted(A) =>
-    .active(quoteAst(A)).
-  quoteMacro(_,_) => .inactive.
-
-  -- quoteAst creates an ast that checks to a quoted form of the ast itself
-  quoteAst(E) where (_,X) ?= isUnary(E,"$") => X.
-  quoteAst(.nme(Lc,Nm)) => binary(Lc,"_name",mkLoc(Lc),.str(Lc,Nm)).
-  quoteAst(.qnm(Lc,Nm)) => binary(Lc,"_qnme",mkLoc(Lc),.str(Lc,Nm)).
-  quoteAst(.int(Lc,Nx)) => binary(Lc,"_integer",mkLoc(Lc),.int(Lc,Nx)).
-  quoteAst(.big(Lc,Bx)) => binary(Lc,"_biginteger",mkLoc(Lc),.big(Lc,Bx)).
-  quoteAst(.num(Lc,Nx)) => binary(Lc,"_float",mkLoc(Lc),.num(Lc,Nx)).
-  quoteAst(.chr(Lc,Cx)) => binary(Lc,"_char",mkLoc(Lc),.chr(Lc,Cx)).
-  quoteAst(.str(Lc,Sx)) => binary(Lc,"_string",mkLoc(Lc),.str(Lc,Sx)).
-  quoteAst(.tpl(Lc,Nm,Els)) => ternary(Lc,"_tuple",mkLoc(Lc),.str(Lc,Nm),
-    macroListEntries(Lc,Els//quoteAst,genNil,genCons)).
-  quoteAst(.app(Lc,Op,Arg)) => ternary(Lc,"_apply",mkLoc(Lc),quoteAst(Op),quoteAst(Arg)).
-
-  implementation quote[ast] => {
-    _name(Lc,N) => .nme(.some(Lc),N).
-    _qnme(Lc,N) => .qnm(.some(Lc),N).
-    _integer(Lc,Ix) => .int(.some(Lc),Ix).
-    _biginteger(Lc,Bx) => .big(.some(Lc),Bx).
-    _float(Lc,Dx) => .num(.some(Lc),Dx).
-    _char(Lc,Cx) => .chr(.some(Lc),Cx).
-    _string(Lc,Sx) => .str(.some(Lc),Sx).
-    _tuple(Lc,Nm,As) => .tpl(.some(Lc),Nm,As).
-    _apply(Lc,Nm,A) => .app(.some(Lc),Nm,A).
-  }
 
   /*
   for P : G do B

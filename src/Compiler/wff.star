@@ -108,7 +108,6 @@ star.compiler.wff{
 
   public isTpl:(ast) => option[(option[locn],cons[ast])].
   isTpl(.tpl(Lc,"()",As)) => .some((Lc,As)).
-  isTpl(.tpl(Lc,"⟨⟩",A)) => .some((Lc,A)).
   isTpl(T) where (Lc,R) ?= isUnary(T,".") && (_,Els)?=isRndTpl(R) =>
     .some((Lc,Els)).
   isTpl(_) default => .none.
@@ -118,7 +117,7 @@ star.compiler.wff{
   isRndTpl(_) default => .none.
 
   public rndTpl:(option[locn],cons[ast]) => ast.
-  rndTpl(Lc,Els) => .tpl(Lc,"⟨⟩",Els).
+  rndTpl(Lc,Els) => unary(Lc,".",.tpl(Lc,"()",Els)).
 
   public isParen(.tpl(Lc,"()",[A])) where ~ .tpl(_,"()",_).=A =>
     .some((Lc,A)).

@@ -164,9 +164,6 @@ star.compiler.operators{
     | "[|" => .some(.bkt("[|","[||]","|]","",2000))
     | "|]" => .some(.bkt("[|","[||]","|]","",2000))
     | "[||]" => .some(.bkt("[|","[||]","|]","",2000))
-    | "<|" => .some(.bkt("<|","<||>","|>","",2000))
-    | "|>" => .some(.bkt("<|","<||>","|>","",2000))
-    | "<||>" => .some(.bkt("<|","<||>","|>","",2000))
     | "/." => .some(.bkt("/.","/../","./","",2000))
     | "./" => .some(.bkt("/.","/../","./","",2000))
     | "/../" => .some(.bkt("/.","/../","./","",2000))
@@ -176,9 +173,6 @@ star.compiler.operators{
     | "[" => .some(.bkt("[","[]","]",",",2000))
     | "]" => .some(.bkt("[","[]","]",",",2000))
     | "[]" => .some(.bkt("[","[]","]",",",2000))
-    | "⟨" => .some(.bkt("⟨","⟨⟩","⟩",",",2000))
-    | "⟩" => .some(.bkt("⟨","⟨⟩","⟩",",",2000))
-    | "⟨⟩" => .some(.bkt("⟨","⟨⟩","⟩",",",2000))
     | "(" => .some(.bkt("(","()",")",",",2000))
     | ")" => .some(.bkt("(","()",")",",",2000))
     | "()" => .some(.bkt("(","()",")",",",2000))
@@ -204,8 +198,6 @@ star.compiler.operators{
   first(Op) => case Op in {
     | `⊕` => .some("⊕")
     | `ζ` => .some("ζ")
-    | `⟨` => .some("⟨")
-    | `⟩` => .some("⟩")
     | `!` => .some("!")
     | `•` => .some("•")
     | `#` => .some("#")
@@ -295,7 +287,6 @@ star.compiler.operators{
   follows("<",`*`) => .some("<*").
   follows("<",`-`) => .some("<-").
   follows("<",`=`) => .some("<=").
-  follows("<",`|`) => .some("<|").
   follows("<",`~`) => .some("<~").
   follows("<=",`>`) => .some("<=>").
   follows("=",`<`) => .some("=<").
@@ -319,7 +310,6 @@ star.compiler.operators{
   follows("{",`.`) => .some("{.").
   follows("{",`?`) => .some("{?").
   follows("|",`=`) => .some("|=").
-  follows("|",`>`) => .some("|>").
   follows("|",`]`) => .some("|]").
   follows("|",`|`) => .some("||").
   follows("~",`=`) => .some("~=").
@@ -331,8 +321,6 @@ star.compiler.operators{
   final(Op) => case Op in {
     | "⊕" => .true  /* addition */
     | "ζ" => .true  /* interpret a symbol without dereferencing constraints */
-    | "⟨" => .true  /* tuple brackets */
-    | "⟩" => .true  /* tuple brackets */
     | "!" => .true  /* pick up value from a ref cell */
     | "!!" => .true  /* pick up value from a thunk */
     | "!}" => .true  /* iota comprehension */
@@ -390,7 +378,6 @@ star.compiler.operators{
     | "<*" => .true  /* left fold */
     | "<-" => .true  /* monadic valof */
     | "<=>" => .true  /* constructor arrow */
-    | "<|" => .true  /* meta quote */
     | "<~" => .true  /* type interface rule */
     | "=" => .true  /* definition */
     | "=<" => .true  /* less than or equal */
@@ -422,7 +409,6 @@ star.compiler.operators{
     | "{?" => .true  /* test comprehension */
     | "|" => .true  /* type union, case union */
     | "|=" => .true  /* constrained type */
-    | "|>" => .true  /* meta quote */
     | "|]" => .true  /* measure brackets */
     | "||" => .true  /* disjunction */
     | "}" => .true  /* non-recursive braces */
@@ -462,7 +448,6 @@ star.compiler.operators{
     | ";" => .true
     | "<-" => .true
     | "<=>" => .true
-    | "<|" => .true
     | "<~" => .true
     | "=" => .true
     | "=>" => .true
@@ -518,7 +503,6 @@ star.compiler.operators{
     | "{?" => .true
     | "|" => .true
     | "|=" => .true
-    | "|>" => .true
     | "|]" => .true
     | "||" => .true
     | "}" => .true
@@ -526,8 +510,6 @@ star.compiler.operators{
     | "~>" => .true
     | "~~" => .true
     | "ζ" => .true
-    | "⟨" => .true
-    | "⟩" => .true
     | _ default => .false
   }
 }

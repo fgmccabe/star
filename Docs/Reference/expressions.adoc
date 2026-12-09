@@ -12,16 +12,21 @@ expressions and actions that the expression itself may be part of.
 expression --> variable.
 expression --> variableReference.
 expression --> numericLiteral.
+expression --> charLiteral.
 expression --> stringLiteral.
 expression --> algebraicLiteral.
+expression --> mapLiteral.
 expression --> applicativeExpression.
+expression --> operatorExpression.
 expression --> fieldAccess.
+expression --> tupleIndex.
 expression --> recordUpdate.
 expression --> caseExpression.
 expression --> tryCatchExpression.
 expression --> throwExpression.
 expression --> conditionalExpression.
 expression --> condition.
+expression --> optionalExpression.
 expression --> queryExpression.
 expression --> lambdaExpression.
 expression --> lambdaProcedure.
@@ -29,11 +34,16 @@ expression --> thunkExpression.
 expression --> letExpression.
 expression --> valofExpression.
 expression --> collectExpression.
+expression --> doExpression.
+expression --> coroutineExpression.
 expression --> typedExpression.
 expression --> sequenceExpression.
 expression --> rangeExpression.
 expression --> indexExpression.
 expression --> sliceExpression.
+expression --> measureExpression.
+expression --> traceExpression.
+expression --> unreachableExpression.
 expression --> grammarCall.
 ----
 
@@ -50,6 +60,8 @@ complex data structures and programs.
 [source,star]
 ----
 variable --> identifier.
+variable --> ["("], operator, [")"].
+variable --> ["_"].
 ----
 
 Any given variable has a single type associated with it and may only
@@ -84,6 +96,8 @@ the variable, or to permit a later assignment.
 [source,star]
 ----
 variableReference --> expression, ["!"].
+variableReference --> expression, ["!"], ["["], expression, ["]"].
+variableReference --> ["ref"], expression.
 ----
 
 An undecorated occurrence of a variable denotes access to the variable
@@ -406,6 +420,7 @@ algebraicLiteral --> tupleLiteral.
 algebraicLiteral --> constructorLiteral.
 ----
 
+[#constructorLiteral]
 == Algebraic Constructor Expressions
 
 The constructor expressions are those that refer to
@@ -416,7 +431,6 @@ There are three primary forms of constructor literals:
 * positional constructor literals, and
 * record literals.
 
-[#constructorLiteral]
 [#algebraicExpressionFig]
 .Algebraic Constructor Expressions
 [source,star]
@@ -514,12 +528,10 @@ addressed individually.
 [#recordLiteral]
 === Record Literals
 
-A record literal is a collection of values identified by name.
-
-Like positional constructor literals, the record literal must have been defined
-with a <<typeDefinition>> statement -- specifically a
-<<recordTypeDefinition>>. This also constrains the types of the expressions
-associated with the fields.
+A record literal is a collection of values identified by name. A named record
+literal refers to a record constructor defined with a <<recordTypeDefinition>>,
+while an anonymous record literal omits the leading identifier and denotes a
+structural <<recordType>> (commonly used in contract implementations).
 
 [#recordConstructorFig]
 .Record Literal
@@ -527,12 +539,12 @@ associated with the fields.
 ----
 recordLiteral --> record | recRecord.
 
-record --> identifier, ["{"], recordElement * [dotSpace], ["}"].
-recRecord --> identifier, ["{."], definition * [dotSpace], [".}"].
+record --> ? identifier, ["{"], ? (definition + [dotSpace], ? [dotSpace]), ["}"].
+recRecord --> ? identifier, ["{."], ? (definition + [dotSpace], ? [dotSpace]), [".}"].
 
 recordElement --> identifier, ["="], expression.
 recordElement --> identifier, [":="], expression.
-recordElement --> typeAliasStatement.
+recordElement --> typeAliasDefinition.
 ----
 
 There are two variants of the record literal: the `record` form and the
@@ -687,7 +699,7 @@ of a sequence of <<definition>>s.
 .Theta Record
 [source,star]
 ----
-recRecord --> identifier, ["{."], definition * [dotSpace], [".}"].
+recRecord --> ? identifier, ["{."], ? (definition + [dotSpace], ? [dotSpace]), [".}"].
 ----
 
 Externally, a recRecord is the same as a regular
@@ -752,7 +764,8 @@ omitted.
 .Tuple Literal
 [source,star]
 ----
-tupleLiteral --> ["(", expression * [","], [")"].
+tupleLiteral --> ["("], expression * [","], [")"].
+tupleLiteral --> [".", "("], expression * [","], [")"].
 ----
 
 Tuples allow a straightforward and casual grouping of values
@@ -772,28 +785,43 @@ type, and also unlike arrays, tuple elements may not be accessed via an indexing
 operation: tuples can only be unwrapped by some form of pattern matching.
 
 For example, if the `split` function splits a list into a front half and back
-half, it may be used in a statement of the form: [source,star]
+half, it may be used in a statement of the form:
+
+[source,star]
 ----
 (F,B) = split(L)
 ----
 which has the effect of unpacking the result of the `split` function
 call and binding the variables `F` and `B` to the front half and back
-half of the list `L`.
+half of the list `L`. We can, equivalently, use this form of tuple:
 
-The tuple notation is unremarkable except for two cases: the single
-element tuple and the zero element tuple.
+[source,star]
+----
+.(F,B) = split(L)
+----
+The leading period follows the notation for enumerated symbols and constructor
+functions.
+
+The tuple notation is unremarkable except for two cases: the single element
+tuple and the zero element tuple. However, there are two alternate forms of
+tuple notation: the 'bare' tuple (a sequence of terms enclosed in parentheses)
+and the same with a prefix period ("``.``") operator. The latter form is never
+ambiguous; however there is some ambiguity with the bare notation.
 
 === Zero-ary Tuples
 
-(((0-ary tuples)))
-Zero-element tuples _are_ permitted. A zero-element tuple, which
-is written
+(((0-ary tuples))) Zero-element tuples _are_ permitted. A zero-element tuple, is
+written
 
 [source,star]
 ----
 ()
----- 
-is essentially a symbol.
+----
+or
+[source,star]
+----
+.()
+----
 
 A tuple of no values is sometimes called the `unit` type as there is exactly one
 element of this empty tuple type.
@@ -812,15 +840,13 @@ For example,
 is such a case: the inner term `(a+b)` is not intended to denote a
 tuple but simply the sum of `a` and `b`.
 
-A singleton tuple _may_ be written; by doubly parenthesizing
-it. An expression of the form: 
+A singleton tuple _may_ be written unambiguously by using the prefix period form:
+An expression of the form:
 [source,star]
 ----
-((34))
+.(34)
 ----
 denotes a singleton tuple with the integer `34` in it.
-
-NOTE: Fortunately, singleton tuples are not often required in programs.
 
 === Accessing Tuples
 We can access the elements of a tuple by pattern matching, as in:
@@ -831,6 +857,15 @@ We can access the elements of a tuple by pattern matching, as in:
 ----
 
 We can also access a tuple by index:
+
+[#tupleIndex]
+.Tuple Index
+[source,star]
+----
+tupleIndex --> expression, ["."], decimal.
+----
+
+For example:
 
 [source,star]
 ----
@@ -856,6 +891,10 @@ arguments.
 [source,star]
 ----
 applicativeExpression --> expression, ["("], expression * [","], [")"].
+
+operatorExpression --> operator, expression.
+operatorExpression --> expression, operator, expression.
+operatorExpression --> expression, operator.
 ----
 
 It is quite normal for the function expression being applied to arguments itself
@@ -916,10 +955,9 @@ other expressions and actions.
 ----
 caseExpression --> ["case"], expression, ["in"], caseHandler.
 
-caseHandler --> ["{"], caseRule * , ["}"].
+caseHandler --> ["{"], ? ["|"], caseRule + ["|"], ? [dotSpace], ["}"].
 
-caseRule --> ["|"], pattern, ["=>"], expression.
-caseRule --> ["|"], pattern, ["default", "=>"], expression.
+caseRule --> pattern, ? ruleModifiers, ["=>"], expression.
 ----
 
 The value of a case expression depends on which of the cases match its
@@ -1091,7 +1129,7 @@ designated handler before the outer `throw` takes effect.
 .Conditional Expression
 [source,star]
 ----
-conditionalExpression --> ["("], condition, ["??"], expression, ["||"], expression, [")"].
+conditionalExpression --> condition, ["??"], expression, ["||"], expression.
 ----
 
 (((conditional expression)))
@@ -1140,7 +1178,7 @@ Lambda expressions may appear anywhere a function value is permitted.
 .Lambda Expression
 [source,star]
 ----
-lambdaExpression --> tuplePattern, ["=>"], expression.
+lambdaExpression --> ["("], pattern * [","], [")"], ? ruleModifiers, ["=>"], expression.
 ----
 
 NOTE: If it desired to have a single-argument anonymous function that takes
@@ -1187,8 +1225,8 @@ anonymous procedure. Lambda procedure rules take the form:
 .Lambda Procedure Rule
 [source,star]
 ----
-lambdaProcedure --> tuplePattern, ["do"], blockAction |
-  tuplePattern, blockAction.
+lambdaProcedure --> ["("], pattern * [","], [")"], ? ruleModifiers, ["do"], action.
+lambdaProcedure --> ["("], pattern * [","], [")"], ? ruleModifiers, blockAction.
 ----
 
 Lambda procedure rules may appear anywhere a procedure value is permitted.
@@ -1303,21 +1341,20 @@ non-recursive.
 ----
 letExpression --> ["let"], letEnvironment, ["in"], expression.
 
-letEnvironment --> ["{"], recordElement * [dotSpace], ["}"].
-letEnvironment --> ["{."], definition * [dotSpace], [".}"].
+letEnvironment --> ["{"], ? (definition + [dotSpace], ? [dotSpace]), ["}"].
+letEnvironment --> ["{."], ? (definition + [dotSpace], ? [dotSpace]), [".}"].
 ----
 
 A `let` expression consists of a body -- which is a let environment -- and a
 bound expression. The type of a `let` expression is the type of the bound
 expression.
 
-Non-recursive let environments follow the rules for a <<recordLiteral>>: the
-environment consists of a series of variables defined using equality statements.
+Non-recursive let environments contain definitions whose right-hand sides only
+reference names from enclosing scopes; recursive let environments (`{.` ... `.}`)
+allow mutually recursive definitions, including functions, type definitions,
+and contract implementations.
 
 [#letRecExpression]
-Recursive let environments allow any legal definition, including type
-definitions, contract implementations etc.
-
 Within a non-recursive let environment, the elements being defined are
 not themselves in scope: only variables and types that are defined
 outside the environment are in scope within the environment.
@@ -1362,7 +1399,24 @@ sort(L, (someone{name=N1},someone{name=N2}) => N1<N2)
 
 (((optional expressions)))
 An `option` expression is used to handle cases where a value is not
-always guaranteed. The `option` type is built-in but is defined as
+always guaranteed. Star provides dedicated operators for extracting values
+from optional expressions and supplying fallback values:
+
+[#optionalExpressionFig]
+.Optional Expressions
+[source,star]
+----
+optionalExpression --> ["?"], expression.
+optionalExpression --> expression, ["?|"], expression.
+optionalExpression --> ["??"], expression.
+----
+
+The prefix `?` operator pulls the inner value from an `option` expression,
+the infix `?|` operator evaluates to the unwrapped left-hand `option` value if
+present or falls back to the right-hand expression otherwise, and the prefix
+`??` operator lifts a failable optional expression.
+
+The `option` type is built-in but is defined as
 though by the algebraic type definition in:
 
 [#optionType]
@@ -1406,16 +1460,15 @@ one or more actions.
 .Valof Expression
 [source,star]
 ----
-valofExpression --> ["valof"], action.
+valofExpression --> ["valof"], blockAction.
+valofExpression --> ["valof"], expression.
 ----
 
-The `valof` expression uses an action to determine the value of the
-expression. The effect of this is to perform the action and return its value as
-the value of the `valof` expression.
-
-At least one of the actions executed within the action must be a
-<<valisAction>>. If the action completes with no `valis` action being executed,
-execution of the entire program halts.
+The `valof` expression either performs a `blockAction` and returns the value
+supplied to a <<valisAction>>, or evaluates a monadic/action-valued expression.
+When a `blockAction` is used, at least one of the actions executed within it
+must be a <<valisAction>>; if the block completes without executing a `valis`
+action, execution of the program halts.
 
 [#collectExpression]
 === Collect Expression
@@ -1427,7 +1480,7 @@ one or more actions.
 .Collect Expression
 [source,star]
 ----
-collectExpression --> ["collect"], action.
+collectExpression --> ["collect"], blockAction.
 ----
 
 The `collect` expression performs the action and returns a collection of elements -- one for each time
@@ -1443,6 +1496,27 @@ NOTE: The `collect` expression does not have enough structure to fully determine
 the type of the resulting collection. Therefore, it may be necessary to use a
 <<typeAnnotation>> to constrain the result type.
 
+[#doExpression]
+=== Do, Measure, Trace, and Unreachable Expressions
+
+Star provides several additional expression forms for monadic blocks,
+measures, diagnostic tracing, and statically unreachable branches:
+
+[#specialExpressionFig]
+.Special Expressions
+[source,star]
+----
+doExpression --> ["do"], monadBlock.
+monadBlock --> ["{"], ? (monadAction + [";"], ? [";"]), ["}"].
+monadAction --> pattern, ["<-"], expression.
+monadAction --> action.
+
+measureExpression --> ["[|"], expression, ["|]"].
+traceExpression --> ["trace"], expression.
+traceExpression --> condition, ["trace"], expression.
+unreachableExpression --> ["unreachable"].
+----
+
 == Typed Expressions
 
 (((typed expressions)))
@@ -1454,7 +1528,7 @@ value so that it conforms to a particular type.
 .Typed Expression
 [source,star]
 ----
-typedExpression --> typeCoercionExpression.
+typedExpression --> typeCoercion.
 typedExpression --> typeAnnotatedExpression.
 typedExpression --> zetaExpression.
 ----
@@ -1471,7 +1545,7 @@ is as annotated.
 .Type Annotated Expressions
 [source,star]
 ----
-typeAnnotatedExpression --> ["("], expression, [":"], type, [")"].
+typeAnnotatedExpression --> expression, [":"], type.
 ----
 
 NOTE: Type annotated expressions should not be confused with type casting as is
@@ -1488,9 +1562,9 @@ literals cannot be properly resolved.
 However, in many cases the type of a sequence literal expression can be properly
 inferred -- due to the context surrounding the expression.
 
-NOTE: The type annoted expression is shown as being enclosed in
-parentheses. This is actually an artifact of the priority of the colon operator
-relative to other commonly used operators in type expressions.
+NOTE: Type annotated expressions are frequently enclosed in parentheses to
+disambiguate the low priority of the colon operator relative to other operators
+in expressions and type expressions.
 
 [#typeCoercion]
 === Type Coercion
@@ -1573,6 +1647,7 @@ of the normal type inference mechanisms:
 [source,star]
 ----
 zetaExpression --> ["ζ"], expression.
+zetaExpression --> ["zeta"], expression.
 ----
 
 The standard semantics of types, particularly in a generic type system
@@ -1695,18 +1770,24 @@ notation.
 Sequence expressions are used to denote sequence literals.
 
 [#sequenceLiterals]
-.Sequence Literal
+.Sequence and Map Literals
 [source,star]
 ----
 sequenceExpression --> ["["], expSequence, ["]"].
 
 expSequence --> expression * [","].
-expSequence --> expression * [","], [",.."], expression.
+expSequence --> expression + [","], [",.."], expression.
+
+mapLiteral --> ["{"], mapEntry * [","], ["}"].
+
+mapEntry --> expression, ["->"], expression.
 ----
 
 A sequence expression consists of a sequence of expressions separated by
 commas. In addition, the tail of the sequence may be denoted by an
-expression. Otherwise the sequence is nil-terminated.
+expression. Otherwise the sequence is nil-terminated. A `mapLiteral` denotes a
+collection of key-value mappings written as `K -> V` entries enclosed in braces
+and separated by commas.
 
 Sequence expressions are interpreted in terms of the `sequence` contract.
 
@@ -1759,9 +1840,9 @@ Range expressions are used to denote ranges of various forms.
 [source,star]
 ----
 rangeExpression --> expression, ["..<"], expression.
-rangeExpression --> expression, ["..<"], expression, [":"] expression.
+rangeExpression --> expression, ["..<"], expression, [":"], expression.
 rangeExpression --> expression, ["..>"], expression.
-rangeExpression --> expression, ["..>"], expression, [":"] expression.
+rangeExpression --> expression, ["..>"], expression, [":"], expression.
 ----
 
 I.e., a range expression denotes a range of numbers. The range expression
@@ -1862,7 +1943,7 @@ replacing an element in a collection and removing an element from a collection.
 ----
 indexExpression --> expression, ["["], expression, ["]"].
 indexExpression --> expression, ["["], expression, ["->"], expression, ["]"].
-indexExpression --> expression, ["[", "~"], expression, ["]"].
+indexExpression --> expression, ["["], ["~"], expression, ["]"].
 ----
 
 There is a related similar notation -- the <<sliceExpression>> --
@@ -1883,7 +1964,7 @@ is equivalent to:
 _index(C,E)
 ----
 
-NOTE: The result type of an index expression is `option`al. This reflects the
+NOTE: The result type of an index expression is ``option``al. This reflects the
 fact that accessing a collection for an element may not be succesfull.
 
 The `indexed` contract (and therefore the index notation) is supported for cons
@@ -1933,7 +2014,7 @@ collection, the slice notation refers to sub sets of ordered collections.
 .Slice Expressions
 [source,star]
 ----
-sliceExpression --> expression, ["["], expression, [":"], exprssion, ["]"].
+sliceExpression --> expression, ["["], expression, [":"], expression, ["]"].
 ----
 
 The slice notation is based on the `slice` contract (see <<sliceContract>>).

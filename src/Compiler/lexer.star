@@ -90,8 +90,8 @@ star.compiler.lexer{
   .} in graphFollow(St,Ld,finalist(Ld,St,(St,.none))).
   nxxTok(Chr,St,St0) where isIdentifierStart(Chr) => readIden(St,St0,[Chr]).
   nxxTok(Chr,St,St0) default => valof{
-    reportError("illegal char in token: '$(Chr):c;'",.some(makeLoc(St,St0)));
-    valis nextToken(St0)
+    reportError("illegal char in token: '$(Chr):c;'",.some(makeLoc(St0,St)));
+    valis nextToken(St)
   }.
 
   isIdentifierStart(Ch) => (Ch==`_` || isLetter(Ch)).

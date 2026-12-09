@@ -39,11 +39,17 @@ query (<<searchCondition>>).
 
 A `generator` is a kind of expression:
 
+[#generatorFig]
+.Generator Expression
 [source,star]
 ----
-expression --> generator.
+coroutineExpression --> generator.
+coroutineExpression --> task.
+coroutineExpression --> fiber.
+coroutineExpression --> suspendExpression.
+coroutineExpression --> resumeExpression.
 
-generator --> ["generator"], action
+generator --> ["generator"], blockAction.
 ----
 
 For example, this expression:
@@ -66,7 +72,7 @@ yields:
 
 [source,star]
 ----
-type --> ["generator", "["], type, ["]"].
+generatorType --> ["generator"], ["["], type, ["]"].
 ----
 
 Generator expressions are typically not written explicitly. Many types implement
@@ -101,27 +107,25 @@ call a function that itself yields:
 ----
 treeGen(T) => generator{
   walkTree(T,(El) => valof{
-    this yield El;
+    yield El;
     valis ()} )
 }
 ----
 
 ==== The `yield` operator
 
-There are two variants of yield:
-unary and binary:
+The `yield` action suspends the enclosing generator and yields a value to its
+consumer:
 
+[#yieldActionFig]
+.Yield Action
 [source,star]
 ----
-action --> ["yield"], expression.
-action --> expression, ["yield"], expression.
+yieldAction --> ["yield"], expression.
 ----
 
-The unary form is equivalent to the binary form, with the left hand argument
-being the special variable `this`.
-
-The result of performing a `yield` is to pause the generator -- identified by
-`this` or the left hand argument -- and 'return' a value to the consumer.
+The result of performing a `yield` is to pause the generator and return a value
+to the consumer.
 
 When the `generator` action completes, it is taken as a signal to the consumer
 that there are no more elements to be yielded, and the for loop will terminate.
@@ -162,7 +166,7 @@ implementation all e ~~ iter[tree[e]->>e] => let{.
 
 TIP: Using `iterGenerator` is by far the simplest method to create generators.
 
-Given this implementation, a generator the ``MyTree` value becomes:
+Given this implementation, a generator for the `MyTree` value becomes:
 
 [source,star]
 ----
@@ -176,6 +180,15 @@ A `task` is a suspendable computation. Tasks are executed in the context of a
 task group -- whose implementation combines aspects of task scheduling and
 returning the value of tasks.
 
+[#taskFig]
+.Task Expression and Async Type
+[source,star]
+----
+task --> ["task"], blockAction.
+
+asyncType --> ["async"], type.
+----
+
 A task can invoke any function, but some functions require the services of a
 task group manager and can only be invoked by task computations. These functions
 are marked as `async`.
@@ -183,7 +196,7 @@ are marked as `async`.
 Tasks are `future`-valued (see <<future>>). This means that a coroutine can
 `waitfor` another task to complete and access the result.
 
-A task group is a collection of ``tasks`s -- with an associated scheduler. The
+A task group is a collection of ``task``s -- with an associated scheduler. The
 scheduler is responsible for
 
 * scheduling (i.e., performing) the tasks in its group
@@ -244,7 +257,7 @@ public all a,b ~~ either[a,b] ::= .either(a) | .neither | .other(b).
 
 I.e., an `either` value can be given an `a` value, a `b` value or no value.
 
-Normally, a `future`is initialized with a reference to a `.neither` value:
+Normally, a `future` is initialized with a reference to a `.neither` value:
 
 [source,star]
 ----
@@ -294,7 +307,7 @@ takes the form:
 ----
 type --> fiberType.
 
-fiberType --> ["fiber", "["], resumeType, [","], suspendType, ["]"].
+fiberType --> ["fiber"], ["["], resumeType, [","], suspendType, ["]"].
 
 resumeType --> type.
 
@@ -307,8 +320,18 @@ may suspend with (see below) -- i.e., may return to the external computation.
 
 === Create a `fiber`
 
-A `fiber` is created using the built-in function: `_fiber`. Its main argument is
-a _fiber function_.
+A `fiber` may be created either using a `fiber` expression block or via the
+built-in function `_fiber`.
+
+[#fiberExprFig]
+.Fiber Expression
+[source,star]
+----
+fiber --> ["fiber"], blockAction.
+----
+
+When using the built-in `_fiber` function, its main argument is a _fiber
+function_.
 
 ==== Fiber functions
 
@@ -329,7 +352,7 @@ the value given during the corresponding `_resume` operation is modeled as the
 second argument to the fiber function.
 
 The `_fiber` function takes a fiber function and returns a new
-fiber that will execute that function -- when it is `resume`d.
+fiber that will execute that function -- when it is ``resume``d.
 
 The type of `_fiber` is:
 
@@ -343,7 +366,17 @@ I.e., it returns a new fiber.
 === Suspend using `suspend`
 
 The `suspend` operator is used when a fiber wishes to suspend
-itself. There are two arguments to `suspend`: the
+itself. It may be written in prefix form (suspending the current fiber) or in
+infix form with an explicit fiber expression:
+
+[#suspendExprFig]
+.Suspend Expression
+[source,star]
+----
+suspendExpression --> ? expression, ["suspend"], expression.
+----
+
+In the infix form, there are two arguments to `suspend`: the
 identity of the fiber to be suspended and the value that determines the
 _suspension event_:
 
@@ -357,7 +390,15 @@ when the fiber is resumed using `resume`.
 
 === Resume using `resume`
 
-The `resume` operator is used when one wishes to resume a fiber.
+The `resume` operator is used when one wishes to resume a fiber:
+
+[#resumeExprFig]
+.Resume Expression
+[source,star]
+----
+resumeExpression --> expression, ["resume"], expression.
+----
+
 There are two arguments to `resume`: the
 identity of the fiber to be resumed, and a value that determines the
 _resumption event_:

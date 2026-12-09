@@ -42,11 +42,9 @@ may also include import statements.
 .Package Structure
 [source,star]
 ----
-package --> packageName , ["{"], thetaEnvironment, ["}"].
+package --> packageName, ["{"], thetaEnvironment, ["}"].
 
-packageName --> identifier, packageSuffix*.
-
-packageSuffix >> Nm --> ["."], identifier>>Nm.
+packageName --> identifier + ["."].
 ----
 (((package,name)))
 
@@ -127,16 +125,21 @@ programs and variables.
 .Theta Environment
 [source,star]
 ----
-thetaEnvironment --> definition * [dotSpace].
+thetaEnvironment --> ? (definition + [dotSpace], ? [dotSpace]).
 
-definition  --> typeAnnotation.
-definition  --> typeDefinition.
-definition  --> variableDefinition.
-definition  --> functionDefinition.
-definition  --> contractDefinition.
-definition  --> contractImplementation.
-definition  --> openStatement.
-definition  --> importStatement.
+definition --> ["public"], definition.
+definition --> ["private"], definition.
+definition --> ["@"], expression.
+definition --> defName, ["@"], expression.
+definition --> typeAnnotation.
+definition --> typeDefinition.
+definition --> variableDefinition.
+definition --> functionDefinition.
+definition --> procedureDefinition.
+definition --> grammarRule.
+definition --> contractDefinition.
+definition --> contractImplementation.
+definition --> importStatement.
 ----
 
 NOTE: Theta environments also form the body of recursive let
@@ -165,7 +168,10 @@ be quantified.
 .Type Annotation
 [source,star]
 ----
-typeAnnotation >> (V:T) --> variable>>V, [`:`], type>>T.
+typeAnnotation --> defName, [":"], type.
+
+defName --> identifier.
+defName --> ["("], operator, [")"].
 ----
 
 For example, a generic function `consLength` that takes a
@@ -188,17 +194,15 @@ packages, <<letExpression>>s and <<letAction>>s.
 .Variable Definition
 [source,star]
 ----
-variableDefition >> (V = E) --> variable >> V, [`=`], expression>>E.
-variableDefition >> (P = E) --> varTuple >> P, [`=`], expression>>E.
-variableDefition >> (V := E) --> variable >> V, [`:=`], expression>>E.
-
-varTuple >> Vs --> [`(`], variable* >> Vs, [`)`].
+variableDefinition --> variable, ["="], expression.
+variableDefinition --> tuplePattern, ["="], expression.
+variableDefinition --> variable, [":="], expression.
 ----
 
-The left-hand side of a variable declaration may be a tuple of
-variables. This permits multiple variables to be declared in a single
-statement. This, in turn, facilitates the handling of functions that
-return more than one value.
+The left-hand side of a single-assignment variable declaration may be a
+variable or a tuple of variables. This permits multiple variables to be
+declared in a single statement. This, in turn, facilitates the handling of
+functions that return more than one value.
 
 For example, assuming that `split` partitions a `list` into a front
 half and a back half, returning both in a 2-tuple, the declaration:
@@ -316,20 +320,27 @@ A function is a program for computing values; organized as a set of equations.
 .Functions
 [source,star]
 ----
-functionDefinition --> equation*.
+functionDefinition --> equation + [dotSpace].
 
-equation --> ruleHead, ["=>"], expression.
-equation --> ruleHead, guardCondition, ["=>"], expression.
-equation --> ruleHead, ["default"], ["=>"], expression.
+equation --> ruleHead, ? ruleModifiers, ["=>"], expression.
 
-ruleHead --> identifier, ["("], pattern, ([","], pattern)*, [")"].
+ruleHead --> defName, ["("], pattern * [","], [")"].
+ruleHead --> pattern, operator, pattern.
+ruleHead --> operator, pattern.
+ruleHead --> ["("], pattern, operator, pattern, [")"].
+ruleHead --> ["("], operator, pattern, [")"].
+ruleHead --> ["[|"], pattern, ["|]"].
+
+ruleModifiers --> guardCondition, ? ruleModifiers.
+ruleModifiers --> ["default"], ? ruleModifiers.
 
 guardCondition --> ["where"], condition.
 ----
 
-NOTE: The rules in <<functionFig>> are written assuming that the
-function's name is not also an operator. If it is, then the head of
-the rule will take the infix form.
+NOTE: When defining an operator (see <<operator>>), the head may be written in
+infix, prefix, or parenthesized operator form, or using the circumfix
+`[|` ... `|]` brackets for measure functions. For unparenthesized unary operator
+heads, the operand must be a primary or parenthesized pattern.
 
 TIP: Functions and other program values are first class values; as a
 result they may be passed as arguments to other functions as well as
@@ -463,7 +474,7 @@ F(X) => X*F(X-1).
 ----
 
 the first equation only applies if the actual argument is the number
-`0`; which is certainly not all the `integer`s.
+`0`; which is certainly not all the ``integer``s.
 
 The set of equations that define a function also define a coverage of
 the potential values of the actual arguments. In general, the coverage
@@ -479,7 +490,7 @@ program will halt.
 
 NOTE: The programmer is advised to make functions _total_ by supplying
 an appropriate `default` equation. In the case of the
-`F`actorial function above, we can make the `default` case
+``F``actorial function above, we can make the `default` case
 explicit as is shown in <<factorialFunProg>>.
 
 [#factorialFunProg]
@@ -533,17 +544,14 @@ A procedure is a program for performing effects; organized as a set of rules.
 .Procedures
 [source,star]
 ----
-procedureDefinition --> rule*.
+procedureDefinition --> rule + [dotSpace].
 
-rule --> ruleHead, ["{"], action, ["}"].
-rule --> ruleHead, ["do"], action.
-rule --> ruleHead, guardCondition, ["do"], action.
-rule --> ruleHead, ["default"], ["do"], action.
+rule --> ruleHead, ? ruleModifiers, blockAction.
+rule --> ruleHead, ? ruleModifiers, ["do"], action.
 ----
 
-NOTE: The rules in <<procedureFig>> are written assuming that the
-procedure's name is not also an operator. If it is, then the head of
-the rule will take the infix form.
+NOTE: As with functions, a procedure whose name is an <<operator>> may be
+defined using an infix, prefix, or parenthesized operator head.
 
 TIP: Like functions, procedures are first class values; as a result
 they may be passed as arguments to other procedures as well as being
@@ -651,13 +659,22 @@ type(s) in the contract head.
 .Contract Definition
 [source,star]
 ----
-contractDefinition --> ["contract"], contractSpec, ["::="], ["{"], typeAnnotation * [","], ["}"].
+contractDefinition --> ["contract"], contractSpec, ["::="], ["{"], ? (contractElement + [dotSpace], ? [dotSpace]), ["}"].
 
-contractSpec --> ["all"],boundTypes,["~~"], identifier, ["["], contractTypeArgs, ["]"].
-contractSpec --> identifier, ["["], contractTypeArgs, ["]"].
+contractElement --> typeAnnotation.
+contractElement --> typeDefinition.
+contractElement --> ["@"], expression.
+contractElement --> defName, ["@"], expression.
 
-contractTypeArgs --> typeVariable*, ["->>"], typeVariable*.
-contractTypeArgs --> typeVariable*.
+contractSpec --> ["all"], boundTypes, ["~~"], contractSpec.
+contractSpec --> ["exists"], boundTypes, ["~~"], contractSpec.
+contractSpec --> typeConstraints, ["|="], contractSpec.
+contractSpec --> contractHead.
+
+contractHead --> identifier, ["["], contractTypeArgs, ["]"].
+
+contractTypeArgs --> type + [","], ["->>"], type + [","].
+contractTypeArgs --> type + [","].
 ----
 
 For example, the contract that underlies a <<typeCoercion>> expressions is:
@@ -888,8 +905,15 @@ elements of another package should be made available within this package.
 .Import Package Statement
 [source,star]
 ----
-importStatement --> ["import"], packageName.
-importStatement --> ["public", "import"], packageName.
+importStatement --> ["import"], importPkgSpec.
+importStatement --> ["public"], ["import"], importPkgSpec.
+importStatement --> ["private"], ["import"], importPkgSpec.
+
+importPkgSpec --> packageName, ? (["#"], versionSpec).
+
+versionSpec --> versionAtom + ["."].
+
+versionAtom --> identifier | decimal | floating.
 ----
 
 [#importStatement]
@@ -932,6 +956,9 @@ but viewed as a single package externally.
 The `open` statement takes a record-valued expression and
 opens its contents in a <<thetaEnvironment>> -- such as a package.
 
+NOTE: The `open` statement is currently reserved and not supported by the
+compiler.
+
 [#openStatementFig]
 .Open Statement
 [source,star]
@@ -947,7 +974,7 @@ a name that is duplicated already in scope then a duplicate definition
 error will be signaled.
 
 Normal type inference is not able to infer anything about the type of
-the `open`ed <<expression>>. Hence, this statement requires
+the ``open``ed <<expression>>. Hence, this statement requires
 that the type of the expression is already known.
 
 For example, given the definition:

@@ -114,7 +114,7 @@ star.compiler.typeparse{
     } else
     valis parseType(A,Env)
   }
-  parseType(T,Env) where (_,As) ?= isRndTpl(T) => valof{
+  parseType(T,Env) where (_,As) ?= isTpl(T) => valof{
     ArgTps = parseTypes(As,Env);
     valis .tupleType(ArgTps)
   }

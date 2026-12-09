@@ -650,9 +650,9 @@ star.compiler.checker{
     (Cond,Ev1) = checkCond(C,Ev0,Path);
     valis (Ptn,mergeGoal(Lc,PCond,.some(Cond)),Ev1)
   }.
-  typeOfPtn(A,Tp,Env,Path) where (_,[El]) ?= isRndTpl(A) && ~ _ ?= isRndTpl(El) =>
+  typeOfPtn(A,Tp,Env,Path) where (_,El) ?= isParen(A) =>
     typeOfPtn(El,Tp,Env,Path).
-  typeOfPtn(A,Tp,Env,Path) where (Lc,Els) ?= isRndTpl(A) => valof{
+  typeOfPtn(A,Tp,Env,Path) where (Lc,Els) ?= isTpl(A) => valof{
     Tvs = genTpVars(Els);
     checkType(A,.tupleType(Tvs),Tp,Env);
     (Ptns,Cond,Ev) = typeOfPtns(Els,Tvs,Lc,.none,[],Env,Path);
@@ -1306,7 +1306,7 @@ star.compiler.checker{
 	Ev = declareVar(Id,Id,Lc,VTp,faceOfType(Tp,Env),Env);
 	valis (.doDefn(Lc,.vr(ILc,Id,VTp),Val),Ev,Dcls)
       }
-    } else if (ILc,Els) ?= isRndTpl(Lhs) then {
+    } else if (ILc,Els) ?= isTpl(Lhs) then {
       TTp = newTypeVar("_T");
       (Ptn,PCond,Ev) = typeOfPtn(Lhs,TTp,Env,Path);
       if C?=PCond then

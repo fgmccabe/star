@@ -1,4 +1,4 @@
-:-module(wff,[isAnnotation/4,isQuote/3,
+:-module(wff,[isAnnotation/4,
 	      isAlgebraicTypeStmt/6,mkAlgebraicTypeStmt/6,
 	      isStructTypeStmt/8,mkStructTypeStmt/8,
 	      isConstructorType/6,constructorType/6,
@@ -193,11 +193,11 @@ isParen(tuple(Lc,"()",[El]),Lc,El) :-
 mkParen(Lc,El,tuple(Lc,"()",[El])).
 
 isRndTpl(tuple(Lc,"()",Args),Lc,Args) :-!.
-isRndTpl(tuple(Lc,"⟨⟩",Args),Lc,Args) :-!.
 isRndTpl(A,Lc,Args) :-
   isUnary(A,Lc,".",tuple(_,"()",Args)).
 
-mkRndTpl(Lc,Els,tuple(Lc,"⟨⟩",Els)).
+mkRndTpl(Lc,Els,T) :-
+  unary(Lc,".",tuple(Lc,"()",Els),T).
 
 isRoundCon(C,XQ,XC,Lc,Nm,Els) :-
   isCon(C,wff:isConstructor,XQ,XC,Lc,N,Els),
@@ -1127,9 +1127,6 @@ mkLoc(Lc,T) :-
 	      integer(Lc,Col),
 	      integer(Lc,Off),
 	      integer(Lc,Ln)],T).
-
-isQuote(Trm,Lc,Body) :-
-  isUnary(Trm,Lc,"<||>",Body).
 
 unitTpl(Lc,Unit) :-
   roundTuple(Lc,[],Unit).

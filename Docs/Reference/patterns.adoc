@@ -12,8 +12,11 @@ course of a computation.
 ----
 pattern --> scalarPattern.
 pattern --> variable.
+pattern --> anonymousPattern.
 pattern --> constructorPattern.
 pattern --> tuplePattern.
+pattern --> pairPattern.
+pattern --> optionLiftPattern.
 pattern --> guardedPattern.
 pattern --> sequencePattern.
 pattern --> annotatedPattern.
@@ -92,6 +95,13 @@ a filler of some kind is needed. Every occurrence of `++_++` refers
 to a different variable. A match with `++_++` is always successful,
 but the value itself is ignored.
 
+[#anonymousPtnFig]
+.Anonymous Variable Pattern
+[source,star]
+----
+anonymousPattern --> ["_"].
+----
+
 == Scalar Literal Patterns
 Scalar patterns match against literal values -- such as integers and strings.
 
@@ -101,6 +111,7 @@ Scalar patterns match against literal values -- such as integers and strings.
 ----
 scalarPattern --> stringLiteral.
 scalarPattern --> numericLiteral.
+scalarPattern --> ["-"], numericLiteral.
 scalarPattern --> charLiteral.
 ----
 
@@ -211,14 +222,14 @@ function calls.
 (((patterns,record constructor)))
 (((record constructor pattern)))
 
-A record pattern consists of the record label, followed by attribute
-patterns enclosed in braces.
+A record pattern consists of an optional record label (omitted for anonymous
+record patterns), followed by attribute patterns enclosed in braces.
 
 [#recordConstructorPtnFig]
 .Record Constructor Pattern
 [source,star]
 ----
-recordConstructorPattern --> identifier, ["{"], attributePattern * [dotSpace], ["}"].
+recordConstructorPattern --> ? identifier, ["{"], ? (attributePattern + [dotSpace], ? [dotSpace]), ["}"].
 
 attributePattern --> identifier, ["="], pattern.
 ----
@@ -245,6 +256,7 @@ A tuple pattern consists of a tuple with patterns as the elements of the tuple.
 [source,star]
 ----
 tuplePattern --> ["("], pattern * [","], [")"].
+tuplePattern --> [".", "("], pattern * [","], [")"].
 ----
 
 Such anonymous tuple patterns can be used to extract values from tuple
@@ -266,6 +278,23 @@ query is equivalent to:
 $2(X,Y) in R
 ----
 Noting, of course, that `$2` is not a legal <<identifier>>.
+
+[#pairPattern]
+== Pair and Option Patterns
+
+A pair pattern matches a key-value mapping entry (for example in a map
+iteration or map literal), while an option pattern applies a match function or
+extracts a value from an `option`.
+
+[#pairPtnFig]
+.Pair and Option Patterns
+[source,star]
+----
+pairPattern --> pattern, ["->"], pattern.
+
+optionLiftPattern --> pattern, ["?"], pattern.
+optionLiftPattern --> ["?"], pattern.
+----
 
 [#guardedPattern]
 == Guarded Pattern
@@ -303,7 +332,7 @@ contract (see <<streamContractProg>>) to match sequences of values.
 sequencePattern --> ["["], ptnSequence, ["]"].
 
 ptnSequence --> pattern * [","].
-ptnSequence --> pattern * [","], [",.."], pattern.
+ptnSequence --> pattern + [","], [",.."], pattern.
 ----
 
 (((sequence,patterns)))
@@ -337,8 +366,11 @@ An annotated pattern is a pattern with an explicit type annotation:
 .Annotated Pattern
 [source,star]
 ----
-annotatedPattern --> ["("], pattern, [":"], type, [")"].
+annotatedPattern --> pattern, [":"], type.
 ----
+
+Parentheses may be placed around an annotated pattern when needed to
+disambiguate precedence, as in `foo(.cons((X:string),_))`.
 
 Annotated patterns are used to explicitly mark a pattern to be of a specific type.
 

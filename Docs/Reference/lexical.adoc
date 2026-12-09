@@ -38,8 +38,8 @@ The overall rule for tokenizing is given by <<tokenRule>>.
 ----
 token >> Tk --> skip, tk >> Tk.
 
-tk >> Tk --> numeric >> Tk.
-tk >> Tk --> character >> Tk.
+tk >> Tk --> numericLiteral >> Tk.
+tk >> Tk --> charLiteral >> Tk.
 tk >> Tk --> stringLiteral >> Tk.
 tk >> Tk --> identifier >> Tk.
 tk >> Tk --> punctuation >> Tk.
@@ -159,11 +159,11 @@ represent the Unicode code points of particular characters.
 .Numeric Literals
 [source,star]
 ----
-numeric >> .intTok(Dc) --> decimal >> Dc.
-numeric >> .bigTok(Bg) --> big >> Bg.
-numeric >> .intTok(Hx) --> hexadecimal >> Hx.
-numeric >> .fktTok(Dx) --> floating >> Dx.
-numeric >> .intTok(Ch) --> charCode >> Ch.
+numericLiteral >> .intTok(Dc) --> decimal >> Dc.
+numericLiteral >> .bigTok(Bg) --> big >> Bg.
+numericLiteral >> .intTok(Hx) --> hexadecimal >> Hx.
+numericLiteral >> .fltTok(Dx) --> floating >> Dx.
+numericLiteral >> .intTok(Ch) --> charCode >> Ch.
 ----
 
 TIP: The lexical syntax for numeric values is for positive values only. The
@@ -189,11 +189,12 @@ integers. Negative integers are accounted for at the grammar level.
 .Decimal Literals
 [source,star]
 ----
-decimal >> Dc::integer --> digit* >> Ds.
+decimal >> Cs::string::integer --> digitChar+ >> Cs.
 
-digit >> D --> [C] , { D ?= isDigit(C) }.
+digitChar >> C --> [C], { _ ?= isDigit(C) }.
+digit >> D --> [C], { D ?= isDigit(C) }.
 
-big >> Bg::bigint --> digits* >> Bg, [`b`].
+big >> Cs::string::bigint --> [`0`, `b`], digitChar+ >> Cs.
 
 isDigit(`0`) => .some(0).
 isDigit(`1`) => .some(1).
@@ -228,9 +229,9 @@ are all hexadecimals.
 ----
 hexadecimal >> Hx --> [`0`, `x`], hex >> Hx.
 
-hex >> H --> hx(0).
+hex >> H --> hx(0) >> H.
 
-hx(N) >> Hx --> [D], { Dg ?= isHexDigit(D) }, hx(N*16+Dg).
+hx(N) >> Hx --> [D], { Dg ?= isHexDigit(D) }, hx(N*16+Dg) >> Hx.
 hx(N) >> N --> [].
 
 isHexDigit(`0`) => .some(0).
@@ -260,16 +261,17 @@ See <<floatingPointFig>> for a complete syntax diagram for floating point number
 .Floating Point numbers
 [source,star]
 ----
-floating >> (Wh+Fr)*10**Exp -->
+floating >> (Wh::float + Fr) * 10.0 ** (Exp::float) -->
   decimal >> Wh, [`.`], fraction >> Fr, exponent >> Exp.
 
-fraction >> Fr --> frac(0.1,0) >> Fr.
+fraction >> Fr --> digit >> D, frac(0.01, (D::float) * 0.1) >> Fr.
 
-frac(Scale,SoF) >> Fr --> digit >> D, frac(Scale*0.1,SoF+D*Scale).
-frac(_,Fr) >> Fr.
+frac(Scale, SoF) >> Fr --> digit >> D, frac(Scale * 0.1, SoF + (D::float) * Scale) >> Fr.
+frac(_, Fr) >> Fr --> [].
 
-exponent >> Exp --> decimal >> Exp.
-exponent >> -Exp --> [`-`], decimal >> Exp.
+exponent >> Exp --> [`e`], decimal >> Exp.
+exponent >> -Exp --> [`e`, `-`], decimal >> Exp.
+exponent >> 0 --> [].
 ----
 
 NOTE: All floating point number are represented to a precision that is at
@@ -301,10 +303,10 @@ TIP: Unicode has the capability to represent up to one million character code po
 .Character Codes
 [source,star]
 ----
-CharacterCode >> Cde::integer --> [`0`,`c`], charRef >> Cde.
+charCode >> Cde::integer --> [`0`,`c`], charRef >> Cde.
 ----
 
-A `CharacterCode` returns an `integer`, although `CharRef` returns a `char`.
+A `charCode` returns an `integer`, although `charRef` returns a `char`.
 
 == Characters and Strings
 
@@ -322,21 +324,20 @@ A `charRef` is a denotation of a single code point.
 .Character Literal
 [source,star]
 ----
-charRef >> Chr --> [Chr] | escape >> Chr.
+charRef >> Chr --> escape >> Chr | [Chr].
 
 charLiteral >> .chrTok(Chr) --> [`\``], charRef >> Chr, [`\``].
 
 escape >> Chr --> [`\\`], escapeChar >> Chr.
 escape >> Hx::char --> [`\\`,`u`], hex >> Hx, [`;`].
 
-escapeChar >> `\b` --> [`b`]. -- <1>
-escapeChar >> `\d` --> [`d`].
+escapeChar >> `\a` --> [`a`]. -- <1>
+escapeChar >> `\b` --> [`b`].
 escapeChar >> `\e` --> [`e`].
-escapeChar >> `\f` --> [`f`].
+escapeChar >> `\t` --> [`t`].
 escapeChar >> `\n` --> [`n`].
 escapeChar >> `\r` --> [`r`].
-escapeChar >> `\t` --> [`t`].
-escapeChar >> `\v` --> [`v`].
+escapeChar >> Ch --> [Ch].
 ----
 <1> Standard escape char.
 
@@ -366,7 +367,7 @@ codes -- from 8 bits through to 20 bits.
 (((syntax,string literal)))
 (((string,quoted)))
 A `string` consists of a sequence of characters -- specifically
-`charRef`'s.
+``charRef``s.
 
 There are two forms of _string literal_: a quotedString and a blockString.
 
@@ -381,25 +382,24 @@ quotedString >> Segs --> [`"`], segment* >> Segs, [`"`].
 
 segment >> Seg --> interpolation >> Seg.
 segment >> Seg --> embedding >> Seg.
-segment >> .segment(Chrs::string) --> stringCharRef* >> Chrs.
+segment >> .segment(Chrs::string) --> stringCharRef+ >> Chrs.
 
 interpolation >> .interpolate(Tks,Fmt::string) -->
-  [`$`, `{` ], token* >> Tks, [`}`, `:` ], charRef* >> Fmt, [`;`].
+  [`$`, `(`], token* >> Tks, [`)`, `:`], charRef* >> Fmt, [`;`].
 interpolation >> .interpolate(Tks,"") -->
-  [`$`, `{` ], token* >> Tks, [`}`], ~ [`:`].
+  [`$`, `(`], token* >> Tks, [`)`], ~ [`:`].
 
 embedding >> .evaluate(Tks) -->
-  [`#`, `{` ], token* >> Tks, [`}`].
+  [`#`, `(`], token* >> Tks, [`)`].
 
-stringCharRef >> Cher --> [Chr], { Chr ~= `$` && Chr ~= `#` && Chr ~= `\n` }.
-stringCharRef >> `$` --> [`\`,`$`].
-stringCharRef >> `#` --> [`\`,`#`].
+stringCharRef >> Chr --> escape >> Chr.
+stringCharRef >> Chr --> [Chr], { Chr ~= `"` && Chr ~= `\\` && Chr ~= `$` && Chr ~= `#` && Chr ~= `\n` }.
 ----
 
 TIP: Strings are _not_ permitted to contain the new-line character -- other
 than as a character reference.
 
-Most string literals take the form of `quotedString`'s. Such
+Most string literals take the form of ``quotedString``s. Such
 string literals support special notation for control characters and
 also permit _interpolation_ of values embedded within them. The
 supported control characters are mostly the usual suspects:
@@ -482,7 +482,7 @@ leadChar >> Ch --> [Ch], { letterNumber(Ch) || lowerCase(Ch) ||
   connectorPunctuation(Ch) }.
 
 bodyChar >> Ch --> leadChar >> Ch.
-bodyChar >> Ch --> [Ch], { digit(Ch) || modifierLetter(Ch) }
+bodyChar >> Ch --> [Ch], { digit(Ch) || modifierLetter(Ch) }.
 ----
 
 The predicates `letterNumber`, `lowerCase` etc. refer to standard character
@@ -504,13 +504,13 @@ of all the standard graphic-form identifiers.
 .Graphic Identifiers
 [source,star]
 ----
-graphicIdentifier >> .idTok(Chrs::string) --> symbolicChar*>>Chrs.
+graphicIdentifier >> .idTok(Chrs::string) --> symbolicChar+ >> Chrs.
 
 symbolicChar >> Ch --> [Ch], { mathSymbol(Ch) || currencySymbol(Ch) ||
   modifierSymbol(Ch) || otherSymbol(Ch) }.
 ----
 
-The standard graphicIentifier`'s are listed in <<standardOperatorsTbl>>. I.e, such
+The standard ``graphicIdentifier``s are listed in <<standardOperatorsTbl>>. I.e., such
 identifiers are normally also operators.
 
 TIP: Apart from their graphic form there is no particular semantic
@@ -522,14 +522,17 @@ identifier.
 
 (((identifier,quoted)))
 (((quoted identifiers)))
-A quoted identifiers is denoted by a sequence of `charRef`'s enclosed
+A quoted identifier is denoted by a sequence of ``charRef``s enclosed
 in single quotes. Recall that strings are enclosed in double quotes.
 
 [#quotedIdentFig]
 .Quoted Identifier
 [source,star]
 ----
-quotedIdentifier >> .idQTok(Chrs::string) --> `'` charRef * >> Chrs `'`.
+quotedIdentifier >> .idQTok(Chrs::string) --> [`'`], quotedCharRef* >> Chrs, [`'`].
+
+quotedCharRef >> Chr --> escape >> Chr.
+quotedCharRef >> Chr --> [Chr], { Chr ~= `'` }.
 ----
 
 A quoted identifier suppresses any operator or keyword interpretation that the
@@ -551,8 +554,8 @@ TIP: On those occasions where it is important to have an identifier that is
 a keyword it is possible to achieve this by enclosing the keyword in
 single quotes.
 
-For example, while `contract` is a keyword in the language; enclosing
-the word in parentheses: `contract` has the effect of suppressing
+For example, while `contract` is a keyword in the language, enclosing
+the word in single quotes: `'contract'` has the effect of suppressing
 the keyword interpretation -- even though the printed representations
 are the same.
 
@@ -619,10 +622,10 @@ There are two forms of braces: with and without a period character.
 .Braces
 [source,star]
 ----
-brace >> .puncTok("{") --> [`{`]. 
-brace >> .puncTok("}") --> [`}`]. 
-brace >> .puncTok("{.") --> [`{`,`.`]. 
-brace >> .puncTok(".}") --> [`.`,`}`]. 
+brace >> .lftTok("{") --> [`{`].
+brace >> .rgtTok("}") --> [`}`].
+brace >> .lftTok("{.") --> [`{`,`.`].
+brace >> .rgtTok(".}") --> [`.`,`}`].
 ----
 
 They must be appropriately paired: a `{` must be paired with a
@@ -637,14 +640,12 @@ There are several _special_ sets of brackets:
 .Special Brackets
 [source,star]
 ----
-specialBr >> .puncTok("{!") --> [`{`,`!`]. 
-specialBr >> .puncTok("!}") --> [`!`,`}`]. 
-specialBr >> .puncTok("{?") --> [`{`,`?`]. 
-specialBr >> .puncTok("?}") --> [`?`,`}`]. 
-specialBr >> .puncTok("[|") --> [`[`,`|`]. 
-specialBr >> .puncTok("|]") --> [`|`,`]`]. 
-specialBr >> .puncTok("<|") --> [`<`,`|`]. 
-specialBr >> .puncTok("|>") --> [`|`,`>`].
+specialBr >> .lftTok("{!") --> [`{`,`!`].
+specialBr >> .rgtTok("!}") --> [`!`,`}`].
+specialBr >> .lftTok("{?") --> [`{`,`?`].
+specialBr >> .rgtTok("?}") --> [`?`,`}`].
+specialBr >> .lftTok("[|") --> [`[`,`|`].
+specialBr >> .rgtTok("|]") --> [`|`,`]`].
 ----
 
 As with other brackets, these must be appropriately paired. Each one

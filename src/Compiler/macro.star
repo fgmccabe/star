@@ -345,8 +345,10 @@ star.compiler.macro{
     mkEnumCon(Lc,macroTerm(O),Els//macroPtn).
   examinePtn(A) where (Lc,I) ?= isParen(A) =>
     mkParen(Lc,macroPtn(I)).
-  examinePtn(A) where (Lc,Els) ?= isTpl(A) =>
+  examinePtn(A) where (Lc,Els) ?= isRndTpl(A) =>
     rndTuple(Lc,Els//macroPtn).
+  examinePtn(A) where (Lc,Els) ?= isTpl(A) =>
+    rndTpl(Lc,Els//macroPtn).
   examinePtn(A) where (Lc,Els) ?= isSqTuple(A) =>
     sqTuple(Lc,Els//macroPtn).
   examinePtn(A) where (Lc,L,R) ?= isCons(A) =>
@@ -393,8 +395,10 @@ star.compiler.macro{
     reConstrain(C//macroConstraint,macroType(T)).
   examineType(A) where (Lc,I) ?= isParen(A) =>
     mkParen(Lc,macroType(I)).
-  examineType(A) where (Lc,Els) ?= isTpl(A) =>
+  examineType(A) where (Lc,Els) ?= isRndTpl(A) =>
     rndTuple(Lc,Els//macroType).
+  examineType(A) where (Lc,Els) ?= isTpl(A) =>
+    rndTpl(Lc,Els//macroType).
   examineType(A) where (Lc,Els) ?= isBrTuple(A) =>
     brTuple(Lc,Els//macroTypeDef).
   examineType(A) where (Lc,R,F) ?= isFieldAcc(A) =>

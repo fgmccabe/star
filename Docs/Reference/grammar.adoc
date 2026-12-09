@@ -66,21 +66,24 @@ such as repeated sequences and interleaved sequences.
 ----
 grammarRule --> grammarRuleHead, ["-->"], grammarBody.
 
-grammarRuleHead --> nonTerminal [">>"] expression.
+grammarRuleHead --> defName, ? (["("], pattern * [","], [")"]), ? ruleModifiers, ? ([">>"], expression, ? ruleModifiers).
 
 grammarBody --> nonTerminal.
 grammarBody --> terminal.
 grammarBody --> grammarBody, [","], grammarBody.
 grammarBody --> grammarBody, ["|"], grammarBody.
+grammarBody --> ["?"], grammarBody.
 grammarBody --> grammarBody, ["*"].
+grammarBody --> grammarBody, ["+"].
 grammarBody --> grammarBody, ["*"], grammarBody.
+grammarBody --> grammarBody, ["+"], grammarBody.
 grammarBody --> ["~"], grammarBody.
 grammarBody --> grammarBody, [">>"], pattern.
 grammarBody --> ["{"], condition, ["}"].
 grammarBody --> ["fail"].
 grammarBody --> ["end"].
 grammarBody --> ["("], grammarBody, [")"].
-grammarBody --> ["*>"], terminal.
+grammarBody --> ["*>"], grammarBody.
 ----
 
 === Terminal Symbols
@@ -92,7 +95,7 @@ that are used to match successive tokens from the input stream.
 .Terminal Symbols
 [source,star]
 ----
-terminal --> ["["], pattern * [","] , ["]"].
+terminal --> ["["], pattern * [","], ["]"].
 terminal --> stringLiteral.
 ----
 
@@ -150,7 +153,8 @@ rule, the value returned by a non-terminal can be matched against.
 .Non Terminal Symbols
 [source,star]
 ----
-nonTerminal --> identifier | applicative.
+nonTerminal --> identifier.
+nonTerminal --> identifier, ["("], expression * [","], [")"].
 ----
 
 === Grammar Sequence
@@ -254,9 +258,10 @@ produces ``42`` (say) then the output f ``? decimal >> D`` is ``.some(42)``.
 If there is no ``decimal`` in the input, then the output will be bound to
 ``.none``.
 
-=== Kleene Star
+=== Repetition (`*` and `+`)
 
-A starred grammar represents a repeated sequence of expressions.
+A starred grammar (`B*`) represents zero or more repetitions of `B`, whereas
+a plus grammar (`B+`) represents one or more repetitions of `B`.
 
 For example,
 
@@ -266,11 +271,11 @@ A, B*, C
 ----
 
 denotes zero or more occurrences of `B`, sandwiched between
-`A` and `C`.
+`A` and `C`, while `A, B+, C` requires at least one occurrence of `B`.
 
-If the starred term has an output -- designated by `>>` -- then
-the output is a `cons` list. Specifically, if `B` produced a
-value of type `t`, then `B` produces `cons[t]`.
+If the repeated term has an output -- designated by `>>` -- then
+the output is a `cons` list. Specifically, if `B` produces a
+value of type `t`, then `B*` and `B+` produce `cons[t]`.
 
 For example, the following rule corresponds to a traditional
 definition of an identifier:
@@ -292,9 +297,11 @@ regular expressions.
 
 === Interleaved Grammar
 
-An interleaved grammar is a variation of the Kleene star, where the
-intention is to parse a repeated sequence; but with a fragment
-separating each item.
+An interleaved grammar is a variation of repetition where the intention is to
+parse a repeated sequence with a separator between each pair of items. As with
+plain repetition, `L * R` matches zero or more occurrences of `L` separated by
+`R` (returning `[]` when zero match), whereas `L + R` matches one or more
+occurrences of `L` separated by `R` (failing if zero match).
 
 For example, the rule:
 
@@ -303,10 +310,10 @@ For example, the rule:
 args >> Args --> exp * [`,`] >> Args
 ----
 
-is intended to capture the common case of a sequence of expression
-separated by commas.
+captures a possibly empty sequence of expressions separated by commas, while
+`exp + [`,`]` requires at least one expression.
 
-As with Kleene star, the produced value is a `cons` list;
+As with `B*` and `B+`, the produced value is a `cons` list;
 however, only the left hand side is used. For example, in the rule
 above, `Args` is a `cons` list of the values returned by
 `exp`.
@@ -391,7 +398,7 @@ The form of a `skip` is:
 
 [source,star]
 ----
-*> terminal
+*> grammarBody
 ----
 
 For example, to skip input up to (but not including) a semi-colon, one might use:
@@ -444,12 +451,12 @@ stream. Typically, we guard such a call using an option match.
 .Grammar Call
 [source,star]
 ----
-grammarCall --> expression, ["-->"], expression.
+grammarCall --> grammarBody, ["-->"], expression.
 ----
 
-The left-hand expression denotes the non-terminal -- and any arguments it takes --
-to invoke; the right-hand expression denotes the stream, typically a `string`, to
-be parsed.
+The left-hand grammar body denotes the grammar expression (such as a
+non-terminal, sequence, or repetition) to invoke; the right-hand expression
+denotes the stream, typically a `string`, to be parsed.
 
 For example, given the grammar:
 

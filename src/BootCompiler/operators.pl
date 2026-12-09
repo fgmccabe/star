@@ -141,11 +141,9 @@
   operator("⊕", [infixOp(720, 720, 719)]).
 
   bracket("[||]", "[|", "|]", "", 2000).
-  bracket("<||>", "<|", "|>", "", 2000).
   bracket("/../", "/.", "./", "", 2000).
   bracket("{..}", "{.", ".}", ".\n", 2000).
   bracket("[]", "[", "]", ",", 2000).
-  bracket("⟨⟩", "⟨", "⟩", ",", 2000).
   bracket("()", "(", ")", ",", 2000).
   bracket("{}", "{", "}", ".\n", 2000).
   bracket("{??}", "{?", "?}", "", 2000).
@@ -153,8 +151,6 @@
 
   follows('','⊕','⊕').
   follows('','ζ','ζ').
-  follows('','⟨','⟨').
-  follows('','⟩','⟩').
   follows('','!','!').
   follows('','•','•').
   follows('','#','#').
@@ -240,7 +236,6 @@
   follows('<','*','<*').
   follows('<','-','<-').
   follows('<','=','<=').
-  follows('<','|','<|').
   follows('<','~','<~').
   follows('<=','>','<=>').
   follows('=','<','=<').
@@ -264,7 +259,6 @@
   follows('{','.','{.').
   follows('{','?','{?').
   follows('|','=','|=').
-  follows('|','>','|>').
   follows('|',']','|]').
   follows('|','|','||').
   follows('~','=','~=').
@@ -273,8 +267,6 @@
 
   final('⊕',"⊕").	 /* addition */
   final('ζ',"ζ").	 /* interpret a symbol without dereferencing constraints */
-  final('⟨',"⟨").	 /* tuple brackets */
-  final('⟩',"⟩").	 /* tuple brackets */
   final('!',"!").	 /* pick up value from a ref cell */
   final('!!',"!!").	 /* pick up value from a thunk */
   final('!}',"!}").	 /* iota comprehension */
@@ -332,7 +324,6 @@
   final('<*',"<*").	 /* left fold */
   final('<-',"<-").	 /* monadic valof */
   final('<=>',"<=>").	 /* constructor arrow */
-  final('<|',"<|").	 /* meta quote */
   final('<~',"<~").	 /* type interface rule */
   final('=',"=").	 /* definition */
   final('=<',"=<").	 /* less than or equal */
@@ -364,7 +355,6 @@
   final('{?',"{?").	 /* test comprehension */
   final('|',"|").	 /* type union, case union */
   final('|=',"|=").	 /* constrained type */
-  final('|>',"|>").	 /* meta quote */
   final('|]',"|]").	 /* measure brackets */
   final('||',"||").	 /* disjunction */
   final('}',"}").	 /* non-recursive braces */
@@ -400,7 +390,6 @@
   keyword(";").
   keyword("<-").
   keyword("<=>").
-  keyword("<|").
   keyword("<~").
   keyword("=").
   keyword("=>").
@@ -456,7 +445,6 @@
   keyword("{?").
   keyword("|").
   keyword("|=").
-  keyword("|>").
   keyword("|]").
   keyword("||").
   keyword("}").
@@ -464,8 +452,6 @@
   keyword("~>").
   keyword("~~").
   keyword("ζ").
-  keyword("⟨").
-  keyword("⟩").
 
   isKeyword(X):- keyword(X), !.
 

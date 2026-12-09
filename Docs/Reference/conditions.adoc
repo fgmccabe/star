@@ -71,7 +71,7 @@ extension of the condition -- depending on whether the matching condition is
 embedded in a deeper condition that masks the variables.
 
 The `hasValueCondition` variant can be used 
-to 'unwrap' an `option`al to access its
+to 'unwrap' an ``option``al to access its
 contents in a safe way. I.e., a condition of the form:
 
 [source,star,subs="quotes"]
@@ -86,7 +86,7 @@ is equivalent to:
 ----
 
 One common use of the `?=` condition is to 'bring into scope' a
-variable which represents the wrapped content of an `option`al
+variable which represents the wrapped content of an ``option``al
 value.
 
 For example, suppose that `P` has the type given by
@@ -158,7 +158,7 @@ A negated condition is satisfied iff the condition operand is _not_ satisfied.
 .Negation Condition
 [source,star]
 ----
-negatedCondition --> ["~"] condition.
+negatedCondition --> ["~"], condition.
 ----
 
 NOTE: None of any variables that are introduced in the negated
@@ -211,7 +211,7 @@ depends on a test.
 .Conditional Condition
 [source,star]
 ----
-conditionalCondition --> ["("], condition, ["??"], condition, ["||"], condition, [")"].
+conditionalCondition --> condition, ["??"], condition, ["||"], condition.
 ----
 
 For example, if the salary of an employee may be gotten from two

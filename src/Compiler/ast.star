@@ -238,7 +238,4 @@ star.compiler.ast{
   isQBrTuple(_) => .none.
 
   public qbrTuple(Lc,Els) => .tpl(Lc,"{..}",Els).
-
-  public isQuoted(.tpl(Lc,"<||>",[E])) => .some((Lc,E)).
-  isQuoted(E) => isUnary(E,"<||>").
 }

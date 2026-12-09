@@ -99,7 +99,6 @@ term00([lftTok(Bkt,Lcx)|Tks],T,Toks,rpar) :-
 
 genBkt(Lc,"[]",Arg,Trm) :- !, tupleize(Arg,Lc,"[]",Trm).
 genBkt(Lc,"()",Arg,Trm) :- !, tupleize(Arg,Lc,"()",Trm).
-genBkt(Lc,"⟨⟩",Arg,Trm) :- !, tupleize(Arg,Lc,"⟨⟩",Trm).
 genBkt(Lc,Bkt,Arg,Trm) :- unary(Lc,Bkt,Arg,Trm).
 
 termArgs([],T,T,[],Lst,Lst).

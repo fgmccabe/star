@@ -34,13 +34,18 @@ In addition, type expressions are combinations of types and type constructors.
 ----
 type --> nominalType.
 type --> typeVariable.
+type --> anonymousType.
 type --> tupleType.
 type --> recordType.
 type --> referenceType.
 type --> functionType.
 type --> procedureType.
 type --> constructorType.
+type --> grammarType.
+type --> asyncType.
+type --> generatorType.
 type --> constrainedType.
+type --> quantifiedType.
 type --> encapsulatedType.
 ----
 
@@ -60,7 +65,7 @@ the map.
 [source,star]
 ----
 nominalType --> identifier.
-nominalType --> identifier, ["[", type * [","], ["]"].
+nominalType --> identifier, ["["], type + [","], ["]"].
 ----
 
 [#parameterizedType]
@@ -124,9 +129,8 @@ expressions enclosed in parentheses.
 .Tuple Type
 [source,star]
 ----
-tupleType --> ["()"].
-tupleType --> ["(("],type,["))"].
 tupleType --> ["("], type * [","], [")"].
+tupleType --> [".", "("], type * [","], [")"].
 ----
 
 A tuple type denotes a fixed grouping of elements. Each element of the
@@ -164,9 +168,10 @@ not return anything.
 
 ==== Singleton Type Tuple
 
-(((tuple,singleton tuple type))) A singleton tuple must be written with two
-parentheses. This is to disambiguate such terms from the use of parentheses to
-express expression grouping. A type expression of the form:
+(((tuple,singleton tuple type))) A singleton tuple may be written using the
+period-prefix form `.(T)` (or with double parentheses `((T))`). This
+disambiguates singleton tuples from the use of parentheses to express grouping.
+A type expression of the form:
 
 [source,star]
 ----
@@ -176,10 +181,11 @@ express expression grouping. A type expression of the form:
 is equivalent to just the `integer` type; whereas
 [source,star]
 ----
-((integer))
+.(integer)
 ----
 
-denotes the single element tuple type whose element type is `integer`.
+(or `((integer))`) denotes the single element tuple type whose element type is
+`integer`.
 
 NOTE: The double set of parentheses is not needed, for example, when giving
 the type signature of a unary function.
@@ -211,12 +217,15 @@ sequence of type annotations enclosed in braces.
 .Record Type
 [source,star]
 ----
-recordType --> ["{"], annotation * [dotSpace], ["}"].
+recordType --> ["{"], ? (annotation + [dotSpace], ? [dotSpace]), ["}"].
 
 annotation --> typeAnnotation.
 annotation --> typeRule.
+annotation --> ["@"], expression.
+annotation --> defName, ["@"], expression.
 
 typeRule --> typeAliasDefinition.
+typeRule --> typeExistsDefinition.
 ----
 
 NOTE: The various annotations in a record type are separated by a dot-space
@@ -284,6 +293,7 @@ Jx = 0
 ----
 results in the variable `Jx` having type `integer`.
 
+[#throwingFunctionType]
 ==== Function Types
 
 (((function type)))
@@ -299,17 +309,19 @@ function type:
 .Function Type
 [source,star]
 ----
-functionType --> tupleType, ["=>"], type.
+functionType --> tupleType, ["=>"], type, ? (["throws"], type).
 ----
 
-For example, a function of two arguments -- an `integer` and a
-`string` that returns a list of ``string``s has a type that
+A function type may optionally include a `throws` clause specifying the type of
+exception that the function may throw. For example, a function of two arguments
+-- an `integer` and a `string` that returns a list of ``string``s has a type that
 takes the form:
 [source,star]
 ----
 (integer,string) => cons[string]
 ----
 
+[#throwingProcedureType]
 ==== Procedure Types
 
 (((procedure type)))
@@ -327,11 +339,13 @@ that procedures do not return values.
 .Procedure Type
 [source,star]
 ----
-procedureType --> tupleType, ["{}"].
+procedureType --> tupleType, ["{"], ["}"], ? (["throws"], type).
 ----
 
-For example, a procedure of two arguments -- an `integer` and a `float` has a
-type that takes the form:
+Like function types, a procedure type may optionally include a `throws` clause
+specifying the type of exception that the procedure may throw. For example, a
+procedure of two arguments -- an `integer` and a `float` has a type that takes
+the form:
 
 [source,star]
 ----
@@ -370,7 +384,7 @@ _exported_ from a record.
 
 (((constrained type)))
 A constrained type is one with additional constraints in the form of
-`typeConstraint`s.
+``typeConstraint``s.
 
 [#constrainedTypeFig]
 .Constrained Type
@@ -405,6 +419,7 @@ typeConstraint --> fieldConstraint.
 typeConstraint --> implicitConstraint.
 typeConstraint --> raisesConstraint.
 typeConstraint --> constrainedConstraint.
+typeConstraint --> ["("], typeConstraint, [")"].
 ----
 
 Type constraints can be applied to any type; however, one of the more
@@ -459,8 +474,8 @@ implementation of `comp` is in scope.
 .Contract Constraint
 [source,star]
 ----
-contractConstraint --> identifier ["["], types, ["]"].
-contractConstraint --> identifier ["["], types, ["->>"], types, ["]"].
+contractConstraint --> identifier, ["["], type + [","], ["]"].
+contractConstraint --> identifier, ["["], type + [","], ["->>"], type + [","], ["]"].
 ----
 
 Contract constraints may reference more than one type. For example, the
@@ -557,7 +572,7 @@ that type to be caught.
 .Raises Constraint
 [source,star]
 ----
-raisesConstraint --> "raises", type.
+raisesConstraint --> ["raises"], type.
 ----
 
 For example, the standard remainder operator (`%`) may throw an `exception` if
@@ -592,7 +607,7 @@ record type with the named field of the specified type.
 .Field Constraint
 [source,star]
 ----
-fieldConstraint --> type, ["<~"], ["{"], annotation * [dotSpace], ["}"].
+fieldConstraint --> type, ["<~"], recordType.
 ----
 
 For example, in
@@ -686,6 +701,9 @@ quantification --> ["all"], boundTypes, ["~~"].
 quantification --> ["exists"], boundTypes, ["~~"].
 ----
 
+Universal (`all`) and existential (`exists`) quantifiers, as well as type
+constraints (`|=`), may be nested and mixed arbitrarily.
+
 [#universalType]
 === Universally Quantified Types
 
@@ -763,7 +781,7 @@ embedded within a record.
 .Encapsulated Type
 [source,star]
 ----
-encapsulatedType --> field-reference, ["."], identifier.
+encapsulatedType --> identifier, (["."], identifier)+.
 ----
 
 As noted above, record literals may have types embedded within
@@ -802,7 +820,7 @@ determines the permissible values that the variable may be given.
 .Bound Type Variables
 [source,star]
 ----
-boundTypes --> boundType * [","].
+boundTypes --> boundType + [","].
 
 boundType --> identifier | identifier, ["/"], decimal.
 ----
@@ -849,19 +867,40 @@ The type variable `m` is specified with the arity `1` --
 making it a higher-kinded type that expects one type argument.
 
 TIP: Higher kinded type variables are most commonly used in the
-context of `contractDefinition`s. In particular, there are no values
+context of ``contractDefinition``s. In particular, there are no values
 directly associated with higher kinded types.
 
 === Anonymous Type
 
 The _anonymous_ type -- written with a simple `_` -- denotes
-a type variable where every occurrance is unique. The anonymous
+a type variable where every occurrence is unique. The anonymous
 variable is used in situations where we don't care what the type is.
+
+[#anonymousTypeFig]
+.Anonymous Type
+[source,star]
+----
+anonymousType --> ["_"].
+----
 
 NOTE: If the anonymous type occurs in a quantified type then it will denote a
 new type whenever the quantified type is _refreshed_. The effect would be as
 though there was a different anonymous type for each possible binding of the
 quantifiers.
+
+=== Special Type Forms
+
+Grammar rules, asynchronous tasks, and generators also have dedicated type
+forms (see <<grammarRules>> and <<coroutine>>):
+
+[#specialTypesFig]
+.Grammar, Async, and Generator Types
+[source,star]
+----
+grammarType --> tupleType, [">>"], type, ["-->"], type.
+asyncType --> ["async"], type.
+generatorType --> ["generator"], ["["], type, ["]"].
+----
 
 == Type Definitions
 
@@ -888,22 +927,27 @@ type language.
 === Algebraic Type Definition
 
 An algebraic type definition is a statement that
-defines a type in terms of different constructors for the type. There are two
+defines a type in terms of different constructors for the type. There are three
 kinds of constructors definable within an algebraic type definition: enumerated
-symbols and positional constructor functions:
+symbols, positional constructors, and record constructors:
 
 [#algebraicTypeDefFig]
 .Algebraic Type Definition
 [source,star]
 ----
-algebraicTypeDefinition --> typeTemplate, ["::="], constructor, (["|"], constructor)*.
+algebraicTypeDefinition --> typeTemplate, ["::="], constructor + ["|"].
 algebraicTypeDefinition --> quantification, algebraicTypeDefinition.
+algebraicTypeDefinition --> typeConstraints, ["|="], algebraicTypeDefinition.
 
 typeTemplate --> identifier.
-typeTemplate --> identifier, ["["], identifier * [","], ["]"].
+typeTemplate --> identifier, ["["], type + [","], ["]"].
+typeTemplate --> ["generator"], ["["], type + [","], ["]"].
 
+constructor --> quantification, constructor.
+constructor --> typeConstraints, ["|="], constructor.
 constructor --> ["."], identifier.
-constructor --> ["."], identifier, tupleType.
+constructor --> ["."], identifier, ["("], type * [","], [")"].
+constructor --> identifier, recordType.
 ----
 
 As illustrated in <<algebraicTypeDefFig>>, an algebraic type definition
@@ -913,9 +957,8 @@ introduces the new type and defines one or more constructors -- separated by the
 A constructor is a specification of a value of a type; i.e., constructors _paint
 a picture_ of the shape of potential values of the type.
 
-There are two kinds of constructor: enumerated symbols and positional 
-constructor constructors.footnote:[The related
-record constructor must specified in a <<recordTypeDefinition>>.]
+There are three kinds of constructor: enumerated symbols, positional
+constructors, and record constructors (see also <<recordTypeDefinition>>).
 
 For example, the type definition:
 [source,star]
@@ -972,6 +1015,7 @@ named record with named fields:
 ----
 recordTypeDefinition --> typeTemplate, ["::="], identifier, recordType.
 recordTypeDefinition --> quantification, recordTypeDefinition.
+recordTypeDefinition --> typeConstraints, ["|="], recordTypeDefinition.
 ----
 
 For example, the type definition:
@@ -1016,6 +1060,7 @@ it to an existing type expression.
 ----
 typeAliasDefinition --> typeTemplate, ["~>"], type.
 typeAliasDefinition --> quantification, typeAliasDefinition.
+typeAliasDefinition --> typeConstraints, ["|="], typeAliasDefinition.
 ----
 
 Type aliases may be parameterized -- in the sense that the type
@@ -1071,8 +1116,9 @@ without committing to the nature of the type itself.
 .Type Exists Statement
 [source,star]
 ----
-typeExistsDefinition --> typeTemplate, ["<~"], ["{}"].
+typeExistsDefinition --> typeTemplate, ["<~"], type.
 typeExistsDefinition --> quantification, typeExistsDefinition.
+typeExistsDefinition --> typeConstraints, ["|="], typeExistsDefinition.
 ----
 
 There are several scenarios where it is useful to declare the existence of a

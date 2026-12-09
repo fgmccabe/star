@@ -70,8 +70,15 @@ parseBody(A,test(Lc,El)) :-
 parseBody(A,rep(Lc,B)) :-
   isUnary(A,Lc,"*",L),!,
   parseBody(L,B).
+parseBody(A,rep1(Lc,B)) :-
+  isUnary(A,Lc,"+",L),!,
+  parseBody(L,B).
 parseBody(A,sep(Lc,Lft,Rgt)) :-
   isBinary(A,Lc,"*",L,R),!,
+  parseBody(L,Lft),
+  parseBody(R,Rgt).
+parseBody(A,sep1(Lc,Lft,Rgt)) :-
+  isBinary(A,Lc,"+",L,R),!,
   parseBody(L,Lft),
   parseBody(R,Rgt).
 parseBody(A,opt(Lc,B)) :-
@@ -170,12 +177,19 @@ dispBody(prod(_,N,T),O,Ox) :-
 dispBody(rep(_,Lft),O,Ox) :-
   dispBody(Lft,O,O2),
   appStr(" * ",O2,Ox).
+dispBody(rep1(_,Lft),O,Ox) :-
+  dispBody(Lft,O,O2),
+  appStr(" + ",O2,Ox).
 dispBody(opt(_,Lft),O,Ox) :-
   dispBody(Lft,O,O2),
   appStr(" ? ",O2,Ox).
 dispBody(sep(_,Lft,Rgt),O,Ox) :-
   dispBody(Lft,O,O2),
   appStr(" * ",O2,O3),
+  dispBody(Rgt,O3,Ox).
+dispBody(sep1(_,Lft,Rgt),O,Ox) :-
+  dispBody(Lft,O,O2),
+  appStr(" + ",O2,O3),
   dispBody(Rgt,O3,Ox).
 dispBody(nonterm(Lc,Nm,Args),O,Ox) :-
   dispNonTerm(Lc,Nm,Args,O,Ox).
@@ -301,8 +315,33 @@ makeBody(rep(Lc,L),Str,Nxt,V,B) :-!,
   mkLetRec(Lc,[Eq1,Eq2],BB,Rh),
   roundTuple(Lc,[VV,Nxt],T2),
   optionMatch(Lc,T2,Rh,B).
-makeBody(sep(Lc,L,R),Str,Nxt,V,B) :-
-  makeSepBody(Lc,L,R,Str,Nxt,V,B).
+makeBody(rep1(Lc,L),Str,Nxt,V,B) :-!,
+  genIden(Lc,"s",S),
+  genIden(Lc,"S0",S0),
+  genIden(Lc,"S1",S1),
+  genIden(Lc,"SoF",SoF),
+  genIden(Lc,"X",X),
+  makeBody(L,S0,S1,some(X),Lft),
+  mkConApply(Lc,name(Lc,"cons"),[X,SoF],SoF1),
+  roundTerm(Lc,S,[S1,SoF1],Val),
+  buildEquation(Lc,S,[S0,SoF],some(Lft),false,Val,Eq1),
+  mkEnum(Lc,"nil",Nil),
+  mkEnum(Lc,"none",None),
+  mkAnon(Lc,An),
+  buildEquation(Lc,S,[An,Nil],none,false,None,Eq2),
+  unary(Lc,"reverse",SoF,Rslt),
+  roundTuple(Lc,[Rslt,S0],T1),
+  mkConApply(Lc,name(Lc,"some"),[T1],Val2),
+  buildEquation(Lc,S,[S0,SoF],none,true,Val2,Eq3),
+  roundTerm(Lc,S,[Str,Nil],BB),
+  (some(VV) = V ; mkAnon(Lc,VV)),
+  mkLetRec(Lc,[Eq1,Eq2,Eq3],BB,Rh),
+  roundTuple(Lc,[VV,Nxt],T2),
+  optionMatch(Lc,T2,Rh,B).
+makeBody(sep(Lc,L,R),Str,Nxt,V,B) :-!,
+  makeSepBody(Lc,L,R,Str,Nxt,V,true,B).
+makeBody(sep1(Lc,L,R),Str,Nxt,V,B) :-!,
+  makeSepBody(Lc,L,R,Str,Nxt,V,false,B).
 makeBody(skip(Lc,L),Str,Nxt,none,B) :-!,
   /*
     let{.
@@ -331,7 +370,7 @@ makeBody(skip(Lc,L),Str,Nxt,none,B) :-!,
   resultOf(Lc,An,Nxt,Rh,B).
 %  dispAst(B).
 
-makeSepBody(Lc,L,R,Str,Nxt,V,B) :-
+makeSepBody(Lc,L,R,Str,Nxt,V,AllowEmpty,B) :-
   /*
     let{.
     f(S0) => <lft>(S0).
@@ -383,8 +422,13 @@ makeSepBody(Lc,L,R,Str,Nxt,V,B) :-
   buildEquation(Lc,C,[S0],some(AA),false,Scnd,Eqb1),
 					%  dispAst(Eqb1),
 
-  mkEnum(Lc,"none",None),
-  buildEquation(Lc,C,[S0],none,true,None,Eqb2),
+  (AllowEmpty == true ->
+    roundTuple(Lc,[Nil,S0],EmptyPair),
+    mkConApply(Lc,name(Lc,"some"),[EmptyPair],Fallback)
+  ;
+    mkEnum(Lc,"none",Fallback)
+  ),
+  buildEquation(Lc,C,[S0],none,true,Fallback,Eqb2),
 					%  dispAst(Eqb2),
 
   roundTerm(Lc,C,[Str],CC),

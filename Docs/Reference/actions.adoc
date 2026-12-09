@@ -33,7 +33,12 @@ action --> blockAction.
 action --> callAction.
 action --> valisAction.
 action --> elemisAction.
+action --> returnAction.
+action --> yieldAction.
+action --> suspendAction.
+action --> resumeAction.
 action --> defnAction.
+action --> typeDeclAction.
 action --> assignAction.
 action --> conditionalAction.
 action --> whileAction.
@@ -42,8 +47,11 @@ action --> caseAction.
 action --> letAction.
 action --> tryCatchAction.
 action --> throwAction.
+action --> assertAction.
+action --> showAction.
 action --> labeledAction.
 action --> breakAction.
+action --> unreachableAction.
 ----
 
 [#nullAction]
@@ -74,7 +82,7 @@ An action block consists of a sequence of actions, enclosed in braces
 .Block Action
 [source,star]
 ----
-blockAction --> ["{"], action * [";"], ["}"].
+blockAction --> ["{"], ? (action + [";"], ? [";"]), ["}"].
 ----
 
 The empty action block -- `{}` -- is equivalent to the <<nullAction>>.
@@ -92,6 +100,7 @@ also expressed in terms of actions.
 [source,star]
 ----
 callAction --> applicativeExpression.
+callAction --> expression, operator, expression.
 ----
 
 Any value that is returned by the function call is discarded; however,
@@ -280,14 +289,16 @@ available to subsequent actions.
 [source,star]
 ----
 defnAction --> identifier, ["="], expression.
+defnAction --> tuplePattern, ["="], expression.
 defnAction --> identifier, [":="], expression.
-defnAction --> ["("], identifier * [","], [")"], ["="], expression.
+
+typeDeclAction --> identifier, [":"], type.
 ----
 
-There are three forms of definition action: defining the value of a
-single variable, defining a re-assignable variable or defining the value of a tuple of
-variables. Clearly, in the last case, the right hand side must also
-evaluate to a tuple of the same arity.
+There are three forms of definition action: defining the value of a single
+variable, defining a tuple of variables (using a <<tuplePattern>>), or defining
+a re-assignable variable with `:=`. A local `typeDeclAction` may also be used
+to declare the type of a local variable.
 
 The scope of any variable declared in a definition actions is from the
 declaration itself to the end of the containing <<blockAction>>.
@@ -312,6 +323,9 @@ being re-assigned must have a `ref` type -- there is no
 [source,star]
 ----
 assignAction --> variable, [":="], expression.
+assignAction --> fieldAccess, [":="], expression.
+assignAction --> indexExpression, [":="], expression.
+assignAction --> sliceExpression, [":="], expression.
 ----
 
 Reassignable variables are typically introduced with a
@@ -385,7 +399,7 @@ that are in scope for the body of the loop.
 ----
 forAction --> ["for"], pattern, ["in"], expression, ["do"], action.
 forAction --> ["for"], pattern, [":"], expression, ["do"], action.
-forAction --> ["for"], comprehension, ["do"], action.
+forAction --> ["for"], ["{"], pattern, ["|"], condition, ["}"], ["do"], action.
 ----
 
 `for` loops are governed by the collection being iterated over; which in turn
@@ -472,7 +486,7 @@ collect{
       elemis (X,Y)
     }
   }
-|
+}
 ----
 Any <<queryCondition>> may be used -- including conjunctions (`&&`) of
 several <<searchCondition,search conditions>> and other tests -- allowing
@@ -513,10 +527,11 @@ governing expression. It is the analog of the case expression (see
 ----
 caseAction --> ["case"], expression, ["in"], caseActionHandler.
 
-caseActionHandler --> ["{"], caseActionRule *, ["}"].
+caseActionHandler --> ["{"], ? ["|"], caseActionRule + ["|"], ? [dotSpace], ["}"].
 
-caseActionRule --> ["|"], pattern, ["do"], action.
-caseActionRule --> ["|"], pattern, ["default", "do"], action.
+caseActionRule --> pattern, ? ruleModifiers, ["do"], action.
+caseActionRule --> pattern, ? ruleModifiers, blockAction.
+caseActionRule --> pattern, ? ruleModifiers, ["=>"], action.
 ----
 
 As with function definitions, the `default` case, if present, is
@@ -611,6 +626,26 @@ unconstrained and the compiler cannot link `throw 10` to this handler.
 NOTE: For the expression form of exception handling, see <<tryCatch>>. To
 propagate exceptions out of a function or procedure instead of handling them
 locally, see <<raisesConstrain>>.
+
+[#diagnosticActions]
+=== Assert, Show, Return, Coroutine, and Unreachable Actions
+
+Star also provides actions for runtime assertions, diagnostic display,
+monadic `return`, coroutine control (`yield`, `suspend`, `resume`; see
+<<coroutine>>), and statically unreachable paths:
+
+[#miscActionsFig]
+.Additional Action Forms
+[source,star]
+----
+assertAction --> ["assert"], condition.
+showAction --> ["show"], expression.
+returnAction --> ["return"], expression.
+yieldAction --> ["yield"], expression.
+suspendAction --> ? expression, ["suspend"], expression.
+resumeAction --> expression, ["resume"], expression.
+unreachableAction --> ["unreachable"].
+----
 
 
 

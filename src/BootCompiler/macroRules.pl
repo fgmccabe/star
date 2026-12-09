@@ -13,7 +13,6 @@
 macroRl("[]",pattern,macroRules:squarePtnMacro).
 macroRl("[]",expression,macroRules:squareSequenceMacro).
 macroRl("$[]",expression,macroRules:indexMacro).
-macroRl("<||>",expression,macroRules:macroQuote).
 macroRl("{}",expression,macroRules:comprehensionMacro).
 macroRl("{}",expression,macroRules:mapLiteralMacro).
 macroRl("{}",expression,macroRules:totalizerMacro).
@@ -493,41 +492,6 @@ indexAssignMacro(A,_,Act) :-
   unary(LLc,"!",C,CC),
   ternary(LLc,"_put",CC,I,R,Repl),
   binary(Lc,":=",C,Repl,Act).
-
-macroQuote(T,expression,Rp) :-
-  isQuote(T,_,A),!,
-  quoteExp(A,Rp).
-
-quoteExp(A,I) :-
-  isUnary(A,_,"$",I),!.
-quoteExp(name(Lc,Id),I) :-
-  mkLoc(Lc,Loc),
-  binary(Lc,"_name",Loc,string(Lc,Id),I).
-quoteExp(qnme(Lc,Id),I) :-
-  mkLoc(Lc,Loc),
-  binary(Lc,"_qnme",Loc,string(Lc,Id),I).
-quoteExp(integer(Lc,Ix),I) :-
-  mkLoc(Lc,Loc),
-  binary(Lc,"_integer",Loc,integer(Lc,Ix),I).
-quoteExp(float(Lc,Dx),I) :-
-  mkLoc(Lc,Loc),
-  binary(Lc,"_float",Loc,float(Lc,Dx),I).
-quoteExp(char(Lc,Cp),I) :-
-  mkLoc(Lc,Loc),
-  binary(Lc,"_char",Loc,char(Lc,Cp),I).
-quoteExp(string(Lc,Sx),I) :-
-  mkLoc(Lc,Loc),
-  binary(Lc,"_string",Loc,string(Lc,Sx),I).
-quoteExp(tuple(Lc,Lb,Els),Rp) :-
-  mkLoc(Lc,Loc),
-  map(Els,macroRules:quoteExp,QEls),
-  macroListEntries(Lc,QEls,R,nilGen,consGen),
-  ternary(Lc,"_tuple",Loc,string(Lc,Lb),R,Rp).
-quoteExp(app(Lc,O,A),Rp) :-
-  mkLoc(Lc,Loc),
-  quoteExp(O,Oq),
-  quoteExp(A,Aq),
-  ternary(Lc,"_apply",Loc,Oq,Aq,Rp).
 
 /*
   A![Ix]

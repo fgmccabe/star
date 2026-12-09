@@ -101,9 +101,21 @@ star.compiler.macro.grammar{
     else
     valis .none
   }
+  parseBody(A) where (Lc,L) ?= isUnary(A,"+") => valof{
+    if LL?=parseBody(L) then
+      valis .some(.rep1(Lc,LL))
+    else
+    valis .none
+  }
   parseBody(A) where (Lc,L,R) ?= isBinary(A,"*") => valof{
     if LL?=parseBody(L) && RR?=parseBody(R) then
       valis .some(.sep(Lc,LL,RR))
+    else
+    valis .none
+  }
+  parseBody(A) where (Lc,L,R) ?= isBinary(A,"+") => valof{
+    if LL?=parseBody(L) && RR?=parseBody(R) then
+      valis .some(.sep1(Lc,LL,RR))
     else
     valis .none
   }
@@ -219,50 +231,25 @@ star.compiler.macro.grammar{
     valis mkOptionMatch(Lc,rndTuple(Lc,[Val,Nxt]),
       mkLetRecDef(Lc,[Eq1,Eq2],roundTerm(Lc,s,[Str,sqTuple(Lc,[])])))
   }
-  makeBody(.sep(Lc,L,R),Str,Nxt,V) => valof{
-    /*
-    let{.
-      f(S0) => <lft>(S0).
-      f(S0) default => .none.
-      s(S0,SoF) where (_,S1) ?= <right>(S0) && (X,S2)?=f(S1) => s(S2,[X,..SoF]).
-      s(S0,SoF) => .some((reverse(SoF),S0))
-      p(S0) where (Si,F)?=f(S0) => s(Si,[F])
-      p(_) default => .none
-    .} in && (V,Ntx) ?= p(Str)
-    */
+  makeBody(.rep1(Lc,L),Str,Nxt,V) => valof{
     s = genName(Lc,"s");
-    f = genName(Lc,"f");
-    c = genName(Lc,"c");
     S0 = genName(Lc,"S0");
     S1 = genName(Lc,"S1");
-    S2 = genName(Lc,"S2");
-    Si = genName(Lc,"Si");
     SoF = genName(Lc,"SoF");
     X = genName(Lc,"X");
-    Fr = genName(Lc,"Fr");
-
-    /* Build equations that implement left hand side of L*R */
-    Eqf1 = makeEqnFromBody(Lc,f,L,.false);
-    Eqf2 = makeEqnFromBody(Lc,f,.block(Lc),.true);
-
-    /* Build equations for combined lhs&rhs of L*R) */
-    Rgt = makeBody(R,S0,S1,.none);
-    Lft = mkOptionMatch(Lc,rndTuple(Lc,[X,S2]),roundTerm(Lc,f,[S1]));
-    Val = roundTerm(Lc,s,[S2,mkCon(Lc,"cons",[X,SoF])]);
-
-    Tst = mkConjunct(Lc,Rgt,Lft);
-    Eq1 = mkEquation(Lc,.some(s),.false,rndTuple(Lc,[S0,SoF]),.some(Tst),Val);
-    Eq2 = mkEquation(Lc,.some(s),.true,rndTuple(Lc,[S0,SoF]),.none,
+    Eq1 = mkEquation(Lc,.some(s),.false,rndTuple(Lc,[S0,SoF]),
+      .some(makeBody(L,S0,S1,.some(X))),
+      roundTerm(Lc,s,[S1,mkCon(Lc,"cons",[X,SoF])]));
+    Eq2 = mkEquation(Lc,.some(s),.false,rndTuple(Lc,[mkAnon(Lc),enum(Lc,"nil")]),.none,
+      enum(Lc,"none"));
+    Eq3 = mkEquation(Lc,.some(s),.true,rndTuple(Lc,[S0,SoF]),.none,
       mkSome(Lc,rndTuple(Lc,[unary(Lc,"reverse",SoF),S0])));
-
-    /* build equations for overall production */
-    AA = mkOptionMatch(Lc,rndTuple(Lc,[Fr,Si]),roundTerm(Lc,f,[S0]));
-    Eqb1 = mkEquation(Lc,.some(c),.false,rndTuple(Lc,[S0]),.some(AA),roundTerm(Lc,s,[Si,mkCon(Lc,"cons",[Fr,enum(Lc,"nil")])]));
-    Eqb2 = mkEquation(Lc,.some(c),.true,rndTuple(Lc,[S0]),.none,enum(Lc,"none"));
-
-    BB = mkLetRecDef(Lc,[Eqf1,Eqf2,Eq1,Eq2,Eqb1,Eqb2],roundTerm(Lc,c,[Str]));
-    valis mkOptionMatch(Lc,rndTuple(Lc,[(VV ?= V ?? VV || mkAnon(Lc)),Nxt]),BB);
+    Val = (VV ?= V ?? VV || mkAnon(Lc));
+    valis mkOptionMatch(Lc,rndTuple(Lc,[Val,Nxt]),
+      mkLetRecDef(Lc,[Eq1,Eq2,Eq3],roundTerm(Lc,s,[Str,enum(Lc,"nil")])))
   }
+  makeBody(.sep(Lc,L,R),Str,Nxt,V) => makeSepBody(Lc,L,R,Str,Nxt,V,.true).
+  makeBody(.sep1(Lc,L,R),Str,Nxt,V) => makeSepBody(Lc,L,R,Str,Nxt,V,.false).
   makeBody(.skip(Lc,R),Str,Nxt,V) => valof{
     /*
     (_,Nxt) ?= let{.
@@ -293,6 +280,40 @@ star.compiler.macro.grammar{
   makeBody(.block(Lc),Str,_,_) => enum(Lc,"false"). -- should not ever use this
   makeBody(.end(Lc),Str,Nxt,.none) =>               -- end of the stream
     mkConjunct(Lc,unary(Lc,"_eof",Str),mkMatch(Lc,Nxt,Str)).
+
+  makeSepBody:(option[locn],grBody,grBody,ast,ast,option[ast],boolean) => ast.
+  makeSepBody(Lc,L,R,Str,Nxt,V,AllowEmpty) => valof{
+    s = genName(Lc,"s");
+    f = genName(Lc,"f");
+    c = genName(Lc,"c");
+    S0 = genName(Lc,"S0");
+    S1 = genName(Lc,"S1");
+    S2 = genName(Lc,"S2");
+    Si = genName(Lc,"Si");
+    SoF = genName(Lc,"SoF");
+    X = genName(Lc,"X");
+    Fr = genName(Lc,"Fr");
+
+    Eqf1 = makeEqnFromBody(Lc,f,L,.false);
+    Eqf2 = makeEqnFromBody(Lc,f,.block(Lc),.true);
+
+    Rgt = makeBody(R,S0,S1,.none);
+    Lft = mkOptionMatch(Lc,rndTuple(Lc,[X,S2]),roundTerm(Lc,f,[S1]));
+    Val = roundTerm(Lc,s,[S2,mkCon(Lc,"cons",[X,SoF])]);
+
+    Tst = mkConjunct(Lc,Rgt,Lft);
+    Eq1 = mkEquation(Lc,.some(s),.false,rndTuple(Lc,[S0,SoF]),.some(Tst),Val);
+    Eq2 = mkEquation(Lc,.some(s),.true,rndTuple(Lc,[S0,SoF]),.none,
+      mkSome(Lc,rndTuple(Lc,[unary(Lc,"reverse",SoF),S0])));
+
+    AA = mkOptionMatch(Lc,rndTuple(Lc,[Fr,Si]),roundTerm(Lc,f,[S0]));
+    Eqb1 = mkEquation(Lc,.some(c),.false,rndTuple(Lc,[S0]),.some(AA),roundTerm(Lc,s,[Si,mkCon(Lc,"cons",[Fr,enum(Lc,"nil")])]));
+    Fallback = (AllowEmpty ?? mkSome(Lc,rndTuple(Lc,[enum(Lc,"nil"),S0])) || enum(Lc,"none"));
+    Eqb2 = mkEquation(Lc,.some(c),.true,rndTuple(Lc,[S0]),.none,Fallback);
+
+    BB = mkLetRecDef(Lc,[Eqf1,Eqf2,Eq1,Eq2,Eqb1,Eqb2],roundTerm(Lc,c,[Str]));
+    valis mkOptionMatch(Lc,rndTuple(Lc,[(VV ?= V ?? VV || mkAnon(Lc)),Nxt]),BB);
+  }
 
   /* Build equations that implement a grammar body */
   makeEqnFromBody(Lc,Nm,B,Dflt) => valof{
