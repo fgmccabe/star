@@ -44,7 +44,6 @@ star.statistics{
       valis sum!
     }
   }
-  
 
   public minimum:all c,e ~~ comp[e], reducing[c->>e] |= (c) => e.
   minimum(S) => reduceLeft((A,B)=>(A>B??A||B),S).

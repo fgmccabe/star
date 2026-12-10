@@ -14,7 +14,7 @@ star.compiler.syntax{
   -- Public entry points
 
   public parseTokens:(cons[token]) => option[ast].
-  parseTokens(Toks) where (Ast, _) ?= parsePkg(Toks) => .some(Ast).
+  parseTokens(Toks) where Ast ?= (parsePkg --> Toks) => .some(Ast).
   parseTokens(Toks) default => valof{
     if errorFree() then {
       Lc = ([Tk,.._] .= Toks ?? locOf(Tk) || .none);
@@ -52,56 +52,10 @@ star.compiler.syntax{
 
   endOfTokens:(cons[token]) => option[((), cons[token])].
   endOfTokens([]) => .some(((), [])).
-  endOfTokens([.endTok(_)]) => .some(((), [])).
-  endOfTokens([.endTok(_),..Ts]) => .some(((), Ts)).
-  endOfTokens([Tk,..Ts]) => valof{
+  endOfTokens([.endTok(_),.._]) => .some(((), [])).
+  endOfTokens([Tk,.._]) => valof{
     reportError("unexpected trailing token $(Tk)", locOf(Tk));
-    valis .some(((), Ts))
-  }
-
-  -- Depth-0 lookahead for grammar call arrow `-->` inside expressions or parens
-  hasGrammarArrowAhead:(cons[token]) => option[((), cons[token])].
-  hasGrammarArrowAhead(Toks) where scanForArrow(Toks, 0, .false) => .some(((), Toks)).
-  hasGrammarArrowAhead(_) default => .none.
-
-  hasGrammarArrowInParen:(cons[token]) => option[((), cons[token])].
-  hasGrammarArrowInParen(Toks) where scanForArrow(Toks, 0, .true) => .some(((), Toks)).
-  hasGrammarArrowInParen(_) default => .none.
-
-  scanForArrow:(cons[token], integer, boolean) => boolean.
-  scanForArrow([], _, _) => .false.
-  scanForArrow([.endTok(_),.._], _, _) => .false.
-  scanForArrow([.tok(_, .idTok("-->")),.._], 0, _) => .true.
-  scanForArrow([.tok(_, .lftTok(_)),..Ts], D, InP) => scanForArrow(Ts, D+1, InP).
-  scanForArrow([.tok(_, .rgtTok(_)),.._], 0, _) => .false.
-  scanForArrow([.tok(_, .rgtTok("}")),..Ts], 1, .false) =>
-    canContinueGrammarAfterBrace(Ts) && scanForArrow(Ts, 0, .false).
-  scanForArrow([.tok(_, .rgtTok(".}")),..Ts], 1, .false) => .false.
-  scanForArrow([.tok(_, .rgtTok(_)),..Ts], D, InP) => scanForArrow(Ts, D-1, InP).
-  scanForArrow([.tok(_, .idTok(S)),.._], 0, InP) where isArrowStop(S, InP) => .false.
-  scanForArrow([_,..Ts], D, InP) => scanForArrow(Ts, D, InP).
-
-  canContinueGrammarAfterBrace:(cons[token]) => boolean.
-  canContinueGrammarAfterBrace([.tok(_, .idTok(S)),.._]) =>
-    S=="," || S=="|" || S=="*" || S=="+" || S==">>" || S=="-->".
-  canContinueGrammarAfterBrace(_) default => .false.
-
-  isArrowStop:(string, boolean) => boolean.
-  isArrowStop(S, InP) => case S in {
-    | ". " => .true
-    | ";" => .true
-    | "::=" => .true
-    | "~>" => .true
-    | "<~" => .true
-    | "=" => .true
-    | ":=" => .true
-    | "=>" => ~InP
-    | "then" => ~InP
-    | "else" => ~InP
-    | "do" => ~InP
-    | "in" => ~InP
-    | "catch" => ~InP
-    | _ default => .false
+    valis .some(((), []))
   }
 
   -- Depth-0 lookahead for constraint arrow `|=` in types/definitions
@@ -143,135 +97,6 @@ star.compiler.syntax{
     | _ default => .false
   }
 
-  -- Depth-0 lookahead for `<~` in type constraints
-  hasLtTildeAhead:(cons[token]) => option[((), cons[token])].
-  hasLtTildeAhead(Toks) where scanForLtTilde(Toks, 0) => .some(((), Toks)).
-  hasLtTildeAhead(_) default => .none.
-
-  scanForLtTilde:(cons[token], integer) => boolean.
-  scanForLtTilde([], _) => .false.
-  scanForLtTilde([.endTok(_),.._], _) => .false.
-  scanForLtTilde([.tok(_, .idTok("<~")),.._], 0) => .true.
-  scanForLtTilde([.tok(_, .lftTok(_)),..Ts], D) => scanForLtTilde(Ts, D+1).
-  scanForLtTilde([.tok(_, .rgtTok(_)),.._], 0) => .false.
-  scanForLtTilde([.tok(_, .rgtTok(_)),..Ts], D) => scanForLtTilde(Ts, D-1).
-  scanForLtTilde([.tok(_, .idTok(S)),.._], 0) where
-      (S=="," || S=="|=" || S==". " || S==";" || S=="=>" || S=="::=" || S=="~>" || S=="-->") => .false.
-  scanForLtTilde([_,..Ts], D) => scanForLtTilde(Ts, D).
-
-  -- Depth-0 lookahead for `.=` / `?=` match conditions/actions
-  hasMatchOpAhead:(cons[token]) => option[((), cons[token])].
-  hasMatchOpAhead([.tok(_, .idTok("~")),.._]) => .none.
-  hasMatchOpAhead(Toks) where scanForMatchOp(Toks, 0) => .some(((), Toks)).
-  hasMatchOpAhead(_) default => .none.
-
-  scanForMatchOp:(cons[token], integer) => boolean.
-  scanForMatchOp([], _) => .false.
-  scanForMatchOp([.endTok(_),.._], _) => .false.
-  scanForMatchOp([.tok(_, .idTok(".=")),.._], 0) => .true.
-  scanForMatchOp([.tok(_, .idTok("?=")),.._], 0) => .true.
-  scanForMatchOp([.tok(_, .lftTok(_)),..Ts], D) => scanForMatchOp(Ts, D+1).
-  scanForMatchOp([.tok(_, .rgtTok(_)),.._], 0) => .false.
-  scanForMatchOp([.tok(_, .rgtTok(_)),..Ts], D) => scanForMatchOp(Ts, D-1).
-  scanForMatchOp([.tok(_, .idTok(S)),.._], 0) where isMatchStop(S) => .false.
-  scanForMatchOp([_,..Ts], D) => scanForMatchOp(Ts, D).
-
-  isMatchStop:(string) => boolean.
-  isMatchStop(S) => case S in {
-    | "&&" => .true
-    | "||" => .true
-    | "??" => .true
-    | "*>" => .true
-    | "in" => .true
-    | "=>" => .true
-    | "do" => .true
-    | "then" => .true
-    | "else" => .true
-    | "catch" => .true
-    | "=" => .true
-    | ":=" => .true
-    | ";" => .true
-    | ". " => .true
-    | "," => .true
-    | "|" => .true
-    | "::=" => .true
-    | "~>" => .true
-    | "<~" => .true
-    | "-->" => .true
-    | "==" => .true
-    | "~=" => .true
-    | "<" => .true
-    | "=<" => .true
-    | ">" => .true
-    | ">=" => .true
-    | "where" => .true
-    | _ default => .false
-  }
-
-  -- Lookahead for theta-only starters inside `{ ... }` in expression position
-  looksLikeThetaStart:(cons[token]) => option[((), cons[token])].
-  looksLikeThetaStart(Toks) where isThetaStart(Toks) => .some(((), Toks)).
-  looksLikeThetaStart(_) default => .none.
-
-  isThetaStart:(cons[token]) => boolean.
-  isThetaStart([.tok(_, .idTok(K)),.._]) where isThetaKw(K) => .true.
-  isThetaStart([.tok(_, .idTok(_)), .tok(_, .idTok(":")),..Ts]) => ~hasBarBeforeTerm(Ts, 0).
-  isThetaStart([.tok(_, .idQTok(_)), .tok(_, .idTok(":")),..Ts]) => ~hasBarBeforeTerm(Ts, 0).
-  isThetaStart([.tok(_, .idTok(_)), .tok(_, .idTok(Op)),.._]) where isThetaDefOp(Op) => .true.
-  isThetaStart([.tok(_, .idQTok(_)), .tok(_, .idTok(Op)),.._]) where isThetaDefOp(Op) => .true.
-  isThetaStart([.tok(_, .idTok(Id)), .tok(_, .lftTok("(")),..Ts]) where ~isOperator(Id) && ~keyword(Id) && hasRuleAfterBracket(Ts, 1) => .true.
-  isThetaStart([.tok(_, .idQTok(_)), .tok(_, .lftTok("(")),..Ts]) where hasRuleAfterBracket(Ts, 1) => .true.
-  isThetaStart(_) default => .false.
-
-  hasBarBeforeTerm:(cons[token], integer) => boolean.
-  hasBarBeforeTerm([], _) => .false.
-  hasBarBeforeTerm([.endTok(_),.._], _) => .false.
-  hasBarBeforeTerm([.tok(_, .idTok("|")),.._], 0) => .true.
-  hasBarBeforeTerm([.tok(_, .idTok(". ")),.._], 0) => .false.
-  hasBarBeforeTerm([.tok(_, .idTok("::=")),.._], 0) => .false.
-  hasBarBeforeTerm([.tok(_, .lftTok(_)),..Ts], D) => hasBarBeforeTerm(Ts, D+1).
-  hasBarBeforeTerm([.tok(_, .rgtTok(_)),.._], 0) => .false.
-  hasBarBeforeTerm([.tok(_, .rgtTok(_)),..Ts], D) => hasBarBeforeTerm(Ts, D-1).
-  hasBarBeforeTerm([_,..Ts], D) => hasBarBeforeTerm(Ts, D).
-
-  isThetaKw:(string) => boolean.
-  isThetaKw(K) => case K in {
-    | "public" => .true
-    | "private" => .true
-    | "import" => .true
-    | "contract" => .true
-    | "implementation" => .true
-    | "all" => .true
-    | "exists" => .true
-    | "@" => .true
-    | _ default => .false
-  }
-
-  isThetaDefOp:(string) => boolean.
-  isThetaDefOp(Op) => case Op in {
-    | "=" => .true
-    | ":=" => .true
-    | "::=" => .true
-    | "~>" => .true
-    | "<~" => .true
-    | "-->" => .true
-    | "@" => .true
-    | _ default => .false
-  }
-
-  hasRuleAfterBracket:(cons[token], integer) => boolean.
-  hasRuleAfterBracket([], _) => .false.
-  hasRuleAfterBracket([.tok(_, .lftTok(_)),..Ts], D) => hasRuleAfterBracket(Ts, D+1).
-  hasRuleAfterBracket([.tok(_, .rgtTok(_)),..Ts], 1) => startsRuleTail(Ts).
-  hasRuleAfterBracket([.tok(_, .rgtTok(_)),..Ts], D) => hasRuleAfterBracket(Ts, D-1).
-  hasRuleAfterBracket([_,..Ts], D) => hasRuleAfterBracket(Ts, D).
-
-  startsRuleTail:(cons[token]) => boolean.
-  startsRuleTail([.tok(_, .idTok(S)),.._]) =>
-    S=="=>" || S=="do" || S=="where" || S=="default" || S=="-->" || S==">>".
-  startsRuleTail([.tok(_, .lftTok("{")),.._]) => .true.
-  startsRuleTail(_) default => .false.
-
   -- Skip to token stream immediately following matching closing bracket
   skipToClose:(cons[token], integer) => option[cons[token]].
   skipToClose([], _) => .none.
@@ -280,31 +105,6 @@ star.compiler.syntax{
   skipToClose([.tok(_, .rgtTok(_)),..Ts], 1) => .some(Ts).
   skipToClose([.tok(_, .rgtTok(_)),..Ts], D) => skipToClose(Ts, D-1).
   skipToClose([_,..Ts], D) => skipToClose(Ts, D).
-
-  -- Lookahead after `(` to detect a lambda parameter list `(P1, ...) [where/default] => | do | {`
-  hasLambdaAfterParen:(cons[token], integer) => option[((), cons[token])].
-  hasLambdaAfterParen(Toks, MaxPr) where Rest ?= skipToClose(Toks, 1) && isLambdaTail(Rest, MaxPr) =>
-    .some(((), Toks)).
-  hasLambdaAfterParen(_, _) default => .none.
-
-  isLambdaTail:(cons[token], integer) => boolean.
-  isLambdaTail([.tok(_, .idTok("=>")),.._], MaxPr) => 950 =< MaxPr.
-  isLambdaTail([.tok(_, .idTok("do")),.._], MaxPr) => 1200 =< MaxPr.
-  isLambdaTail([.tok(_, .lftTok("{")),.._], _) => .true.
-  isLambdaTail([.tok(_, .idTok("where")),..Ts], MaxPr) => scanLambdaAfterMod(Ts, 0, MaxPr).
-  isLambdaTail([.tok(_, .idTok("default")),..Ts], MaxPr) => isLambdaTail(Ts, MaxPr).
-  isLambdaTail(_, _) default => .false.
-
-  scanLambdaAfterMod:(cons[token], integer, integer) => boolean.
-  scanLambdaAfterMod([], _, _) => .false.
-  scanLambdaAfterMod([.endTok(_),.._], _, _) => .false.
-  scanLambdaAfterMod([.tok(_, .idTok("=>")),.._], 0, MaxPr) => 950 =< MaxPr.
-  scanLambdaAfterMod([.tok(_, .idTok("do")),.._], 0, MaxPr) => 1200 =< MaxPr.
-  scanLambdaAfterMod([.tok(_, .lftTok(_)),..Ts], D, MaxPr) => scanLambdaAfterMod(Ts, D+1, MaxPr).
-  scanLambdaAfterMod([.tok(_, .rgtTok(_)),.._], 0, _) => .false.
-  scanLambdaAfterMod([.tok(_, .rgtTok(_)),..Ts], D, MaxPr) => scanLambdaAfterMod(Ts, D-1, MaxPr).
-  scanLambdaAfterMod([.tok(_, .idTok(S)),.._], 0, _) where (S==". " || S==";" || S=="|" || S==",") => .false.
-  scanLambdaAfterMod([_,..Ts], D, MaxPr) => scanLambdaAfterMod(Ts, D, MaxPr).
 
   -- Lookahead in `caseActionArm` for `ident { body }` where `{ body }` ends the arm
   peekArmBrace:(cons[token]) => option[((), cons[token])].
@@ -526,11 +326,11 @@ star.compiler.syntax{
 
   handleInterpolation:(stringSegment) => ast.
   handleInterpolation(.segment(Lc, Str)) => .str(.some(Lc), Str).
-  handleInterpolation(.interpolate(Lc, Toks, "")) where (A, _) ?= parseExpr(Toks) =>
+  handleInterpolation(.interpolate(Lc, Toks, "")) where A ?= (parseExpr --> Toks) =>
     unary(.some(Lc), "disp", A).
-  handleInterpolation(.interpolate(Lc, Toks, Frmt)) where (A, _) ?= parseExpr(Toks) =>
+  handleInterpolation(.interpolate(Lc, Toks, Frmt)) where A ?= (parseExpr --> Toks) =>
     binary(.some(Lc), "_format", A, .str(.some(Lc), Frmt)).
-  handleInterpolation(.evaluate(Lc, Toks)) where (A, _) ?= parseExpr(Toks) => A.
+  handleInterpolation(.evaluate(Lc, Toks)) where A ?= (parseExpr --> Toks) => A.
   handleInterpolation(Seg) default => valof{
     reportError("cannot parse interpolated segment $(Seg)", segLoc(Seg));
     valis .str(segLoc(Seg), "")
@@ -845,7 +645,18 @@ star.compiler.syntax{
   implSpec >> reConstrain(Cs, S) -->
     hasConstraintBar, typeConstraints >> Cs, kw("|="), implSpec >> S.
   implSpec >> binary(mergeLoc(locOf(H), locOf(E)), "=>", H, E) -->
-    contractHead >> H, expectId("=>", "implementation"), expression >> E.
+    contractHead >> H, expectId("=>", "implementation"), implBody >> E.
+
+  implBody:() >> ast --> cons[token].
+  implBody >> brTuple(mergeLoc(.some(L), R), Ds) -->
+    lbr >> L, thetaBody("}") >> Ds, expectRgt("}", "implementation body") >> R.
+  implBody >> mkLetDef(mergeLoc(.some(L), locOf(B)), Ds, B) -->
+    kw("let") >> L, lbr, thetaBody("}") >> Ds, expectRgt("}", "let definitions"),
+    expectId("in", "let expression"), implBody >> B.
+  implBody >> mkLetRecDef(mergeLoc(.some(L), locOf(B)), Ds, B) -->
+    kw("let") >> L, lqbr, thetaBody(".}") >> Ds, expectRgt(".}", "let rec definitions"),
+    expectId("in", "let rec expression"), implBody >> B.
+  implBody >> E --> expression >> E.
 
   -- Types & constraints
 
@@ -926,10 +737,22 @@ star.compiler.syntax{
   typeConstraint:() >> ast --> cons[token].
   typeConstraint >> mkRaises(mergeLoc(.some(L), locOf(T)), T) -->
     kw("raises") >> L, arrowType >> T.
-  typeConstraint >> mkTypeExists(mergeLoc(locOf(T), locOf(F)), T, F) -->
-    hasLtTildeAhead, typePrimary >> T, kw("<~"), typePrimary >> F.
   typeConstraint >> Out --> lp >> L, parenConstraintBody(L) >> Out.
-  typeConstraint >> C --> contractHead >> C.
+  typeConstraint >> Out --> ident >> Id, identConstraintTail(Id) >> Out.
+  typeConstraint >> mkTypeExists(mergeLoc(locOf(T), locOf(F)), T, F) -->
+    typePrimary >> T, kw("<~"), typePrimary >> F.
+
+  identConstraintTail:(ast) >> ast --> cons[token].
+  identConstraintTail(Id) >> Out -->
+    lb, contractTypeArgs >> Args, expectRgt("]", "contract args") >> R,
+    optTypeExists(squareTerm(mergeLoc(locOf(Id), R), Id, Args)) >> Out.
+  identConstraintTail(Id) >> mkTypeExists(mergeLoc(locOf(T), locOf(F)), T, F) -->
+    typeIdentTail(Id) >> T, kw("<~"), typePrimary >> F.
+
+  optTypeExists:(ast) >> ast --> cons[token].
+  optTypeExists(T) >> mkTypeExists(mergeLoc(locOf(T), locOf(F)), T, F) -->
+    kw("<~"), typePrimary >> F.
+  optTypeExists(T) default >> T --> [].
 
   parenConstraintBody:(locn) >> ast --> cons[token].
   parenConstraintBody(L) >> mkParen(mergeLoc(.some(L), .some(R)), binary(mergeLoc(locOf(Id), locOf(T)), ":", Id, T)) -->
@@ -995,13 +818,13 @@ star.compiler.syntax{
     lp >> L, patternList0 >> Ps, rp >> R.
   primaryPattern >> sqTuple(mergeLoc(.some(L), .some(R)), Els) -->
     lb >> L, seqPatternElems >> Els, rb >> R.
-  primaryPattern >> brTuple(mergeLoc(.some(L), .some(R)), Flds) -->
-    lbr >> L, recordPtnBody("}") >> Flds, rbr >> R.
   primaryPattern >> Out --> ident >> Id, identPtnTail(Id) >> Out.
 
   dotPtnTail:(locn) >> ast --> cons[token].
   dotPtnTail(L) >> unary(mergeLoc(.some(L), .some(R)), ".", rndTuple(mergeLoc(.some(Lp), .some(R)), Ps)) -->
     lp >> Lp, patternList0 >> Ps, rp >> R.
+  dotPtnTail(L) >> brTuple(mergeLoc(.some(L), .some(R)), Flds) -->
+    lbr, recordPtnBody("}") >> Flds, rbr >> R.
   dotPtnTail(L) >> Out --> ident >> Id, enumPtnTail(L, Id) >> Out.
 
   enumPtnTail:(locn, ast) >> ast --> cons[token].
@@ -1050,11 +873,6 @@ star.compiler.syntax{
   -- Expressions & conditions
 
   expression:() >> ast --> cons[token].
-  expression >> binary(mergeLoc(locOf(B), locOf(S)), "-->", B, S) -->
-    hasGrammarArrowAhead,
-    grammarBody >> B,
-    kw("-->"),
-    expr(1248) >> (S, _).
   expression >> E --> expr(1250) >> (E, _).
 
   argExpr:() >> ast --> cons[token].
@@ -1102,12 +920,6 @@ star.compiler.syntax{
     kw("task") >> L, actionBraceBlock >> (BrLc, Acts).
   exprLeft(_) >> (mkFiberTerm(mergeLoc(.some(L), BrLc), reSeq(Acts)), 0) -->
     kw("fiber") >> L, actionBraceBlock >> (BrLc, Acts).
-  exprLeft(MaxPr) >> (binary(mergeLoc(locOf(P), locOf(R)), ".=", P, R), 900) -->
-    { 900 =< MaxPr },
-    hasMatchOpAhead, pattern >> P, kw(".="), expr(899) >> (R, _).
-  exprLeft(MaxPr) >> (binary(mergeLoc(locOf(P), locOf(R)), "?=", P, R), 900) -->
-    { 900 =< MaxPr },
-    hasMatchOpAhead, pattern >> P, kw("?="), expr(899) >> (R, _).
   exprLeft(MaxPr) >> (unary(mergeLoc(.some(L), locOf(A)), Op, A), PPr) -->
     [.tok(L, .idTok(Op))],
     { (PPr, PRgt) ?= isExprPrefixOp(Op) && PPr =< MaxPr },
@@ -1143,6 +955,8 @@ star.compiler.syntax{
   dotExprTail:(locn) >> ast --> cons[token].
   dotExprTail(L) >> unary(mergeLoc(.some(L), R), ".", rndTuple(mergeLoc(.some(Lp), R), Els)) -->
     lp >> Lp, argExprList0 >> Els, expectRgt(")", "tuple") >> R.
+  dotExprTail(L) >> brTuple(mergeLoc(.some(L), R), Ds) -->
+    lbr, thetaBody("}") >> Ds, expectRgt("}", "record literal") >> R.
   dotExprTail(L) >> Out --> ident >> Id, enumExprTail(L, Id) >> Out.
 
   enumExprTail:(locn, ast) >> ast --> cons[token].
@@ -1150,7 +964,7 @@ star.compiler.syntax{
     lp, argExprList0 >> Args, expectRgt(")", "constructor args") >> R.
   enumExprTail(L, Id) default >> unary(mergeLoc(.some(L), locOf(Id)), ".", Id) --> [].
 
-  -- Parenthesized expressions, tuples, operator values, grammar calls, and lambdas
+  -- Parenthesized expressions, tuples, operator values, and lambdas
 
   parenExpr:(locn, integer) >> (ast, integer) --> cons[token].
   parenExpr(L, MaxPr) >> Out -->
@@ -1159,15 +973,6 @@ star.compiler.syntax{
   parenExpr(L, _) >> (E, 0) -->
     [.tok(OLc, .idTok(Op))], { isOperator(Op) }, rp >> R,
     postfixChain(rndTuple(mergeLoc(.some(L), .some(R)), [.nme(.some(OLc), Op)])) >> E.
-  parenExpr(L, MaxPr) >> Out -->
-    hasLambdaAfterParen(MaxPr),
-    patternList0 >> Ps, rp >> R,
-    parenAfterClose(rndTuple(mergeLoc(.some(L), .some(R)), Ps), MaxPr) >> Out.
-  parenExpr(L, _) >> (E, 0) -->
-    hasGrammarArrowInParen,
-    grammarBody >> B, kw("-->"), expr(1248) >> (S, _),
-    expectRgt(")", "grammar call") >> R,
-    postfixChain(rndTuple(mergeLoc(.some(L), R), [binary(mergeLoc(locOf(B), locOf(S)), "-->", B, S)])) >> E.
   parenExpr(L, MaxPr) >> Out -->
     parenItem >> First, parenRest(L, First, MaxPr) >> Out.
 
@@ -1202,18 +1007,19 @@ star.compiler.syntax{
   parenRuleBody(MHd, _) >> (mkCaseArmBrace(MHd, BrLc, Acts), 0) -->
     actionBraceBlock >> (BrLc, Acts).
 
-  -- Braced expressions: `{}`, `{ E | C }`, `{ F <* E <* Z | C }`, `{ K -> V,... }`, `{ def1. ... }`
+  -- Braced expressions: `{}`, `{ E | C }`, `{ F <* E <* Z | C }`, `{ K -> V,... }`
 
   braceExpr:(locn) >> ast --> cons[token].
   braceExpr(L) >> brTuple(mergeLoc(.some(L), .some(R)), []) --> rbr >> R.
-  braceExpr(L) >> brTuple(mergeLoc(.some(L), R), Ds) -->
-    looksLikeThetaStart, thetaBody("}") >> Ds, expectRgt("}", "anonymous record") >> R.
-  braceExpr(L) >> brTuple(mergeLoc(.some(L), R), [binary(mergeLoc(locOf(E), locOf(C)), "|", E, C)]) -->
-    expr(1250) >> (E, _), bar, condition >> C, expectRgt("}", "comprehension") >> R.
-  braceExpr(L) >> brTuple(mergeLoc(.some(L), .some(R)), [reComma([First,..Rest])]) -->
-    mapEntry >> First, moreMapEntries >> Rest, rbr >> R.
-  braceExpr(L) >> brTuple(mergeLoc(.some(L), R), Ds) -->
-    thetaBody("}") >> Ds, expectRgt("}", "anonymous record") >> R.
+  braceExpr(L) >> Out -->
+    expr(1250) >> (First, _), braceAfterExpr(L, First) >> Out.
+
+  braceAfterExpr:(locn, ast) >> ast --> cons[token].
+  braceAfterExpr(L, E) >> brTuple(mergeLoc(.some(L), R), [binary(mergeLoc(locOf(E), locOf(C)), "|", E, C)]) -->
+    bar, condition >> C, expectRgt("}", "comprehension") >> R.
+  braceAfterExpr(L, First) >> brTuple(mergeLoc(.some(L), .some(R)), [reComma([First,..Rest])]) -->
+    { _ ?= isBinary(First, "->") },
+    moreMapEntries >> Rest, rbr >> R.
 
   mapEntry:() >> ast --> cons[token].
   mapEntry >> mkPair(mergeLoc(locOf(K), locOf(V)), K, V) -->
@@ -1284,6 +1090,11 @@ star.compiler.syntax{
     kw(":"), expr(1200) >> (T, _).
   indexSpecTail(E) default >> E --> [].
 
+  isNonTermAst:(ast) => boolean.
+  isNonTermAst(A) where _ ?= isName(A) => .true.
+  isNonTermAst(A) where (_, Op, _) ?= isRoundTerm(A) && _ ?= isName(Op) => .true.
+  isNonTermAst(_) default => .false.
+
   -- Expression right-hand precedence climbing
 
   exprRight:(ast, integer, integer) >> (ast, integer) --> cons[token].
@@ -1301,6 +1112,10 @@ star.compiler.syntax{
     { 975 =< MaxPr && 974 >= LftPr && _ ?= isFieldAcc(Lhs) },
     kw("="), expr(974) >> (Val, _),
     exprRight(binary(mergeLoc(locOf(Lhs), locOf(Val)), "=", Lhs, Val), 975, MaxPr) >> Out.
+  exprRight(Lhs, LftPr, MaxPr) >> Out -->
+    { 1249 =< MaxPr && 1248 >= LftPr && isNonTermAst(Lhs) },
+    kw("-->"), expr(1248) >> (Str, _),
+    exprRight(binary(mergeLoc(locOf(Lhs), locOf(Str)), "-->", Lhs, Str), 1249, MaxPr) >> Out.
   exprRight(Lhs, LftPr, MaxPr) >> Out -->
     { 1250 =< MaxPr && 1249 >= LftPr && (_ ?= isBinary(Lhs, "..<") || _ ?= isBinary(Lhs, "..>")) },
     kw(":"), expr(1249) >> (Step, _),

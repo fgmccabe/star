@@ -744,7 +744,11 @@ implemented for a specific type combination.
 .Contract Implementation Statement
 [source,star]
 ----
-contractImplementation --> ["implementation"], contractSpec, ["=>"], expression.
+contractImplementation --> ["implementation"], contractSpec, ["=>"], implBody.
+
+implBody --> ["{"], ? (definition + [dotSpace], ? [dotSpace]), ["}"].
+implBody --> ["let"], letEnvironment, ["in"], implBody.
+implBody --> expression.
 ----
 
 NOTE: It is not permitted to define an `implementation` of a contract for
@@ -753,11 +757,11 @@ function types.
 It is permissible, however, to implement contracts for tuple types (see
 <<tupleType>>).
 
-The body of a contract `implementation` must be an expression that gives a
-definition for each of the elements of the `contract` specification.
-
-NOTE: A `contract` implementation often takes the form of a regular
-_AnonymousRecord_ or an anonymous _ThetaRecord_.
+The body of a contract `implementation` gives a definition for each of the
+elements of the `contract` specification. Because the contract supplies an
+implied record label, `{ ... }` may be written directly (or after `let ... in`)
+without a leading `.`, in addition to any general expression such as an
+anonymous <<recRecord>> or variable.
 
 Usually, the implementation of a `contract` is fairly straightforward. For
 example, implementing `equality` for a simple enumerated type:

@@ -17,7 +17,7 @@ test.sieve{
     valis retireTask(this)
   }
 
-  divides(X,Y) => (try X%Y==0 catch {(_:exception) => .false}).
+  divides(X,Y) => (try X%Y==0 catch {(_:exception) => unreachable}).
 
   filter:(this:task[integer]) |= (integer,emitter[integer],receiver[integer]) => () throws mboxException.
   filter(Prm,Chnl,Next) => valof{

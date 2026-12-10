@@ -451,12 +451,12 @@ stream. Typically, we guard such a call using an option match.
 .Grammar Call
 [source,star]
 ----
-grammarCall --> grammarBody, ["-->"], expression.
+grammarCall --> nonTerminal, ["-->"], expression.
 ----
 
-The left-hand grammar body denotes the grammar expression (such as a
-non-terminal, sequence, or repetition) to invoke; the right-hand expression
-denotes the stream, typically a `string`, to be parsed.
+The left-hand non-terminal denotes the grammar rule (with any arguments) to
+invoke; the right-hand expression denotes the stream, typically a `string`, to
+be parsed.
 
 For example, given the grammar:
 

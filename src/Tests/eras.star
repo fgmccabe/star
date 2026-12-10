@@ -3,9 +3,35 @@ test.eras{
   import star.assert.
   import star.mbox.
 
-  -- Sieve of Erastosthnese, using generators
+  -- Sieve of Erastosthnese
 
-  intGen = generator{
+  implementation all t ~~ filter[cons[t]->>t] => let{.
+    filter(L,F) => case L in {
+      | [] => []
+      | [E,..Es] where F(E) => [E,..filter(Es,F)]
+      | [_,..Es] => filter(Es,F)
+    }
+  .} in {
+    (LL ^/ F) => filter(LL,F)
+  }
+
+  divides(X,Y) => (try X%Y==0 catch {(_:exception) => unreachable}).
+
+  sieve:(integer) => cons[integer].
+  sieve(Bound) => let{.
+    filter(Candidates,P) => Candidates^/nonMultiple(P).
+
+    nonMultiple(P) => (X)=>~divides(X,P).
+
+    primes:(cons[integer])=>cons[integer].
+    primes([]) => [].
+    primes([P,..Rest]) => [P,..primes(filter(Rest,P))].
+  .} in primes(iota(2,Bound)).
+
+
+  -- Sieve of Erastosthenes, using generators
+
+  genOdds = generator{
     Ix := 1;
     while .true do{
       Ix := Ix!+2;
@@ -13,41 +39,30 @@ test.eras{
     }
   }
 
-  divides(X,Y) => (try X%Y==0 catch {(_:exception) => .false}).
-
-  filter:(integer,generator[integer]) => generator[integer].
-  filter(Prm,Gen) => generator{
+  primeFilter:(integer,generator[integer])=>generator[integer].
+  primeFilter(Prm,Gen) => generator{
     for Nxt : Gen do{
-      if ~divides(Nxt,Prm) then
-	yield(Nxt)
+      if ~divides(Prm,Nxt) then
+	yield Nxt
     }
   }
 
-  sieve:(integer,integer,integer,generator[integer]) => integer.
-  sieve(Cnt,Mx,Pr,Gen) => valof{
+  primeSieve:(integer,generator[integer]) => integer.
+  primeSieve(Limit,Gen) => valof{
     case Gen resume ._next in {
       | ._yld(Nxt) do {
-	if Cnt<Mx then{
---	  showMsg("Next prime is $(Nxt), $(Cnt) out of $(Mx)");
-	  valis sieve(Cnt+1,Mx,Nxt,filter(Nxt,Gen))
-	}
+	if Nxt < Limit then
+	  valis primeSieve(Limit,primeFilter(Nxt,Gen))
+	else
+	valis Nxt
       }
-    };
-    valis Pr
-  }
+    }
+  }.
 
-  asInt:(string)=>integer.
-  asInt(S) => (try S :: integer catch { (_:exception) => unreachable }).
-
-  _main:(cons[string]) => integer.
-  _main([C,.._]) where Cnt.=(asInt(C)) => valof{ main(Cnt); valis 0}.
-  _main(_) => valof { main(100); valis 0}.
-
-  main:(integer){}.
-  main(Cnt){
-    MxPrime = sieve(0,Cnt,1,intGen);
-    showMsg("final result $(MxPrime)");
+  main:(){}.
+  main(){
+    show sieve(1000);
+    Prime = primeSieve(1000,genOdds);
+    show "first prime greater than 1000 is $(Prime)"
   }
 }
-
-  

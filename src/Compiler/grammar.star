@@ -425,7 +425,7 @@ star.compiler.macro.grammar{
 
   public grammarCallMacro:(ast,macroContext) => macroState.
   grammarCallMacro(A,.expression) where (Lc,L,Str) ?= isBinary(A,"-->") => valof{
-    if Body?=parseBody(L) then{
+    if Body?=parseNonTerminal(L) then{
       Nxt = genName(Lc,"Nxt");
       Rslt = genName(Lc,"Rslt");
       Cond = makeBody(Body,Str,Nxt,.some(Rslt));
@@ -435,9 +435,9 @@ star.compiler.macro.grammar{
 	  enum(Lc,"none")))
     }
     else {
-      reportError("cannot parse $(L) as a grammar condition",locOf(L));
+      reportError("cannot parse $(L) as a grammar non-terminal",locOf(L));
       valis .inactive
     }
   }
   grammarCallMacro(_,_) default => .inactive.
-}	
+}

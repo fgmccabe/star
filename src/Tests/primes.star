@@ -30,7 +30,7 @@ test.primes{
     sieve:(range[integer])=>cons[integer].
     sieve(R) => fst(foldRight(step,([],(K)=>.true),R)).
   .} in sieve(3..<Max:2).
-  
+
   -- Sieve of Erastosthenes, using generators
 
   genOdds = generator{
@@ -40,7 +40,7 @@ test.primes{
       yield Ix!
     }
   }
-  
+
   primeFilter:(integer,generator[integer])=>generator[integer].
   primeFilter(Prm,Gen) => generator{
     for Nxt : Gen do{

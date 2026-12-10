@@ -222,14 +222,15 @@ function calls.
 (((patterns,record constructor)))
 (((record constructor pattern)))
 
-A record pattern consists of an optional record label (omitted for anonymous
-record patterns), followed by attribute patterns enclosed in braces.
+A record pattern consists of either a record label or a leading `.` (for
+anonymous record patterns), followed by attribute patterns enclosed in braces.
 
 [#recordConstructorPtnFig]
 .Record Constructor Pattern
 [source,star]
 ----
-recordConstructorPattern --> ? identifier, ["{"], ? (attributePattern + [dotSpace], ? [dotSpace]), ["}"].
+recordConstructorPattern --> identifier, ["{"], ? (attributePattern + [dotSpace], ? [dotSpace]), ["}"].
+recordConstructorPattern --> [".", "{"], ? (attributePattern + [dotSpace], ? [dotSpace]), ["}"].
 
 attributePattern --> identifier, ["="], pattern.
 ----

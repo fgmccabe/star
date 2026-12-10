@@ -1,3 +1,4 @@
+[#erastosthenesSieve]
 = Sieve of Erastosthenes
 
 The sieve of Erastothenes is a well-known technique for finding prime
@@ -51,14 +52,15 @@ introduce Star's exception handling:
 
 [source,star]
 ----
-divides(X,Y) => (try Y%X==0 catch { (_:exception) => .false }).
+divides(X,Y) => (try Y%X==0 catch { (_:exception) => unreachable }).
 ----
 
-This states that `X` evenly divides `Y` if Y modulo X is zero. Since
-modulo zero is equivalent to division by zero, Star requires that `%`
-expressions are protected by a `try` `catch` handler. Our catch
-handler simply returns `.false` -- because we dont believe that 0 is a
-divisor.
+This states that `X` evenly divides `Y` if Y modulo X is zero. Since modulo zero
+is equivalent to division by zero, Star requires that `%` expressions are
+protected by a `try` `catch` handler. Our catch handler simply evaluates
+`unreachable` -- which causes execution to terminate -- because we believe that
+the divisor is never zero.
+
 
 Given this ground work, we can now give a complete definition of sieve
 -- for a finite upper bound:

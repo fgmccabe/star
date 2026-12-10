@@ -50,7 +50,7 @@ ss:{double:(integer)=>integer}.
 ss = let{.
   double:(integer)=>integer.
   double(X) => X*2
-.} in { double=double }
+.} in .{ double=double }
 ----
 
 In effect, a package reduces to a variable declaration whose type is a
@@ -105,7 +105,7 @@ simple: exists foo/1 ~~ {
   fooMe:all t ~~ (t)=>foo[t].
 }
 
-simple = {
+simple = .{
   all t ~~ foo[t] ::= .foo(t) | .bar.
 
   fooMe:all t ~~ (t)=>foo[t].
@@ -235,7 +235,7 @@ constraints. The simplest way is to provide a type definition for it:
 
 [source,star]
 ----
-simple = {
+simple = .{
   all t ~~ foo[t] ::= .foo(t) | .bar.
   fooMe(X) => .foo(X).
 }

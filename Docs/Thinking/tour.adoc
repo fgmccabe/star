@@ -14,7 +14,7 @@ factorial:all t ~~ arith[t] |= (t)=>t.
 
 This is a _type annotation_: a description of the type of a variable -- in this
 case `factorial`. It is a function type -- which means that we can invoke
-`factorial` it to get a result. It is also, somewhat unusually for factorial
+`factorial` to get a result. It is also, somewhat unusually for factorial
 functions, _generic_: the factorial of any type can be computed -- provided that
 ``arith``metic has been implemented for it.
 
@@ -45,7 +45,7 @@ doubleMe(x) => x + x.
 Although mostly not mandatory, in most cases we strongly favor a
 programming style where the type of functions and other top-level
 definitions are declared explicitly. Here is another function
-calling the just-defined `doubleMe`:
+calling the just-defined ``doubleMe``:
 
 [source, star]
 ----
@@ -76,11 +76,11 @@ sample.first{
 
 == Equations as Cases
 
-Many functional programming languages — including Star — are based on
-an equational style. Equational programs are written as a series of
+Many functional programming languages — including Star — are based on an
+equational style. Equational programs are written as a series of rewrite
 equations; for example, in the credit function:
 
-[,star]
+[source,star]
 ----
 credit:(customer)=>float.
 credit(C) where inGoodStanding(C) => 0.15.
@@ -89,16 +89,15 @@ credit(C) where inDefault(C) => -0.1.
 credit(_) default => 0.0.
 ----
 
-Each line of this definition is an equation. It specifies the meaning
-of the credit function in a restricted setting – the complete function
+Each line of this definition is a rewrite equation. Each line specifies the
+meaning of the credit function in a restricted setting – the complete function
 is understood by combining the cases together.
 
-Using equations we can separate out the different cases for the
-customer's credit and '`work on them separately`'. This allows the
-programmer to focus attention and allows for rapid editing and
-reorganization should the need arise.  Case-based approaches to
-programming are significantly more productive than traditional
-if-then-else procedural programming.
+Using equations we can separate out the different cases for the customer's
+credit and '`work on them separately`'. This allows the programmer to focus
+attention and allows for rapid editing and reorganization should the need arise.
+Case-based approaches to programming are significantly more productive than
+traditional if-then-else procedural programming.
 
 === Patterns
 
@@ -145,9 +144,10 @@ apply(f, .cons(x, xs)) =>
       .cons(f(x), apply(f, xs)).
 ----
 
-Although Star has a sophisticated type system that supports automatic
-type inference, we recommend that that programmers supply type
-annotations, which often improve readability.
+Although Star has a sophisticated type system that supports automatic type
+inference, we recommend that that programmers supply type annotations, which
+often improve readability. This is especially important for generic and
+higher-order functions.
 
 [NOTE]
 ====
@@ -171,9 +171,8 @@ This states that `apply` is generic in two types, that it takes a
 function argument and a `cons` list argument and returns a new
 `cons` list.
 
-
-For example, we can define functions over collections that allow us to
-(say) compute the maximum element in a collection:
+For example, we can define functions over collections that allow us (say) to
+compute the maximum element in a collection:
 
 [source, star]
 ----
@@ -248,12 +247,12 @@ all t ~~ cons[t] ::= .nil | .cons(t,cons[t]).
 ----
 
 This states that there are two forms of `cons` lists: the empty cons
-list `.nil`, and a pairing `.cons(x, xs)` where `x` is
+list `.nil`, and a pairing `.cons(x, xs)` operator where `x` is
 the first element, and `xs` is the rest of the list. The
 `all` quantifier at the beginning of the declaration of the `cons`
 type marks the type as a generic type – specifically a universal type.
 
-NOTE:
+[NOTE]
 Notice the period in front of the `.nil` enumeration symbol and
 the `.cons` symbo. This allows us (the compiler and the
 programmer) to be more obvious in distinguishing such symbols from
@@ -291,9 +290,9 @@ pattern matching:
 ----
 maxCons:(cons[integer]) => integer.
 maxCons(.cons(x, .nil)) => x.
-maxCons(.cons(x, xs)) default => let {
+maxCons(.cons(x, xs)) default => let {.
      maxRest = maxCons(xs).
-   } in (x > maxRest ?? x || maxRest)
+   .} in (x > maxRest ?? x || maxRest)
 ----
    
 The first `maxCons` equation is for `cons` lists with one
@@ -313,6 +312,26 @@ is a conditional expression: if `x` is greater than
 `maxRest` then it is the maximum; otherwise `maxRest`
 is. This is an example of a very well known form of expression that
 uses symbolic operators rather than keywords.
+
+[NOTE]
+====
+A careful reader may have noticed that the braces surrounding the body of
+the ``let`` expression have periods:
+
+[source,star]
+----
+let {. ... .} in ...
+----
+
+This is to distinguish the two main cases of `let` expression: recursive from
+non-recursive. The default is for `let` expressions to be non-recursive; in
+which case the braces do not have periods associated. Recursive `let`
+expressions allow for mutually recursive definitions within their body, whereas
+non-recursive `let` expressions do not.
+
+Both forms of `let` expression have their uses; which is why we have to
+distinguish them.
+====
 
 == Contracts
 
@@ -345,14 +364,14 @@ fact(0) => 1.
 fact(X) => X*fact(X-1)
 ----
 
-NOTE: Although we use `*` and `-` using a normal infix notation,
+NOTE: Although we use ``++*++`` and ``++-++`` using a normal infix notation,
 semantically, these are just regular function identifiers. The
 contract specifies the types of these operators by enclosing them in
 parentheses -- this is just to inform the compiler that the occurrence
 is as an identifier and not as an operator.
 
 If we want to state that the type of a variable is
-`something' that implements a contract we can do so by adding a
+_something_ that implements a contract we can do so by adding a
 constraint to the variable's type:
 
 [source,star]
@@ -360,7 +379,7 @@ constraint to the variable's type:
 F : arith[t] |= t
 ----
 
-This has the effect to declaring that `F`'s type is a type variable —
+This has the effect to declaring that ``F``'s type is a type variable —
 but one that is constrained such that whatever concrete type it
 eventually gets, it must be one that is defined for `arith`.
 
@@ -409,19 +428,18 @@ that there is an implementation of `arith` for that `t`.
 
 === Contracts as Interfaces
 
-At their most basic, contracts are a way of denoting `overloaded'
-functions. I.e., by giving different implementations of a contract for
-different types, it is possible to provide multiple implementations of
-a function. For example, there are several implementations of arith
-for integers, floats, and so on. It is also straightforward to
-implement arith for your own type.
+At their most basic, contracts are a way of denoting _overloaded_
+functions. I.e., by giving different implementations of a contract for different
+types, it is possible to provide multiple implementations of a function. For
+example, there are several implementations of arith for integers, floats, and so
+on. It is also straightforward to implement arith for your own type.
 
-However, contracts are a powerful tool in lifting the basic syntax of the language.
+However, contracts are a powerful tool in lifting the basic syntax of the
+language.
 
-For example, the sequence notation, introduced earlier, is backed by
-two contracts: the `stream` contract which is used in sequence
-patterns and the `sequence` contract which is used in sequence
-expressions.
+For example, the sequence notation, introduced earlier, is backed by two
+contracts: the `stream` contract which is used in sequence patterns and the
+`sequence` contract which is used in sequence expressions.
 
 [source,star]
 ----

@@ -528,8 +528,8 @@ addressed individually.
 
 A record literal is a collection of values identified by name. A named record
 literal refers to a record constructor defined with a <<recordTypeDefinition>>,
-while an anonymous record literal omits the leading identifier and denotes a
-structural <<recordType>> (commonly used in contract implementations).
+while an anonymous record literal uses a leading `.` before `{` and denotes a
+structural <<recordType>>.
 
 [#recordConstructorFig]
 .Record Literal
@@ -537,7 +537,8 @@ structural <<recordType>> (commonly used in contract implementations).
 ----
 recordLiteral --> record | recRecord.
 
-record --> ? identifier, ["{"], ? (definition + [dotSpace], ? [dotSpace]), ["}"].
+record --> identifier, ["{"], ? (definition + [dotSpace], ? [dotSpace]), ["}"].
+record --> [".", "{"], ? (definition + [dotSpace], ? [dotSpace]), ["}"].
 recRecord --> ? identifier, ["{."], ? (definition + [dotSpace], ? [dotSpace]), [".}"].
 
 recordElement --> identifier, ["="], expression.
