@@ -1173,6 +1173,21 @@ static retCode test_macros() {
   return checkCode(tgt, NumberOf(tgt), ctx);
 }
 
+static retCode test_vfmadd213sd() {
+  assemCtxPo ctx = createCtx();
+
+  vfmadd213sd(FLT(XMM0), FLT(XMM1), FLT(XMM2));
+  vfmadd213sd(FLT(XMM8), FLT(XMM9), FLT(XMM10));
+  vfmadd213sd(FLT(XMM0), FLT(XMM1), BS(RAX, 8));
+
+  uint8 tgt[] = {
+    0xc4, 0xe2, 0xf1, 0xa9, 0xc2,
+    0xc4, 0x42, 0xb1, 0xa9, 0xc2,
+    0xc4, 0xe2, 0xf1, 0xa9, 0x40, 0x08,
+  };
+  return checkCode(tgt, NumberOf(tgt), ctx);
+}
+
 retCode all_tests() {
   tests_run = 0;
 
@@ -1215,6 +1230,7 @@ retCode all_tests() {
   tryRet(run_test(test_addFun));
   tryRet(run_test(test_factFun));
   tryRet(run_test(test_move_no_free));
+  tryRet(run_test(test_vfmadd213sd));
 
   return Ok;
 }

@@ -99,7 +99,7 @@ test.ralist{
     isEmpty(_) => .false.
   }
 
-  public implementation all e ~~ measure[ra[e] ->> integer] ={
+  implementation all e ~~ measure[digit[e]->>integer] => {
     size(.zer) => 0.
     size(.one(T)) => size(T).
 

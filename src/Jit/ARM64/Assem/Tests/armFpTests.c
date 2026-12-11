@@ -121,6 +121,21 @@ static retCode test_frintz() {
   return checkCode(tgt, NumberOf(tgt), ctx);
 }
 
+static retCode test_fmadd() {
+  assemCtxPo ctx = createCtx();
+
+  fmadd(F0, F1, F2, F3);
+  fmadd(F4, F5, F6, F7);
+  fmadd_(Single, F0, F1, F2, F3, ctx);
+
+  uint8 tgt[] = {
+    0x20, 0x0c, 0x42, 0x1f, // fmadd d0, d1, d2, d3
+    0xa4, 0x1c, 0x46, 0x1f, // fmadd d4, d5, d6, d7
+    0x20, 0x0c, 0x02, 0x1f, // fmadd s0, s1, s2, s3
+  };
+  return checkCode(tgt, NumberOf(tgt), ctx);
+}
+
 retCode fp_tests() {
   tryRet(run_test(test_fmov));
   tryRet(run_test(test_ldrfp));
@@ -130,6 +145,7 @@ retCode fp_tests() {
 
   tryRet(run_test(test_fops));
   tryRet(run_test(test_frintz));
+  tryRet(run_test(test_fmadd));
 
   return Ok;
 }

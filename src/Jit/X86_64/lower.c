@@ -2,6 +2,9 @@
 // Created by Francis McCabe on 7/9/20.
 //
 #include <config.h>
+#if defined(__x86_64__) || defined(_M_X64)
+#include <cpuid.h>
+#endif
 #include "engineOptions.h"
 #include "analyseP.h"
 #include "cellP.h"
@@ -25,6 +28,26 @@
 #include "disass.h"
 #include "labels.h"
 #include "normalP.h"
+
+static logical hasFma3(void) {
+#if defined(__x86_64__) || defined(_M_X64)
+  static int8 cached = -1;
+  if (cached < 0) {
+    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+    if (__get_cpuid(1, &eax, &ebx, &ecx, &edx) &&
+        (ecx & (1u << 12)) && (ecx & (1u << 27)) && (ecx & (1u << 28))) {
+      unsigned int xcr0_lo = 0, xcr0_hi = 0;
+      __asm__ volatile("xgetbv" : "=a"(xcr0_lo), "=d"(xcr0_hi) : "c"(0));
+      cached = ((xcr0_lo & 0x6u) == 0x6u) ? 1 : 0;
+    } else {
+      cached = 0;
+    }
+  }
+  return cached ? True : False;
+#else
+  return False;
+#endif
+}
 
 /* Lower Star VM code to X86_64 code */
 /*
@@ -1515,6 +1538,38 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     case sFMul: {
       int32 insSize = 4;
       binaryFloatOp(state, pc, pc + insSize, opand(1), opand(2), opand(3), mulsd_);
+      pc += insSize;
+      continue;
+    }
+    case sFMAdd: {
+      int32 insSize = 5;
+      int32 nextPc = pc + insSize;
+      FlexOp a = localFlex(state, pc, opand(2));
+      FlexOp b = localFlex(state, pc, opand(3));
+      FlexOp c = localFlex(state, pc, opand(4));
+      localVarPo dst = localTarget(state, pc, opand(1));
+
+      if (hasFma3()) {
+        logical fresh;
+        mcRegister r0 = readOperandRegister(state, pc, a, &fresh);
+        getFltVal(jit, r0, F0);
+        if (fresh) releaseReg(jit, r0);
+
+        mcRegister r1 = readOperandRegister(state, pc, b, &fresh);
+        getFltVal(jit, r1, F1);
+        if (fresh) releaseReg(jit, r1);
+
+        mcRegister r2 = readOperandRegister(state, pc, c, &fresh);
+        getFltVal(jit, r2, F2);
+        if (fresh) releaseReg(jit, r2);
+
+        vfmadd213sd(FLT(F0), FLT(F1), FLT(F2));
+        mkFloat(state, pc, nextPc, F0);
+      } else {
+        invokeIntrinsic(state, pc, nextPc, (runtimeFn)fltFma, 3,
+                        (FlexOp[]){a, b, c}, True, 1, (FlexOp[]){RG(RTV)});
+      }
+      storeVar(state, pc, RG(RTV), dst);
       pc += insSize;
       continue;
     }

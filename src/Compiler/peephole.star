@@ -90,6 +90,7 @@ star.compiler.peephole{
   vrRead(Vr,.iFAdd(_,L,R)) => L==Vr || R==Vr.
   vrRead(Vr,.iFSub(_,L,R)) => L==Vr || R==Vr.
   vrRead(Vr,.iFMul(_,L,R)) => L==Vr || R==Vr.
+  vrRead(Vr,.iFMAdd(_,A,B,C)) => A==Vr || B==Vr || C==Vr.
   vrRead(Vr,.iFDiv(K,_,L,R)) => K==Vr || L==Vr || R==Vr.
   vrRead(Vr,.iFMod(K,_,L,R)) => K==Vr || L==Vr || R==Vr.
 
@@ -148,6 +149,7 @@ star.compiler.peephole{
   vrWrite(Vr,.iFAdd(V,_,_)) => V==Vr.
   vrWrite(Vr,.iFSub(V,_,_)) => V==Vr.
   vrWrite(Vr,.iFMul(V,_,_)) => V==Vr.
+  vrWrite(Vr,.iFMAdd(V,_,_,_)) => V==Vr.
   vrWrite(Vr,.iFDiv(_,V,_,_)) => V==Vr.
   vrWrite(Vr,.iFMod(_,V,_,_)) => V==Vr.
   vrWrite(Vr,.iFAbs(V,_)) => V==Vr.
@@ -241,6 +243,19 @@ star.compiler.peephole{
   peep([.iLdSav(D,Lb,S),..Ins],Lbls) =>
     [.iLdSav(D,resolveLbl(Lb,Lbls),S),..peep(Ins,Lbls)].
   peep([.iMv(I,S),.iMv(T,I),..Ins],Lbls) => peep([.iMv(I,S),.iMv(T,S),..Ins],Lbls).
+  -- Fuse FMul + FAdd into FMAdd; findUnusedVars drops dead FMul.
+  peep([.iFMul(T,A,B),.iFAdd(R,T,C),..Ins],Lbls) =>
+    [.iFMul(T,A,B),..peep([.iFMAdd(R,A,B,C),..Ins],Lbls)].
+  peep([.iFMul(T,A,B),.iFAdd(R,C,T),..Ins],Lbls) =>
+    [.iFMul(T,A,B),..peep([.iFMAdd(R,A,B,C),..Ins],Lbls)].
+  peep([.iFMul(T,A,B),.iMC(C,L),.iFAdd(R,T,C),..Ins],Lbls) where C~=A && C~=B && C~=T =>
+    [.iFMul(T,A,B),.iMC(C,L),..peep([.iFMAdd(R,A,B,C),..Ins],Lbls)].
+  peep([.iFMul(T,A,B),.iMC(C,L),.iFAdd(R,C,T),..Ins],Lbls) where C~=A && C~=B && C~=T =>
+    [.iFMul(T,A,B),.iMC(C,L),..peep([.iFMAdd(R,A,B,C),..Ins],Lbls)].
+  peep([.iFMul(T,A,B),.iLine(Lc),.iFAdd(R,T,C),..Ins],Lbls) =>
+    [.iFMul(T,A,B),.iLine(Lc),..peep([.iFMAdd(R,A,B,C),..Ins],Lbls)].
+  peep([.iFMul(T,A,B),.iLine(Lc),.iFAdd(R,C,T),..Ins],Lbls) =>
+    [.iFMul(T,A,B),.iLine(Lc),..peep([.iFMAdd(R,A,B,C),..Ins],Lbls)].
   peep([.iCont(Lb),.._],_Lbls) => [.iCont(Lb)].
   peep([.iRtn,.._],_Lbls) => [.iRtn].
   peep([.iRet(Vr),.._],_Lbls) => [.iRet(Vr)].

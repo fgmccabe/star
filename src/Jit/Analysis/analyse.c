@@ -415,6 +415,16 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       pc = nextPc;
       continue;
     }
+    case sFMAdd: {
+      int32 nextPc = pc + 5;
+      recordVariableStart(analysis, scope, operand(1), local, nextPc, nextPc);
+      tryRet(recordVariableUse(analysis, scope, operand(2), nextPc));
+      tryRet(recordVariableUse(analysis, scope, operand(3), nextPc));
+      ret = recordVariableUse(analysis, scope, operand(4), nextPc);
+      setSafePoint(analysis, nextPc);
+      pc = nextPc;
+      continue;
+    }
     case sFDiv:
     case sFMod: {
       // operand(1) is the try-token local

@@ -125,6 +125,7 @@ void clearCodeCtxMaps(assemCtxPo ctx);
 
 #define UCOMISD_x_xm  0x2e
 #define UNPCKLPD_x_xm  0x14
+#define VFMADD213SD_x_x_xm 0xa9
 #define XCHG_EAX_r  0x90
 #define XCHG_r_rm  0x87
 #define XOR_r_rm  0x33

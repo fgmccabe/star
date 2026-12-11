@@ -41,6 +41,7 @@ intrinsic(_int_mod,throws(int int, int,ERR),"IMod",True,"modulo remainder")
 intrinsic(_flt_plus,func(flt flt,flt),"FAdd",True,"add two floats")
 intrinsic(_flt_minus,func(flt flt,flt),"FSub",True,"subtract two floats")
 intrinsic(_flt_times,func(flt flt,flt),"FMul",True,"multiply two floats")
+intrinsic(_flt_fma,func(flt flt flt,flt),"FMAdd",True,"fused multiply-add of three floats")
 intrinsic(_flt_div, throws(flt flt,flt,ERR),"FDiv",True,"divide two floats")
 intrinsic(_flt_mod, throws(flt flt,flt,ERR),"FMod",True,"modulo remainder")
 

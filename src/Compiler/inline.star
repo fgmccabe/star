@@ -417,6 +417,7 @@ star.compiler.inline{
   rewriteECall(Lc,"_flt_plus",[.cFlt(_,A),.cFlt(_,B)],_) => .cFlt(Lc,A+B).
   rewriteECall(Lc,"_flt_minus",[.cFlt(_,A),.cFlt(_,B)],_) => .cFlt(Lc,A-B).
   rewriteECall(Lc,"_flt_times",[.cFlt(_,A),.cFlt(_,B)],_) => .cFlt(Lc,A*B).
+  rewriteECall(Lc,"_flt_fma",[.cFlt(_,A),.cFlt(_,B),.cFlt(_,C)],_) => .cFlt(Lc,_flt_fma(A,B,C)).
   rewriteECall(Lc,"_flt_eq",[.cFlt(_,A),.cFlt(_,B)],_) =>
     ( A == B ?? trueEn(Lc) || falseEn(Lc)).
   rewriteECall(Lc,"_flt_lt",[.cFlt(_,A),.cFlt(_,B)],_) =>

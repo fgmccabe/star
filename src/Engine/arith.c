@@ -130,6 +130,10 @@ termPo fltMod(termPo l, termPo r) {
   return makeFloat(fmod(floatVal(l), floatVal(r)));
 }
 
+termPo fltFma(termPo a, termPo b, termPo c) {
+  return makeFloat(fma(floatVal(a), floatVal(b), floatVal(c)));
+}
+
 void initArith() {
   IntegerClass.special.lblIndex = specialIndex;
   integerIndex = standardIndex(integerClass);

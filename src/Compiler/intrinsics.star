@@ -15,6 +15,7 @@ star.compiler.intrinsics{
     | "_flt_plus" => .some((.funType([.nomnal("float"),.nomnal("float")],.nomnal("float")),([Rs, V0, V1],Lb) => .iFAdd(Rs, V0, V1)))  -- add two floats
     | "_flt_minus" => .some((.funType([.nomnal("float"),.nomnal("float")],.nomnal("float")),([Rs, V0, V1],Lb) => .iFSub(Rs, V0, V1)))  -- subtract two floats
     | "_flt_times" => .some((.funType([.nomnal("float"),.nomnal("float")],.nomnal("float")),([Rs, V0, V1],Lb) => .iFMul(Rs, V0, V1)))  -- multiply two floats
+    | "_flt_fma" => .some((.funType([.nomnal("float"),.nomnal("float"),.nomnal("float")],.nomnal("float")),([Rs, V0, V1, V2],Lb) => .iFMAdd(Rs, V0, V1, V2)))  -- fused multiply-add of three floats
     | "_flt_div" => .some((.constrainedType(.funType([.nomnal("float"),.nomnal("float")],.nomnal("float")),.raIses(.nomnal("errorCode"))),([Rs, V0, V1],Lb) => .iFDiv(Lb, Rs, V0, V1)))  -- divide two floats
     | "_flt_mod" => .some((.constrainedType(.funType([.nomnal("float"),.nomnal("float")],.nomnal("float")),.raIses(.nomnal("errorCode"))),([Rs, V0, V1],Lb) => .iFMod(Lb, Rs, V0, V1)))  -- modulo remainder
     | "_int_abs" => .some((.funType([.nomnal("integer")],.nomnal("integer")),([Rs, V0],Lb) => .iIAbs(Rs, V0)))  -- integer absolute value

@@ -3,46 +3,64 @@ star.statistics{
   import star.heap.
   import star.sort.
 
-  public average:all c,e ~~ arith[e], total[e], iterate[c->>e], measure[c->>integer], coercion[integer,e] |= (c) => e throws exception.
-  average(S) => total(S)/(size(S)::e).
+  -- function that implemens one step of average
+  meanStep:(float,(float,float,float))=>(float,float,float).
+  meanStep(X,(N,Lo,Hi)) => valof{
+    try{
+      N1 = N+1.0;
 
-  public contract all e ~~ total[e] ::= {
-    total:all c ~~ iterate[c->>e] |= (c) => e.
-  }
-
-  public implementation total[integer] => {
-    total(S) => valof{
-      T := 0;
-      for X in S do{
-        T := T!+X
-      };
-      valis T!
+      -- Compute the mean update:
+      -- mu <- mu+delta/n
+      -- where delta is X-mu
+      -- Using careful calculations to preserve precision
+      (D1,E1) = two_sum(X,-Hi);
+      (DHi,DLo) = two_sum(D1,E1-Lo);
+      (QHi,QLo1) = two_div(DHi,N1);
+      QLo = QLo1 + DLo/N1;
+      (SHi,E2) = two_sum(Hi,QHi);
+      (Hi1,Lo1) = two_sum(SHi,Lo+E2+QLo);
+      valis (N1,Lo1,Hi1)
+    } catch {
+      (_:exception) do unreachable
     }
   }
 
-  -- Compute sum + error
-  fast2sum:(float,float)=>(float,float).
-  fast2sum(A,B) => valof{
+  public mean:all c ~~ iter[c->>float], raises exception |= (c)=>float.
+  mean(C) => valof{
+    (N,Lo,Hi) = _iter(C,(0.0,0.0,0.0),meanStep);
+    if _flt_eq(N,0.0) then
+      throw .exception("cannot compute average of empty collection")
+    else
+      valis Hi+Lo
+  }
+
+  -- Compute sum + error, Knuth/Moller TwoSum
+  two_sum:(float,float)=>(float,float).
+  two_sum(A,B) => valof{
     S = A+B;
-    A1 = S-B;
-    B1 = S-A;
-    D1 = A-A1;
-    D2 = B-B1;
-    valis (S,D1+D2)
+    V = S-A;
+    valis (S,(A - (S - V)) + (B - V))
+  }
+
+  two_div:raises exception |= (float,float) => (float,float).
+  two_div(a,b) => valof{
+    q = a / b;
+    -- FMA computes (a - q * b) in one rounding step, capturing exact remainder
+    rem = _flt_fma(-q, b, a);
+    valis (q,rem/b)
+  }
+
+  public contract all e ~~ total[e] ::= {
+    total:all c ~~ iter[c->>e] |= (c) => e.
+  }
+
+  public implementation total[integer] => {
+    total(S) => _iter(S,0,(+)).
   }
 
   -- This tries to minimize fp calculation artifacts
   public implementation total[float] => {
-    total(S) => valof{
-      sum := 0.0;
-      C := 0.0;
-      for X in S do{
-	(s,c) = fast2sum(sum!,X+C!);
-	sum := s;
-	C := c;
-      };
-      valis sum!
-    }
+    total(C) => _iter(C,(0.0,0.0),(X,(A,E)) => two_sum(A,X+E)).0
   }
 
   public minimum:all c,e ~~ comp[e], reducing[c->>e] |= (c) => e.
@@ -69,7 +87,7 @@ star.statistics{
 
   isOdd:(integer)=>boolean.
   isOdd(X) => X.&.1==1.
-  
+
 /*
 
   type varianceState of t=>variance {
@@ -458,6 +476,5 @@ star.statistics{
     re(elt, gAvg{count=c.prod=p})=>gAvg{count=c - 1.prod=removeElement(elt, p)}.
   }
   }
-*/  
-  
+*/
 }

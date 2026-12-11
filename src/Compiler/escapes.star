@@ -18,6 +18,7 @@ star.compiler.escapes{
     | "_flt_plus" => .some(.funType([.nomnal("float"),.nomnal("float")],.nomnal("float")))
     | "_flt_minus" => .some(.funType([.nomnal("float"),.nomnal("float")],.nomnal("float")))
     | "_flt_times" => .some(.funType([.nomnal("float"),.nomnal("float")],.nomnal("float")))
+    | "_flt_fma" => .some(.funType([.nomnal("float"),.nomnal("float"),.nomnal("float")],.nomnal("float")))
     | "_flt_div" => .some(.constrainedType(.funType([.nomnal("float"),.nomnal("float")],.nomnal("float")),.raIses(.nomnal("errorCode"))))
     | "_flt_mod" => .some(.constrainedType(.funType([.nomnal("float"),.nomnal("float")],.nomnal("float")),.raIses(.nomnal("errorCode"))))
     | "_int_abs" => .some(.funType([.nomnal("integer")],.nomnal("integer")))
@@ -258,6 +259,7 @@ star.compiler.escapes{
     | "_flt_plus" => .true
     | "_flt_minus" => .true
     | "_flt_times" => .true
+    | "_flt_fma" => .true
     | "_flt_div" => .true
     | "_flt_mod" => .true
     | "_int_abs" => .true

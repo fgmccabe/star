@@ -909,6 +909,18 @@ ValueReturn run(enginePo P) {
       PC += insSize;
       continue;
     }
+    case sFMAdd: {
+      int32 insSize = 5;
+      checkAlloc(FloatCellCount);
+
+      double a = floatVal(varble(operand(2)));
+      double b = floatVal(varble(operand(3)));
+      double c = floatVal(varble(operand(4)));
+
+      varble(operand(1)) = makeFloat(fma(a, b, c));
+      PC += insSize;
+      continue;
+    }
     case sFDiv: {
       int32 insSize = 5;
       checkAlloc(FloatCellCount);

@@ -70,21 +70,22 @@ typedef enum {
     sFAdd = 59,
     sFSub = 60,
     sFMul = 61,
-    sFDiv = 62,
-    sFMod = 63,
-    sFAbs = 64,
-    sFEq = 65,
-    sFLt = 66,
-    sFGe = 67,
-    sAlloc = 68,
-    sClosure = 69,
-    sFiber = 70,
-    sSuspend = 71,
-    sResume = 72,
-    sUnderflow = 73,
-    sLine = 74,
-    sBind = 75,
-    sdBug = 76,
+    sFMAdd = 62,
+    sFDiv = 63,
+    sFMod = 64,
+    sFAbs = 65,
+    sFEq = 66,
+    sFLt = 67,
+    sFGe = 68,
+    sAlloc = 69,
+    sClosure = 70,
+    sFiber = 71,
+    sSuspend = 72,
+    sResume = 73,
+    sUnderflow = 74,
+    sLine = 75,
+    sBind = 76,
+    sdBug = 77,
 
   sInval,
   maxCode = sInval
@@ -153,6 +154,7 @@ static char *ssaOpNames[] = {
       "FAdd",
       "FSub",
       "FMul",
+      "FMAdd",
       "FDiv",
       "FMod",
       "FAbs",
@@ -170,7 +172,7 @@ static char *ssaOpNames[] = {
       "dBug"};
 
 #ifndef OPCODE_SIGNATURE
-#define OPCODE_SIGNATURE 836839437073422988
+#define OPCODE_SIGNATURE 742229180509187566
 #endif
 
 typedef enum {

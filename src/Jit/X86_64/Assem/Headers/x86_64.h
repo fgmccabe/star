@@ -350,6 +350,9 @@ void subsd_(FlexOp dst, FlexOp src, assemCtxPo ctx);
 void mulsd_(FlexOp dst, FlexOp src, assemCtxPo ctx);
 #define mulsd(dst, src) mulsd_((dst), (src), ctx)
 
+void vfmadd213sd_(FlexOp dst, FlexOp src1, FlexOp src2, assemCtxPo ctx);
+#define vfmadd213sd(dst, src1, src2) vfmadd213sd_((dst), (src1), (src2), ctx)
+
 void divsd_(FlexOp dst, FlexOp src, assemCtxPo ctx);
 #define divsd(dst, src) divsd_((dst), (src), ctx)
 

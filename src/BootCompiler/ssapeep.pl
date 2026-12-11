@@ -123,6 +123,9 @@ vrRead(Vr,iFSub(_,_,Vr)).
 vrRead(Vr,iFSub(_,Vr,_)).
 vrRead(Vr,iFMul(_,_,Vr)).
 vrRead(Vr,iFMul(_,Vr,_)).
+vrRead(Vr,iFMAdd(_,_,_,Vr)).
+vrRead(Vr,iFMAdd(_,_,Vr,_)).
+vrRead(Vr,iFMAdd(_,Vr,_,_)).
 vrRead(Vr,iFDiv(_,_,_,Vr)).
 vrRead(Vr,iFDiv(_,_,Vr,_)).
 vrRead(Vr,iFDiv(Vr,_,_,_)).
@@ -203,6 +206,7 @@ vrWrite(Vr,iIAbs(Vr,_)).
 vrWrite(Vr,iFAdd(Vr,_,_)).
 vrWrite(Vr,iFSub(Vr,_,_)).
 vrWrite(Vr,iFMul(Vr,_,_)).
+vrWrite(Vr,iFMAdd(Vr,_,_,_)).
 vrWrite(Vr,iFDiv(_,Vr,_,_)).
 vrWrite(Vr,iFMod(_,Vr,_,_)).
 vrWrite(Vr,iFbs(Vr,_)).
@@ -323,6 +327,20 @@ peep([iResult(Lb,Vrs)|_],Lbls,[iResult(LLb,Vrs)]) :-
 %%   peep([I1/*,iMv(Src,Tgt)*/|Ins],Lbls,Inx).
 peep([iMv(Int,Src),iMv(Tgt,Int)|Ins],Lbls,Inx) :-
   peep([iMv(Int,Src),iMv(Tgt,Src)|Ins],Lbls,Inx). % The extra var may now be removed
+peep([iFMul(T,A,B),iFAdd(R,T,C)|Ins],Lbls,[iFMul(T,A,B)|Inx]) :-!,
+  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
+peep([iFMul(T,A,B),iFAdd(R,C,T)|Ins],Lbls,[iFMul(T,A,B)|Inx]) :-!,
+  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
+peep([iFMul(T,A,B),iMC(C,L),iFAdd(R,T,C)|Ins],Lbls,[iFMul(T,A,B),iMC(C,L)|Inx]) :-
+  C\=A, C\=B, C\=T,!,
+  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
+peep([iFMul(T,A,B),iMC(C,L),iFAdd(R,C,T)|Ins],Lbls,[iFMul(T,A,B),iMC(C,L)|Inx]) :-
+  C\=A, C\=B, C\=T,!,
+  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
+peep([iFMul(T,A,B),iLine(Lc),iFAdd(R,T,C)|Ins],Lbls,[iFMul(T,A,B),iLine(Lc)|Inx]) :-!,
+  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
+peep([iFMul(T,A,B),iLine(Lc),iFAdd(R,C,T)|Ins],Lbls,[iFMul(T,A,B),iLine(Lc)|Inx]) :-!,
+  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
 peep([iCall(Lb,Args),iRSP(Rslt),iRet(Rslt)|_],_Lbls,[iTCall(Lb,Args)]).
 peep([iOCall(Vr,Args),iRSP(Rslt),iRet(Rslt)|_],_Lbls,[iTOCall(Vr,Args)]).
 peep([iCont(Lb)|_],_Lbls,[iCont(Lb)]) :-!.

@@ -48,6 +48,10 @@ ValueReturn s__flt_times(enginePo P, termPo l, termPo r) {
   return normalReturn(makeFloat(lhs*rhs));
 }
 
+ValueReturn s__flt_fma(enginePo P, termPo a, termPo b, termPo c) {
+  return normalReturn(makeFloat(fma(floatVal(a), floatVal(b), floatVal(c))));
+}
+
 ValueReturn s__flt_div(enginePo P, termPo l, termPo r) {
   double numer = floatVal(l);
   double denom = floatVal(r);

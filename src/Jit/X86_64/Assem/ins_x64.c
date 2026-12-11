@@ -1023,6 +1023,31 @@ void mulsd_(FlexOp dst, FlexOp src, assemCtxPo ctx) {
   sse_op_(0xF2, MULSD_x_xm, REX, dst, src, ctx);
 }
 
+// VEX.LIG.66.0F38.W1 A9 /r: dst = dst * src1 + src2
+void vfmadd213sd_(FlexOp dst, FlexOp src1, FlexOp src2, assemCtxPo ctx) {
+  check(dst.mode == Fp && src1.mode == Fp, "vfmadd213sd requires FP dst and src1");
+  uint8 r = (dst.op.fpReg >> 3) & 1u;
+  uint8 x = 0u;
+  uint8 b = 0u;
+  if (src2.mode == Fp) {
+    b = (src2.op.fpReg >> 3) & 1u;
+  } else if (src2.mode == Based) {
+    b = (src2.op.based.base >> 3) & 1u;
+  } else {
+    check(False, "invalid src2 mode for vfmadd213sd");
+  }
+  emitU8(ctx, 0xC4);
+  emitU8(ctx, (uint8)((((~r) & 1u) << 7) | (((~x) & 1u) << 6) | (((~b) & 1u) << 5) | 0x02u));
+  emitU8(ctx, (uint8)(0x80u | (((~src1.op.fpReg) & 0xFu) << 3) | 0x01u));
+  emitU8(ctx, VFMADD213SD_x_x_xm);
+  if (src2.mode == Fp) {
+    emitU8(ctx, encodeModRR((x64Reg)src2.op.fpReg, (x64Reg)dst.op.fpReg));
+  } else {
+    emitU8(ctx, encodeModRM((x64Reg)dst.op.fpReg, src2.op.based.base, src2.op.based.disp, isByte(src2.op.based.disp)));
+    emitDisp(ctx, src2.op.based.disp);
+  }
+}
+
 void divsd_(FlexOp dst, FlexOp src, assemCtxPo ctx) {
   sse_op_(0xF2, DIVSD_x_xm, REX, dst, src, ctx);
 }

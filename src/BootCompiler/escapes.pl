@@ -14,6 +14,7 @@ escapeType("_int_lg2",constrained(funType([type("integer")],type("integer")),rai
 escapeType("_flt_plus",funType([type("float"),type("float")],type("float"))).
 escapeType("_flt_minus",funType([type("float"),type("float")],type("float"))).
 escapeType("_flt_times",funType([type("float"),type("float")],type("float"))).
+escapeType("_flt_fma",funType([type("float"),type("float"),type("float")],type("float"))).
 escapeType("_flt_div",constrained(funType([type("float"),type("float")],type("float")),raises(type("errorCode")))).
 escapeType("_flt_mod",constrained(funType([type("float"),type("float")],type("float")),raises(type("errorCode")))).
 escapeType("_int_abs",funType([type("integer")],type("integer"))).
@@ -251,6 +252,7 @@ isEscape("_int_lg2").
 isEscape("_flt_plus").
 isEscape("_flt_minus").
 isEscape("_flt_times").
+isEscape("_flt_fma").
 isEscape("_flt_div").
 isEscape("_flt_mod").
 isEscape("_int_abs").

@@ -6,7 +6,6 @@ test.foriter{
   import star.finger.
   import star.heap.
   import star.json.
-  import star.statistics.
 
   -- Nested for loops breaking to both outer and inner labels.
   nestedDualBreak:(integer,integer,integer,integer) => integer.
@@ -365,15 +364,5 @@ test.foriter{
     JSum := 0.0;
     for .jNum(N) in JObj do { JSum := JSum! + N };
     assert JSum! == 60.0;
-
-    -- Statistics using iterate on cons, vect, range, and float
-    try{
-      assert average(([2, 4, 6, 8]:cons[integer])) == 5;
-      assert total(V) == 100;
-      assert total(1..<5) == 10;
-      assert total(([1.5, 2.5, 3.0]:cons[float])) == 7.0
-    } catch {
-      (_:exception) do { assert .false }
-    }
   }
 }

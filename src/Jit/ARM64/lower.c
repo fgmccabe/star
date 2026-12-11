@@ -1172,6 +1172,27 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
+    case sFMAdd: {
+      int32 insSize = 5;
+      int32 nextPc = pc + insSize;
+      FlexOp a = localFlex(state, pc, opand(2));
+      FlexOp b = localFlex(state, pc, opand(3));
+      FlexOp c = localFlex(state, pc, opand(4));
+      localVarPo dst = localTarget(state, pc, opand(1));
+
+      armReg r0 = isRegisterOp(a) ? a.reg : (loadRegister(state, X16, a), X16);
+      getFltVal(jit, r0, F0);
+      armReg r1 = isRegisterOp(b) ? b.reg : (loadRegister(state, X16, b), X16);
+      getFltVal(jit, r1, F1);
+      armReg r2 = isRegisterOp(c) ? c.reg : (loadRegister(state, X16, c), X16);
+      getFltVal(jit, r2, F2);
+
+      fmadd(F0, F0, F1, F2);
+      mkFloat(state, pc, nextPc, F0);
+      storeVar(state, pc, RG(RTV), dst);
+      pc += insSize;
+      continue;
+    }
     case sFDiv: {
       // L R --> L/R
       int32 insSize = 5;

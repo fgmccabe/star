@@ -1534,6 +1534,14 @@ void fdiv_(Precision p, fpReg Rd, fpReg Rn, fpReg Rm, assemCtxPo ctx) {
   encodeScalarOp(p, 0b000110, Rm, Rn, Rd, ctx);
 }
 
+void fmadd_(Precision p, fpReg Rd, fpReg Rn, fpReg Rm, fpReg Ra, assemCtxPo ctx) {
+  TRACE(outMsg(logFile,"fmadd %#R, %#R, %#R, %#R\n%_",Rd,Rn,Rm,Ra));
+  uint32 ins = ayt_bt(0b11111, 24) | two_bt(p, 22) | fiv_bt(Rm, 16) |
+    one_bt(0, 15) | fiv_bt(Ra, 10) |
+    fiv_bt(Rn, 5) | fiv_bt(Rd, 0);
+  emitU32(ctx, ins);
+}
+
 void fmsub_(Precision p, fpReg Rd, fpReg Rn, fpReg Rm, fpReg Ra, assemCtxPo ctx) {
   TRACE(outMsg(logFile,"fmsub %#R, %#R, %#R, %#R\n%_",Rd,Rn,Rm,Ra));
   uint32 ins = ayt_bt(0b11111, 24) | two_bt(p, 22) | fiv_bt(Rm, 16) |

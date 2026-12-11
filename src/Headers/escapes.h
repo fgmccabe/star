@@ -55,6 +55,7 @@ escape(_int_lg2,throws(int, int, ERR),"integer log2")
 escape(_flt_plus, func(flt flt, flt), "add two floats")
 escape(_flt_minus, func(flt flt, flt), "subtract two floats")
 escape(_flt_times, func(flt flt, flt), "multiply two floats")
+escape(_flt_fma, func(flt flt flt, flt), "fused multiply-add of three floats")
 escape(_flt_div, throws(flt flt, flt, ERR), "divide two floats")
 escape(_flt_mod, throws(flt flt, flt, ERR), "modulo remainder")
 

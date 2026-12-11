@@ -1003,6 +1003,27 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
       pc = nextPc;
       continue;
     }
+    case sFMAdd: {
+      int32 insSize = 5;
+      int32 nextPc = pc + insSize;
+      int32 tgtVr = operand(1);
+      int32 srcVr1 = operand(2);
+      int32 srcVr2 = operand(3);
+      int32 srcVr3 = operand(4);
+      if (!initedLocal(&ctx, srcVr1))
+        return verifyError(&ctx, ".%d: source var %d not inited", pc, srcVr1);
+      if (!initedLocal(&ctx, srcVr2))
+        return verifyError(&ctx, ".%d: source var %d not inited", pc, srcVr2);
+      if (!initedLocal(&ctx, srcVr3))
+        return verifyError(&ctx, ".%d: source var %d not inited", pc, srcVr3);
+
+      if (!validTarget(&ctx, tgtVr))
+        return verifyError(&ctx, "%d: result variable %d already inited", pc, tgtVr);
+
+      initLocal(&ctx, pc, tgtVr);
+      pc = nextPc;
+      continue;
+    }
     case sFDiv:
     case sFMod: {
       int32 insSize = 5;

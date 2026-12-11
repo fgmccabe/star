@@ -10,6 +10,7 @@ isIntrinsic("_int_mod",constrained(funType([type("integer"),type("integer")],typ
 isIntrinsic("_flt_plus",funType([type("float"),type("float")],type("float")),iFAdd,noThrow).  % add two floats
 isIntrinsic("_flt_minus",funType([type("float"),type("float")],type("float")),iFSub,noThrow).  % subtract two floats
 isIntrinsic("_flt_times",funType([type("float"),type("float")],type("float")),iFMul,noThrow).  % multiply two floats
+isIntrinsic("_flt_fma",funType([type("float"),type("float"),type("float")],type("float")),iFMAdd,noThrow).  % fused multiply-add of three floats
 isIntrinsic("_flt_div",constrained(funType([type("float"),type("float")],type("float")),raises(type("errorCode"))),iFDiv,throwing).  % divide two floats
 isIntrinsic("_flt_mod",constrained(funType([type("float"),type("float")],type("float")),raises(type("errorCode"))),iFMod,throwing).  % modulo remainder
 isIntrinsic("_int_abs",funType([type("integer")],type("integer")),iIAbs,noThrow).  % integer absolute value
