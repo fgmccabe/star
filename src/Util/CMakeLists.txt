@@ -56,6 +56,7 @@ set(HEADER_FILES
         Headers/arrayP.h
         Headers/ioP.h
         Headers/fileP.h
+        Headers/fltdtoaP.h
         Headers/formioP.h
         Headers/hostsP.h
         Headers/sockP.h
@@ -90,6 +91,7 @@ set(SOURCE_FILES
         cmdOptions.c
         editline.c
         file.c
+        fltdtoa.c
         formatted.c
         formin.c
         formout.c

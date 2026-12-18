@@ -1,7 +1,6 @@
 star.statistics{
   import star.
   import star.heap.
-  import star.sort.
 
   -- function that implemens one step of average
   meanStep:(float,(float,float,float))=>(float,float,float).
@@ -34,12 +33,82 @@ star.statistics{
       valis Hi+Lo
   }
 
+  -- One step of compensated Welford's algorithm for mean and M2
+  varianceStep:(float,(float,float,float,float,float))=>(float,float,float,float,float).
+  varianceStep(X,(N,MLo,MHi,M2Lo,M2Hi)) => valof{
+    try{
+      N1 = N+1.0;
+
+      -- delta1 = X - mu
+      (T1,E1) = two_sum(X,-MHi);
+      (D1Hi,D1Lo) = two_sum(T1,E1-MLo);
+
+      -- mu1 = mu + delta1 / N1
+      (QHi,QLo1) = two_div(D1Hi,N1);
+      QLo = QLo1 + D1Lo/N1;
+      (SHi,E2) = two_sum(MHi,QHi);
+      (MHi1,MLo1) = two_sum(SHi,MLo+E2+QLo);
+
+      -- delta2 = X - mu1
+      (T2,E3) = two_sum(X,-MHi1);
+      (D2Hi,D2Lo) = two_sum(T2,E3-MLo1);
+
+      -- M2 <- M2 + delta1 * delta2
+      (P1,PE) = two_prod(D1Hi,D2Hi);
+      PLo = _flt_fma(D1Hi,D2Lo,_flt_fma(D1Lo,D2Hi,PE));
+      (M2S,M2E) = two_sum(M2Hi,P1);
+      (M2Hi1,M2Lo1) = two_sum(M2S,M2Lo+M2E+PLo);
+
+      valis (N1,MLo1,MHi1,M2Lo1,M2Hi1)
+    } catch {
+      (_:exception) do unreachable
+    }
+  }
+
+  public variance:all c ~~ iter[c->>float], raises exception |= (c)=>float.
+  variance(C) => valof{
+    (N,_,_,M2Lo,M2Hi) = _iter(C,(0.0,0.0,0.0,0.0,0.0),varianceStep);
+    if _flt_lt(N,2.0) then
+      throw .exception("variance requires at least two elements")
+    else {
+      D = N-1.0;
+      (QHi,QLo1) = two_div(M2Hi,D);
+      V = QHi + (QLo1 + M2Lo/D);
+      valis (_flt_lt(V,0.0) ?? 0.0 || V)
+    }
+  }
+
+  public popVariance:all c ~~ iter[c->>float], raises exception |= (c)=>float.
+  popVariance(C) => valof{
+    (N,_,_,M2Lo,M2Hi) = _iter(C,(0.0,0.0,0.0,0.0,0.0),varianceStep);
+    if _flt_eq(N,0.0) then
+      throw .exception("cannot compute variance of empty collection")
+    else {
+      (QHi,QLo1) = two_div(M2Hi,N);
+      V = QHi + (QLo1 + M2Lo/N);
+      valis (_flt_lt(V,0.0) ?? 0.0 || V)
+    }
+  }
+
+  public stddev:all c ~~ iter[c->>float], raises exception |= (c)=>float.
+  stddev(C) => sqrt(variance(C)).
+
+  public popStddev:all c ~~ iter[c->>float], raises exception |= (c)=>float.
+  popStddev(C) => sqrt(popVariance(C)).
+
   -- Compute sum + error, Knuth/Moller TwoSum
   two_sum:(float,float)=>(float,float).
   two_sum(A,B) => valof{
     S = A+B;
     V = S-A;
     valis (S,(A - (S - V)) + (B - V))
+  }
+
+  -- Compute product + error using FMA
+  two_prod:(float,float)=>(float,float).
+  two_prod(A,B) => valof{
+    P = A * B;
+    valis (P,_flt_fma(A,B,-P))
   }
 
   two_div:raises exception |= (float,float) => (float,float).
@@ -64,76 +133,71 @@ star.statistics{
   }
 
   public minimum:all c,e ~~ comp[e], reducing[c->>e] |= (c) => e.
-  minimum(S) => reduceLeft((A,B)=>(A>B??A||B),S).
+  minimum(S) => reduceLeft((A,B)=>(A<B??A||B),S).
 
   public maximum:all c,e ~~ comp[e], reducing[c->>e] |= (c) => e.
   maximum(S) => reduceLeft((A,B)=>(A>B??A||B),S).
 
-  public median:all c,e ~~ comp[e], arith[e], stream[c->>e], sequence[c->>e], indexed[c->>integer,e],coercion[integer,e], measure[c->>integer], raises exception |= (c) => e.
-  median(S) => valof{
-    SS = sort(S, (<));
-    Sz = size(S);
-    if Sz>0 then{
-      Hf = Sz/2;
-      if isOdd(Sz) then
-	valis ?SS[Hf]
-      else
-      valis (?SS[Hf]+?SS[Hf+1])/(2::e)
-    } else
-    throw .exception("median requires at least one element")
+  leq:(float,float)=>boolean.
+  leq(A,B) => A=<B.
+
+  -- One step of two-heap online median: Lo stores -X (max-heap), Hi stores X (min-heap)
+  medianStep:(float,(option[float],integer,heap[float],integer,heap[float]))=>(option[float],integer,heap[float],integer,heap[float]).
+  medianStep(X,(Nan,LoSz,Lo,HiSz,Hi)) where ~_flt_eq(X,X) => (.some(X),LoSz+1,Lo,HiSz,Hi).
+  medianStep(X,(.some(N),LoSz,Lo,HiSz,Hi)) => (.some(N),LoSz,Lo,HiSz,Hi).
+  medianStep(X,(.none,0,Lo,0,Hi)) => (.none,1,[-X,..Lo],0,Hi).
+  medianStep(X,(.none,LoSz,Lo,HiSz,Hi)) where .some(NegMax) .= findMin(Lo) => valof{
+    LoMax = -NegMax;
+    if LoSz == HiSz then {
+      if X =< LoMax then
+        valis (.none,LoSz+1,[-X,..Lo],HiSz,Hi)
+      else {
+        Hi1 = [X,..Hi];
+        if [HMin,..Hi2] .= Hi1 then
+          valis (.none,LoSz+1,[-HMin,..Lo],HiSz,Hi2)
+        else
+          unreachable
+      }
+    } else {
+      if X =< LoMax then {
+        Lo1 = [-X,..Lo];
+        if [NegM,..Lo2] .= Lo1 then
+          valis (.none,LoSz,Lo2,HiSz+1,[-NegM,..Hi])
+        else
+          unreachable
+      } else
+        valis (.none,LoSz,Lo,HiSz+1,[X,..Hi])
+    }
   }
 
-  public variance: all c,e ~~ arith[e], stream[c->>e], measure[c->>integer] |= (c) => e throws exception.
-
-  isOdd:(integer)=>boolean.
-  isOdd(X) => X.&.1==1.
+  public median:all c ~~ iter[c->>float], raises exception |= (c) => float.
+  median(C) => valof{
+    (NanOpt,LoSz,Lo,HiSz,Hi) = _iter(C,(.none,0,.h([]),0,.h([])),medianStep);
+    if .some(Nan) .= NanOpt then
+      valis Nan
+    else if LoSz == 0 then
+      throw .exception("median requires at least one element")
+    else if .some(NegLo) .= findMin(Lo) then {
+      LoMax = -NegLo;
+      if LoSz > HiSz then
+        valis LoMax
+      else if .some(HiMin) .= findMin(Hi) then {
+        if _flt_eq(LoMax,HiMin) then
+          valis LoMax
+        else if _flt_eq(LoMax,smallest) || _flt_eq(HiMin,largest) then
+          valis (LoMax + HiMin) / 2.0
+        else if _flt_lt(LoMax,0.0) == _flt_lt(HiMin,0.0) then
+          valis LoMax + (HiMin - LoMax) / 2.0
+        else
+          valis (LoMax + HiMin) / 2.0
+      } else
+        unreachable
+    } else
+      unreachable
+  }
 
 /*
 
-  type varianceState of t=>variance {
-    averageOfSquares : averageState of t.
-    average : averageState of t.
-    count : integer.
-  } or emptyvariance.
-
-  implementation WindowedFun over varianceState of t determines (t, float) where coercion over (t, float) 'n arithmetic over t=>{
-    getResult=>getRes.
-    validResult=>validRes.
-    addElement=>addElt.
-    removeElement=>removeElt.
-  } using {
-    getRes(emptyvariance)=>0.0.
-    getRes(variance{averageOfSquares=aos.average=a.count=c})=>let {
-      aRes=>getResult(a).
-    } in (getResult(aos) - (aRes * aRes)) * ((c::float) / ((c::float) - 1.0)).
-    validRes(emptyvariance)=>false.
-    validRes(variance{count=1})=>false.
-    validRes(variance{average=a.averageOfSquares=aos})=>validResult(a) and validResult(aos).
-    addElt(elt, emptyvariance)=>variance{averageOfSquares=addElement(elt * elt, emptyaverage).average=addElement(elt, emptyaverage).count=1}.
-    addElt(elt, variance{average=a.averageOfSquares=aos.count=c})=>variance{average=addElement(elt, a).averageOfSquares=addElement(elt * elt, aos).count=c + 1}.
-    removeElt(elt, emptyvariance)=>emptyvariance.
-    removeElt(elt, variance{average=a.averageOfSquares=aos.count=c})=>variance{average=removeElement(elt, a).averageOfSquares=removeElement(elt * elt, aos).count=c - 1}.
-  }
-
-  type stdDevState of t=>stdDev {
-    vari : varianceState of t.
-  } or emptystdDev.
-
-  implementation WindowedFun over stdDevState of t determines (t, float) where coercion over (t, float) 'n arithmetic over t=>{
-    getResult=>getRes.
-    validResult=>validRes.
-    addElement=>addElt.
-    removeElement=>removeElt.
-  } using {
-    getRes(emptystdDev)=>0.0.
-    getRes(stdDev{vari=v})=>sqrt(getResult(v)).
-    validRes(emptystdDev)=>false.
-    validRes(stdDev{vari=v})=>validResult(v).
-    addElt(elt, emptystdDev)=>stdDev{vari=addElement(elt, emptyvariance)}.
-    addElt(elt, stdDev{vari=v})=>stdDev{vari=addElement(elt, v)}.
-    removeElt(elt, emptystdDev)=>emptystdDev.
-    removeElt(elt, stdDev{vari=v})=>stdDev{vari=removeElement(elt, v)}.
-  }
 
   type forecastState of (t, t)=>foreCast {
     count : integer.

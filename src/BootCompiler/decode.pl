@@ -58,7 +58,12 @@ decTerms(Count,[D|M]) --> { Count>0}, decodeTerm(D), { C is Count-1}, decTerms(C
 decInt(Ix) --> ['-'], digits(0,N), {Ix is (-N)}.
 decInt(Ix) --> digits(0,Ix).
 
-decFloat(Dx) --> decodeText(Txt), { number_string(Dx,Txt)}.
+decFloat(Dx) --> decodeText(Txt), { decFloatStr(Txt,Dx) }.
+
+decFloatStr("Infinity",Dx) :- !, Dx is inf.
+decFloatStr("-Infinity",Dx) :- !, Dx is -inf.
+decFloatStr("NaN",Dx) :- !, Dx is nan.
+decFloatStr(Txt,Dx) :- number_string(Dx,Txt).
 
 decodeText(Txt) --> [C], collectQuoted(C,Chrs),{ string_chars(Txt,Chrs)}.
 

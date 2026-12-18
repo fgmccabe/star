@@ -685,7 +685,7 @@ star.compiler.gencode{
   caseHash:(cExp)=>integer.
   caseHash(E) => case E in {
     | .cVar(_,_) => 0
-    | .cInt(_,Ix) => Ix
+    | .cInt(_,Ix) => hash(Ix)
     | .cBig(_,Bx) => hash(Bx)
     | .cFlt(_,Dx) => hash(Dx)
     | .cChar(_,Cx) => hash(Cx)

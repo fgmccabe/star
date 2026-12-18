@@ -42,11 +42,8 @@ termPo cellCopy(builtinClassPo cl, termPo dst, termPo src) {
 
 retCode cellScan(termHelper helper, void *c, termPo o) {
   cellPo cell = C_CELL(o);
-
-  if(cell->content!=Null)
-    return helper(&cell->content, c);
-
-  return Ok;
+  assert(cell->content != Null);
+  return helper(&cell->content, c);
 }
 
 termPo cellFinalizer(builtinClassPo class, termPo o) {
@@ -92,6 +89,7 @@ cellPo C_CELL(termPo t) {
 }
 
 cellPo newCell(termPo content) {
+  assert(content != Null);
   int root = gcAddRoot((ptrPo) (&content));
   cellPo cell = (cellPo) allocateObject(cellIndex, CellCellCount);
   cell->content = content;
@@ -104,6 +102,7 @@ termPo getCell(cellPo cell) {
 }
 
 termPo setCell(cellPo cell, termPo e) {
+  assert(e != Null);
   cell->content = e;
   recordTermUpdate((termPo)cell);
   return (termPo) cell;

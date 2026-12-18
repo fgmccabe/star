@@ -90,6 +90,8 @@ ValueReturn s__time2date(enginePo P, termPo t) {
 
   struct tm* now = localtime(&when);
   normalPo dte = allocateTpl(DATE_LEN);
+  for (int32 ix = 0; ix < DATE_LEN; ix++)
+    setArg(dte, ix, makeInteger(0));
   int root = gcAddRoot((ptrPo)&dte);
 
   double sec;
@@ -129,6 +131,8 @@ ValueReturn s__time2utc(enginePo P, termPo t) {
 
   struct tm* now = gmtime(&when);
   normalPo dte = allocateTpl( DATE_LEN);
+  for (int32 ix = 0; ix < DATE_LEN; ix++)
+    setArg(dte, ix, makeInteger(0));
   int root = gcAddRoot((ptrPo)&dte);
 
   double sec;

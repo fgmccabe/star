@@ -32,7 +32,8 @@ extern int32 floatIndex;
 typedef enum {
   ptrTg = 0,
   intTg = 1,
-  chrTg = 2
+  chrTg = 2,
+  fltTg = 3
 } PtrTag;
 
 static inline PtrTag pointerTag(termPo t) {
@@ -50,6 +51,8 @@ static inline integer ptrPayload(termPo t) {
   case intTg:
   case chrTg:
     return (((integer)t) >> 2l);
+  case fltTg:
+    return (integer)t;
   }
 }
 
@@ -63,7 +66,8 @@ static inline termPo checkLblIndex(termPo obj, int32 index) {
 }
 
 static inline logical hasIndex(termPo t, int32 index) {
-  return t->lblIndex == index;
+  assert(t != Null);
+  return isPointer(t) && t->lblIndex == index;
 }
 
 retCode dispTerm(ioPo out, termPo t, integer precision, integer depth, logical alt);

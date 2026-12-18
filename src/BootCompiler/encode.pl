@@ -46,6 +46,12 @@ encodeInt(K,[D|O],O) :- K>=0 , K=<10, digit(K,D).
 encodeInt(N,O,Ox) :- N1 is N div 10, encodeInt(N1,O,[D|Ox]), K is N mod 10, digit(K,D).
 
 encodeFloat(F,C,Cx) :-
+  float_class(F,infinite), !,
+  (F < 0 -> appStr("'-Infinity'",C,Cx) ; appStr("'Infinity'",C,Cx)).
+encodeFloat(F,C,Cx) :-
+  float_class(F,nan), !,
+  appStr("'NaN'",C,Cx).
+encodeFloat(F,C,Cx) :-
   swritef(S,"'%d'",[F]),
   appStr(S,C,Cx).
 

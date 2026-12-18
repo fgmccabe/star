@@ -49,21 +49,74 @@ void breakOut(codeGenPo state, int32 nextPc, blockPo tgt) {
 
 retCode getIntVal(jitCompPo jit, armReg rg) {
   assemCtxPo ctx = assemCtx(jit);
+  codeLblPo boxedLbl = newLabel(ctx);
+  codeLblPo doneLbl = newLabel(ctx);
+
+  tbz(rg, 0, boxedLbl);
   asr(rg, rg, IM(2));
+  b(doneLbl);
+
+  bind(boxedLbl);
+  ldr(rg, OF(rg, OffsetOf(IntegerRecord, ix)));
+
+  bind(doneLbl);
   return Ok;
 }
 
-retCode mkIntVal(jitCompPo jit, armReg rg) {
-  assemCtxPo ctx = assemCtx(jit);
-  lsl(rg, rg, IM(2));
-  orr(rg, rg, IM(intTg));
-  return Ok;
+void mkIntVal(codeGenPo state, int32 pc, int32 livePc, armReg rg) {
+  assemCtxPo ctx = assemCtx(state->jit);
+  assert(rg == X16 || rg == X17);
+  armReg tmp = (rg == X16) ? X17 : X16;
+  codeLblPo boxLbl = newLabel(ctx);
+  codeLblPo doneLbl = newLabel(ctx);
+
+  lsl(tmp, rg, IM(2));
+  cmp(rg, AS(tmp, 2));
+  bne(boxLbl);
+  orr(rg, tmp, IM(intTg));
+  b(doneLbl);
+
+  bind(boxLbl);
+  SaveFrameState(state);
+  invokeIntrinsic(state, pc, livePc, (runtimeFn)makeBoxedInteger, 1, (FlexOp[]){RG(rg)}, False, 1,
+                  (FlexOp[]){RG(rg)});
+  RestoreFrameStateMerge(state);
+
+  bind(doneLbl);
 }
 
 void getFltVal(jitCompPo jit, armReg rg, fpReg tgt) {
   assemCtxPo ctx = assemCtx(jit);
+  armReg tmp = (rg == X16) ? X17 : X16;
+  codeLblPo boxedLbl = newLabel(ctx);
+  codeLblPo lowExpLbl = newLabel(ctx);
+  codeLblPo zeroLbl = newLabel(ctx);
+  codeLblPo doneLbl = newLabel(ctx);
 
+  tbz(rg, 0, boxedLbl);
+  tbz(rg, 2, lowExpLbl);
+  eor(tmp, rg, IM(fltTg));
+  ror(tmp, tmp, IM(4));
+  fmov(FP(tgt), RG(tmp));
+  b(doneLbl);
+
+  bind(lowExpLbl);
+  lsr(tmp, rg, IM(4));
+  cbz(tmp, zeroLbl);
+  ror(tmp, rg, IM(4));
+  fmov(FP(tgt), RG(tmp));
+  b(doneLbl);
+
+  bind(zeroLbl);
+  and(tmp, rg, IM(8));
+  lsl(tmp, tmp, IM(60));
+  fmov(FP(tgt), RG(tmp));
+  b(doneLbl);
+
+  bind(boxedLbl);
   fldr(tgt, OF(rg, OffsetOf(FloatRecord, dx)));
+
+  bind(doneLbl);
 }
 
 armReg findARegister(codeGenPo state, int32 pc) {
@@ -110,7 +163,11 @@ static int32 varOffset(localVarPo var, codeGenPo state, int32 pc) {
 
   if (isRegisterOp(var->src)) {
     varDescPo desc = var->desc;
-    return var->stkOff = desc->varNo >= 0 ? desc->varNo : nextStkOff(state, pc);
+    if (desc->varNo >= 0) {
+      state->voided[state->argMark + desc->varNo] = False;
+      return var->stkOff = desc->varNo;
+    }
+    return var->stkOff = nextStkOff(state, pc);
   }
   else
     return var->stkOff;
@@ -378,6 +435,13 @@ void saveFrameState(codeGenPo state, LocalVar* locals, logical* voided, register
 void restoreFrameState(codeGenPo state, LocalVar* locals, logical* voided, registerMap regs) {
   memcpy(state->locals, locals, state->numLocals * sizeof(LocalVar));
   memcpy(state->voided, voided, state->numLocals * sizeof(logical));
+  state->jit->freeRegs = regs;
+}
+
+void restoreFrameStateMerge(codeGenPo state, LocalVar* locals, logical* voided, registerMap regs) {
+  memcpy(state->locals, locals, state->numLocals * sizeof(LocalVar));
+  for (int32 ix = 0; ix < state->numLocals; ix++)
+    state->voided[ix] = voided[ix] && state->voided[ix];
   state->jit->freeRegs = regs;
 }
 

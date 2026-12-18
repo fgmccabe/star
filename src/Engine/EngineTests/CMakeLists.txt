@@ -7,6 +7,8 @@ include_directories("../../Headers" "../Headers" "Headers")
 set(TEST_HEADER_FILES
         Headers/engineTests.h
         Headers/vectorTests.h
+        Headers/intTests.h
+        Headers/flonumTests.h
 )
 
 set(TEST_SOURCE_FILES
@@ -23,6 +25,8 @@ set(TEST_SOURCE_FILES
         ../code.c
         ../strings.c
         vectorTests.c
+        intTests.c
+        flonumTests.c
         dummyGc.c)
 
 add_executable(engineTest EXCLUDE_FROM_ALL ${TEST_SOURCE_FILES} ${TEST_HEADER_FILES})

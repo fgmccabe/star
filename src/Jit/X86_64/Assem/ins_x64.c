@@ -980,6 +980,14 @@ void shl_(x64Op dst, x64Op src, assemCtxPo ctx) {
   shift_(4, dst, src, ctx);
 }
 
+void rol_(x64Op dst, x64Op src, assemCtxPo ctx) {
+  shift_(0, dst, src, ctx);
+}
+
+void ror_(x64Op dst, x64Op src, assemCtxPo ctx) {
+  shift_(1, dst, src, ctx);
+}
+
 static void sse_op_(uint8 prefix, uint8 opcode, uint8 rex_base, FlexOp dst, FlexOp src, assemCtxPo ctx) {
   if (prefix != 0) {
     emitU8(ctx, prefix);

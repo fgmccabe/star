@@ -9,6 +9,7 @@
 #include "constants.h"
 #include "char.h"
 #include <math.h>
+#include <stdint.h>
 
 #include "abort.h"
 #include "analyse.h"
@@ -265,9 +266,9 @@ ValueReturn run(enginePo P) {
         PC += insSize;
       }
       else {
-        integer token = integerVal(varble(tok));
+        termPo tokTerm = varble(tok);
         saveRegisters();
-        termPo caught = findAndUnwindTry(P, token, res.value);
+        termPo caught = findAndUnwindTry(P, tokTerm, res.value);
         restoreRegisters();
         RSLT = caught;
       }
@@ -454,10 +455,10 @@ ValueReturn run(enginePo P) {
       continue;
     }
     case sThrow: {
-      integer token = integerVal(varble(operand(1)));
+      termPo tokTerm = varble(operand(1));
       termPo value = varble(operand(2));
       saveRegisters();
-      RSLT = findAndUnwindTry(P, token, value);
+      RSLT = findAndUnwindTry(P, tokTerm, value);
       restoreRegisters();
       assert(SP<=ARGS);
       continue;
@@ -515,7 +516,21 @@ ValueReturn run(enginePo P) {
       breakBlock(2); // Jump out of the right block
       continue;
     }
-    case sCInt:
+    case sCInt: {
+      int32 insSize = 4;
+      termPo lt = getConstant(operand(1));
+      termPo tx = varble(operand(3));
+
+      if (lt != tx && !(isPointer(lt) && hasIndex(tx, integerIndex) &&
+                        boxedIntVal(lt) == boxedIntVal(tx))) {
+        breakBlock(2);
+        continue;
+      }
+      else {
+        PC += insSize;
+        continue;
+      }
+    }
     case sCChar: {
       int32 insSize = 4;
       termPo lt = getConstant(operand(1));
@@ -692,8 +707,7 @@ ValueReturn run(enginePo P) {
       integer Lhs = integerVal(varble(operand(2)));
       integer Rhs = integerVal(varble(operand(3)));
 
-      termPo Rs = makeInteger(Lhs + Rhs);
-      varble(operand(1)) = Rs;
+      evalMakeInteger(varble(operand(1)), (integer)((uinteger)Lhs + (uinteger)Rhs));
       PC += insSize;
       continue;
     }
@@ -702,8 +716,7 @@ ValueReturn run(enginePo P) {
       integer Lhs = integerVal(varble(operand(2)));
       integer Rhs = integerVal(varble(operand(3)));
 
-      termPo Rs = makeInteger(Lhs - Rhs);
-      varble(operand(1)) = Rs;
+      evalMakeInteger(varble(operand(1)), (integer)((uinteger)Lhs - (uinteger)Rhs));
       PC += insSize;
       continue;
     }
@@ -712,8 +725,7 @@ ValueReturn run(enginePo P) {
       integer Lhs = integerVal(varble(operand(2)));
       integer Rhs = integerVal(varble(operand(3)));
 
-      termPo Rs = makeInteger(Lhs * Rhs);
-      varble(operand(1)) = Rs;
+      evalMakeInteger(varble(operand(1)), (integer)((uinteger)Lhs * (uinteger)Rhs));
       PC += insSize;
       continue;
     }
@@ -723,14 +735,15 @@ ValueReturn run(enginePo P) {
       integer Rhs = integerVal(varble(operand(4)));
 
       if (Rhs == 0) {
-        integer token = integerVal(varble(operand(1)));
+        termPo tokTerm = varble(operand(1));
         saveRegisters();
-        RSLT = findAndUnwindTry(P, token, divZero);
+        RSLT = findAndUnwindTry(P, tokTerm, divZero);
         restoreRegisters();
         continue;
       }
       else {
-        varble(operand(2)) = makeInteger(Lhs / Rhs);
+        integer res = (Lhs == INT64_MIN && Rhs == -1) ? INT64_MIN : Lhs / Rhs;
+        evalMakeInteger(varble(operand(2)), res);
       }
       PC += insSize;
       continue;
@@ -741,14 +754,15 @@ ValueReturn run(enginePo P) {
       integer Rhs = integerVal(varble(operand(4)));
 
       if (Rhs == 0) {
-        integer token = integerVal(varble(operand(1)));
+        termPo tokTerm = varble(operand(1));
         saveRegisters();
-        RSLT = findAndUnwindTry(P, token, divZero);
+        RSLT = findAndUnwindTry(P, tokTerm, divZero);
         restoreRegisters();
         continue;
       }
       else {
-        varble(operand(2)) = makeInteger(Lhs % Rhs);
+        integer res = (Lhs == INT64_MIN && Rhs == -1) ? 0 : Lhs % Rhs;
+        evalMakeInteger(varble(operand(2)), res);
       }
       PC += insSize;
       continue;
@@ -756,7 +770,10 @@ ValueReturn run(enginePo P) {
     case sIAbs: {
       int32 insSize = 3;
       integer Lhs = integerVal(varble(operand(2)));
-      varble(operand(1)) = (Lhs < 0 ? makeInteger(-Lhs) : varble(operand(2)));
+      if (Lhs < 0)
+        evalMakeInteger(varble(operand(1)), (integer)(-(uinteger)Lhs));
+      else
+        varble(operand(1)) = varble(operand(2));
       PC += insSize;
       continue;
     }
@@ -819,7 +836,7 @@ ValueReturn run(enginePo P) {
       integer Lhs = integerVal(varble(operand(2)));
       integer Rhs = integerVal(varble(operand(3)));
 
-      varble(operand(1)) = makeInteger((integer)((uinteger)Lhs & (uinteger)Rhs));
+      evalMakeInteger(varble(operand(1)), (integer)((uinteger)Lhs & (uinteger)Rhs));
       PC += insSize;
       continue;
     }
@@ -828,7 +845,7 @@ ValueReturn run(enginePo P) {
       integer Lhs = integerVal(varble(operand(2)));
       integer Rhs = integerVal(varble(operand(3)));
 
-      varble(operand(1)) = makeInteger((integer)((uinteger)Lhs | (uinteger)Rhs));
+      evalMakeInteger(varble(operand(1)), (integer)((uinteger)Lhs | (uinteger)Rhs));
       PC += insSize;
       continue;
     }
@@ -837,34 +854,34 @@ ValueReturn run(enginePo P) {
       integer Lhs = integerVal(varble(operand(2)));
       integer Rhs = integerVal(varble(operand(3)));
 
-      varble(operand(1)) = makeInteger((integer)((uinteger)Lhs ^ (uinteger)Rhs));
+      evalMakeInteger(varble(operand(1)), (integer)((uinteger)Lhs ^ (uinteger)Rhs));
       PC += insSize;
       continue;
     }
     case sBLsl: {
       int32 insSize = 4;
       integer Lhs = integerVal(varble(operand(2)));
-      integer Rhs = integerVal(varble(operand(3)));
+      uinteger Rhs = (uinteger)integerVal(varble(operand(3))) & 63u;
 
-      varble(operand(1)) = makeInteger((integer)((uinteger)Lhs << (uinteger)Rhs));
+      evalMakeInteger(varble(operand(1)), (integer)((uinteger)Lhs << Rhs));
       PC += insSize;
       continue;
     }
     case sBLsr: {
       int32 insSize = 4;
       integer Lhs = integerVal(varble(operand(2)));
-      integer Rhs = integerVal(varble(operand(3)));
+      uinteger Rhs = (uinteger)integerVal(varble(operand(3))) & 63u;
 
-      varble(operand(1)) = makeInteger((integer)((uinteger)Lhs >> (uinteger)Rhs));
+      evalMakeInteger(varble(operand(1)), (integer)((uinteger)Lhs >> Rhs));
       PC += insSize;
       continue;
     }
     case sBAsr: {
       int32 insSize = 4;
       integer Lhs = integerVal(varble(operand(2)));
-      integer Rhs = integerVal(varble(operand(3)));
+      uinteger Rhs = (uinteger)integerVal(varble(operand(3))) & 63u;
 
-      varble(operand(1)) = makeInteger(Lhs >> Rhs);
+      evalMakeInteger(varble(operand(1)), Lhs >> Rhs);
       PC += insSize;
       continue;
     }
@@ -872,102 +889,88 @@ ValueReturn run(enginePo P) {
       int32 insSize = 3;
       integer Rhs = integerVal(varble(operand(2)));
 
-      varble(operand(1)) = makeInteger((integer)~(uinteger)Rhs);
+      evalMakeInteger(varble(operand(1)), (integer)~(uinteger)Rhs);
       PC += insSize;
       continue;
     }
     case sFAdd: {
       int32 insSize = 4;
-      checkAlloc(FloatCellCount);
-
       double Lhs = floatVal(varble(operand(2)));
       double Rhs = floatVal(varble(operand(3)));
 
-      varble(operand(1)) = makeFloat(Lhs + Rhs);
+      evalMakeFloat(varble(operand(1)), Lhs + Rhs);
       PC += insSize;
       continue;
     }
     case sFSub: {
       int32 insSize = 4;
-      checkAlloc(FloatCellCount);
-
       double Lhs = floatVal(varble(operand(2)));
       double Rhs = floatVal(varble(operand(3)));
 
-      varble(operand(1)) = makeFloat(Lhs - Rhs);
+      evalMakeFloat(varble(operand(1)), Lhs - Rhs);
       PC += insSize;
       continue;
     }
     case sFMul: {
       int32 insSize = 4;
-      checkAlloc(FloatCellCount);
-
       double Lhs = floatVal(varble(operand(2)));
       double Rhs = floatVal(varble(operand(3)));
 
-      varble(operand(1)) = makeFloat(Lhs * Rhs);
+      evalMakeFloat(varble(operand(1)), Lhs * Rhs);
       PC += insSize;
       continue;
     }
     case sFMAdd: {
       int32 insSize = 5;
-      checkAlloc(FloatCellCount);
-
       double a = floatVal(varble(operand(2)));
       double b = floatVal(varble(operand(3)));
       double c = floatVal(varble(operand(4)));
 
-      varble(operand(1)) = makeFloat(fma(a, b, c));
+      evalMakeFloat(varble(operand(1)), fma(a, b, c));
       PC += insSize;
       continue;
     }
     case sFDiv: {
       int32 insSize = 5;
-      checkAlloc(FloatCellCount);
-
       double Lhs = floatVal(varble(operand(3)));
       double Rhs = floatVal(varble(operand(4)));
 
       if (Rhs == 0) {
-        integer token = integerVal(varble(operand(1)));
+        termPo tokTerm = varble(operand(1));
         saveRegisters();
-        RSLT = findAndUnwindTry(P, token, divZero);
+        RSLT = findAndUnwindTry(P, tokTerm, divZero);
         restoreRegisters();
         continue;
       }
       else {
-        varble(operand(2)) = makeFloat(Lhs / Rhs);
+        evalMakeFloat(varble(operand(2)), Lhs / Rhs);
       }
       PC += insSize;
       continue;
     }
     case sFMod: {
       int32 insSize = 5;
-      checkAlloc(FloatCellCount);
-
       double Lhs = floatVal(varble(operand(3)));
       double Rhs = floatVal(varble(operand(4)));
 
       if (Rhs == 0) {
-        integer token = integerVal(varble(operand(1)));
+        termPo tokTerm = varble(operand(1));
         saveRegisters();
-        RSLT = findAndUnwindTry(P, token, divZero);
+        RSLT = findAndUnwindTry(P, tokTerm, divZero);
         restoreRegisters();
         continue;
       }
       else {
-        varble(operand(2)) = makeFloat(fmod(Lhs, Rhs));
+        evalMakeFloat(varble(operand(2)), fmod(Lhs, Rhs));
       }
       PC += insSize;
       continue;
     }
     case sFAbs: {
       int32 insSize = 3;
-      checkAlloc(FloatCellCount);
-
       double Rhs = floatVal(varble(operand(2)));
 
-      varble(operand(1)) = makeFloat(Rhs < 0.0 ? -Rhs : Rhs);
+      evalMakeFloat(varble(operand(1)), fabs(Rhs));
       PC += insSize;
       continue;
     }

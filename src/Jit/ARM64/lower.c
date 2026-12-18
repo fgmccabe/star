@@ -60,19 +60,20 @@ typedef void (*fpBinOpFn)(Precision p, fpReg Rd, fpReg Rn, fpReg Rm, assemCtxPo 
 
 static void mulFlex_(uint1 w, armReg Rd, armReg Rn, FlexOp S2, assemCtxPo ctx);
 
-static void binaryIntOp(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rightOx,
+static void binaryIntOp(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx,
                         aluBinOpFn op);
+static void binaryIntAddSub(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx,
+                            logical isSub);
 
 typedef enum {
   tagNone,   // AND, OR: tag bits combine to intTg on their own
-  tagSubOne, // ADD: tagged sum has tag value 2*intTg; subtract intTg to correct
-  tagAddOne, // SUB: tagged difference has tag value 0; add intTg to correct
   tagOrOne   // XOR: tag bits cancel to 0; or intTg back in
 } tagFixup;
 
-static void binaryIntOpTagged(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rightOx,
-                              aluBinOpFn op, tagFixup fixup);
+static void binaryIntBitwise(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx,
+                             aluBinOpFn op, tagFixup fixup);
 static void binaryIntCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rightOx, armCond cond);
+static void binaryCharCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rightOx, armCond cond);
 static void binaryFloatOp(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx,
                           fpBinOpFn op);
 static void binaryFloatCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rightOx, armCond cond);
@@ -460,7 +461,9 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       ldr(X16, OF(PR, OffsetOf(EngineRecord, tryCount)));
       add(X17, X16, IM(1));
       str(X17, OF(PR, OffsetOf(EngineRecord, tryCount)));
-      mkIntVal(jit, X16);
+      // TryFrame tokens must stay tagged (bit 0 = 1) to distinguish from CallFrame.
+      lsl(X16, X16, IM(2));
+      orr(X16, X16, IM(intTg));
       str(X16, OF(FP, OffsetOf(TryFrame, token)));
 
       str(FP, OF(STK, OffsetOf(StackRecord, tryFp)));
@@ -704,24 +707,48 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
-    case sCInt:
+    case sCInt: {
+      int32 insSize = 4;
+      FlexOp vl = localFlex(state, pc, opand(3));
+      int32 key = opand(1);
+      termPo lt = getConstant(key);
+      blockPo tgt = targetBlock(block, pc + opand(2), sBlock);
+
+      loadRegister(state, X16, vl);
+      if (pointerTag(lt) == intTg) {
+        integer lit = (integer)lt;
+        if (is12bit(lit))
+          cmp(X16, IM(lit));
+        else {
+          mov(X17, IM(lit));
+          cmp(X16, RG(X17));
+        }
+        bne(breakLabel(tgt));
+      }
+      else {
+        tst(X16, IM(0b11));
+        bne(breakLabel(tgt));
+        ldr(X16, OF(X16, OffsetOf(IntegerRecord, ix)));
+        mov(X17, IM(integerVal(lt)));
+        cmp(X16, RG(X17));
+        bne(breakLabel(tgt));
+      }
+      pc += insSize;
+      continue;
+    }
     case sCChar: {
       int32 insSize = 4;
-      armReg tmp = findARegister(state, pc);
       FlexOp vl = localFlex(state, pc, opand(3));
-      loadRegister(state, tmp, vl);
+      loadRegister(state, X16, vl);
       int32 key = opand(1);
 
       integer lit = (integer)getConstant(key);
       if (is12bit(lit))
-        cmp(tmp, IM(lit));
+        cmp(X16, IM(lit));
       else {
-        armReg litReg = findFreeReg(jit);
-        loadConstant(jit, key, litReg);
-        cmp(tmp, RG(litReg));
-        releaseReg(jit, litReg);
+        loadConstant(jit, key, X17);
+        cmp(X16, RG(X17));
       }
-      releaseReg(jit, tmp);
       blockPo tgt = targetBlock(block, pc + opand(2), sBlock);
       bne(breakLabel(tgt));
       pc += insSize;
@@ -978,21 +1005,21 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     case sIAdd: {
       // L R --> L+R
       int32 insSize = 4;
-      binaryIntOpTagged(state, pc, opand(1), opand(2), opand(3), add_, tagSubOne);
+      binaryIntAddSub(state, pc, pc + insSize, opand(1), opand(2), opand(3), False);
       pc += insSize;
       continue;
     }
     case sISub: {
       // L R --> L-R
       int32 insSize = 4;
-      binaryIntOpTagged(state, pc, opand(1), opand(2), opand(3), sub_, tagAddOne);
+      binaryIntAddSub(state, pc, pc + insSize, opand(1), opand(2), opand(3), True);
       pc += insSize;
       continue;
     }
     case sIMul: {
       // L R --> L*R
       int32 insSize = 4;
-      binaryIntOp(state, pc, opand(1), opand(2), opand(3), mulFlex_);
+      binaryIntOp(state, pc, pc + insSize, opand(1), opand(2), opand(3), mulFlex_);
       pc += insSize;
       continue;
     }
@@ -1012,7 +1039,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       loadRegister(state, X17, left);
       getIntVal(jit, X17);
       sdiv(X17, X17, X16);
-      mkIntVal(jit, X17);
+      mkIntVal(state, pc, pc + insSize, X17);
       localVarPo dst = localTarget(state, pc, opand(2));
       storeVar(state, pc, RG(X17), dst);
       pc += insSize;
@@ -1046,7 +1073,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
         ldp(X0, XZR, PSX(SP, 16));
       }
 
-      mkIntVal(jit, X17);
+      mkIntVal(state, pc, pc + insSize, X17);
       localVarPo dst = localTarget(state, pc, opand(2));
       storeVar(state, pc, RG(X17), dst);
       pc += insSize;
@@ -1057,17 +1084,46 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 insSize = 3;
       FlexOp left = localFlex(state, pc, opand(2));
       localVarPo dst = localTarget(state, pc, opand(1));
+      codeLblPo boxedLbl = newLabel(ctx);
+      codeLblPo ovfLbl = newLabel(ctx);
+      codeLblPo boxLbl = newLabel(ctx);
+      codeLblPo doneLbl = newLabel(ctx);
 
       loadRegister(state, X16, left);
-      sub(X17, X16, IM(2));
+      tbz(X16, 0, boxedLbl);
       cmp(X16, IM(0));
-      csneg(X16, X16, X17, GE);
+      bge(doneLbl);
+      mov(X17, IM(2));
+      subs(X17, X17, RG(X16));
+      bvs(ovfLbl);
+      mov(X16, RG(X17));
+      b(doneLbl);
 
+      bind(ovfLbl);
+      asr(X16, X16, IM(2));
+      neg(X16, X16, LSL, 0);
+      b(boxLbl);
+
+      bind(boxedLbl);
+      ldr(X17, OF(X16, OffsetOf(IntegerRecord, ix)));
+      cmp(X17, IM(0));
+      bge(doneLbl);
+      neg(X16, X17, LSL, 0);
+
+      bind(boxLbl);
+      mkIntVal(state, pc, pc + insSize, X16);
+
+      bind(doneLbl);
       storeVar(state, pc, RG(X16), dst);
       pc += insSize;
       continue;
     }
-    case sCEq:
+    case sCEq: {
+      int32 insSize = 4;
+      binaryCharCompare(state, pc, opand(1), opand(2), opand(3), EQ);
+      pc += insSize;
+      continue;
+    }
     case sIEq: {
       // L R --> L==R
       int32 insSize = 4;
@@ -1075,7 +1131,12 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
-    case sCLt:
+    case sCLt: {
+      int32 insSize = 4;
+      binaryCharCompare(state, pc, opand(1), opand(2), opand(3), LT);
+      pc += insSize;
+      continue;
+    }
     case sILt: {
       // L R --> L<R
       int32 insSize = 4;
@@ -1083,7 +1144,12 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
-    case sCGe:
+    case sCGe: {
+      int32 insSize = 4;
+      binaryCharCompare(state, pc, opand(1), opand(2), opand(3), GE);
+      pc += insSize;
+      continue;
+    }
     case sIGe: {
       // L R --> L>=R
       int32 insSize = 4;
@@ -1094,42 +1160,42 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
     case sBAnd: {
       // L R --> L&R
       int32 insSize = 4;
-      binaryIntOpTagged(state, pc, opand(1), opand(2), opand(3), and_, tagNone);
+      binaryIntBitwise(state, pc, pc + insSize, opand(1), opand(2), opand(3), and_, tagNone);
       pc += insSize;
       continue;
     }
     case sBOr: {
       // L R --> L|R
       int32 insSize = 4;
-      binaryIntOpTagged(state, pc, opand(1), opand(2), opand(3), orr_, tagNone);
+      binaryIntBitwise(state, pc, pc + insSize, opand(1), opand(2), opand(3), orr_, tagNone);
       pc += insSize;
       continue;
     }
     case sBXor: {
       // L R --> L^R
       int32 insSize = 4;
-      binaryIntOpTagged(state, pc, opand(1), opand(2), opand(3), eor_, tagOrOne);
+      binaryIntBitwise(state, pc, pc + insSize, opand(1), opand(2), opand(3), eor_, tagOrOne);
       pc += insSize;
       continue;
     }
     case sBLsl: {
       // L R --> L<<R
       int32 insSize = 4;
-      binaryIntOp(state, pc, opand(1), opand(2), opand(3), lsl_);
+      binaryIntOp(state, pc, pc + insSize, opand(1), opand(2), opand(3), lsl_);
       pc += insSize;
       continue;
     }
     case sBLsr: {
       // L R --> L>>R
       int32 insSize = 4;
-      binaryIntOp(state, pc, opand(1), opand(2), opand(3), lsr_);
+      binaryIntOp(state, pc, pc + insSize, opand(1), opand(2), opand(3), lsr_);
       pc += insSize;
       continue;
     }
     case sBAsr: {
       // L R --> L>>>R
       int32 insSize = 4;
-      binaryIntOp(state, pc, opand(1), opand(2), opand(3), asr_);
+      binaryIntOp(state, pc, pc + insSize, opand(1), opand(2), opand(3), asr_);
       pc += insSize;
       continue;
     }
@@ -1138,12 +1204,22 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       int32 insSize = 3;
       FlexOp left = localFlex(state, pc, opand(2));
       localVarPo dst = localTarget(state, pc, opand(1));
+      codeLblPo slowLbl = newLabel(ctx);
+      codeLblPo doneLbl = newLabel(ctx);
 
       loadRegister(state, X16, left);
+      tbz(X16, 0, slowLbl);
       // NOT(4v+1) = -4v-2; subtract 1 to get tagged(~v) = -4v-3.
       mvn(X16, X16, LSL, 0);
       sub(X16, X16, IM(1));
+      b(doneLbl);
 
+      bind(slowLbl);
+      ldr(X16, OF(X16, OffsetOf(IntegerRecord, ix)));
+      mvn(X16, X16, LSL, 0);
+      mkIntVal(state, pc, pc + insSize, X16);
+
+      bind(doneLbl);
       storeVar(state, pc, RG(X16), dst);
       pc += insSize;
       continue;
@@ -1189,7 +1265,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
 
       fmadd(F0, F0, F1, F2);
       mkFloat(state, pc, nextPc, F0);
-      storeVar(state, pc, RG(RTV), dst);
+      storeVar(state, pc, RG(X16), dst);
       pc += insSize;
       continue;
     }
@@ -1201,9 +1277,8 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       FlexOp right = localFlex(state, pc, opand(4));
 
       armReg dividend = isRegisterOp(left) ? left.reg : (loadRegister(state, X16, left), X16);
-      armReg divisor = isRegisterOp(right) ? right.reg : (loadRegister(state, X17, right), X17);
-
       getFltVal(jit, dividend, F0);
+      armReg divisor = isRegisterOp(right) ? right.reg : (loadRegister(state, X16, right), X16);
       getFltVal(jit, divisor, F1);
 
       fmov(FP(F2), RG(XZR));
@@ -1216,7 +1291,7 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       fdiv(F0, F0, F1);
       mkFloat(state, pc, nextPc, F0);
       localVarPo dst = localTarget(state, pc, opand(2));
-      storeVar(state, pc, RG(RTV), dst);
+      storeVar(state, pc, RG(X16), dst);
       pc += insSize;
       continue;
     }
@@ -1255,11 +1330,9 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       getFltVal(jit, a1, F0);
 
       fabs(F0, F0);
-      verifyState(state, pc);
       mkFloat(state, pc, nextPc, F0);
-      verifyState(state, pc);
       localVarPo dst = localTarget(state, pc, opand(1));
-      storeVar(state, pc, RG(RTV), dst);
+      storeVar(state, pc, RG(X16), dst);
       pc = nextPc;
       continue;
     }
@@ -1614,7 +1687,7 @@ static void mulFlex_(uint1 w, armReg Rd, armReg Rn, FlexOp S2, assemCtxPo ctx) {
 }
 
 // Shared shape for sIMul/sBLsl/sBLsr/sBAsr (uses X16/X17 so zero freeRegs are needed).
-void binaryIntOp(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rightOx, aluBinOpFn op) {
+void binaryIntOp(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx, aluBinOpFn op) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
   FlexOp left = localFlex(state, pc, leftOx);
@@ -1628,43 +1701,92 @@ void binaryIntOp(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rig
 
   op(1, X16, X16, RG(X17), ctx);
 
-  mkIntVal(jit, X16);
+  mkIntVal(state, pc, nextPc, X16);
   storeVar(state, pc, RG(X16), dst);
 }
 
-// Shared shape for sIAdd/sISub/sBAnd/sBOr/sBXor (uses X16/X17 so zero freeRegs are needed).
-void binaryIntOpTagged(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rightOx,
-                       aluBinOpFn op, tagFixup fixup) {
+// Fast tagged add/sub with overflow and boxed-operand fallback (uses X16/X17 only).
+void binaryIntAddSub(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx,
+                     logical isSub) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
   FlexOp left = localFlex(state, pc, leftOx);
   FlexOp right = localFlex(state, pc, rightOx);
   localVarPo dst = localTarget(state, pc, dstOx);
+  codeLblPo slowLbl = newLabel(ctx);
+  codeLblPo doneLbl = newLabel(ctx);
 
   armReg a1 = isRegisterOp(left) ? left.reg : (loadRegister(state, X16, left), X16);
   armReg a2 = isRegisterOp(right) ? right.reg : (loadRegister(state, X17, right), X17);
 
-  op(1, X16, a1, RG(a2), ctx);
+  tbz(a1, 0, slowLbl);
+  tbz(a2, 0, slowLbl);
 
-  switch (fixup) {
-  case tagSubOne:
-    sub(X16, X16, IM(intTg));
-    break;
-  case tagAddOne:
-    add(X16, X16, IM(intTg));
-    break;
-  case tagOrOne:
+  if (isSub) {
+    subs(X16, a1, RG(a2));
+    bvs(slowLbl);
     orr(X16, X16, IM(intTg));
-    break;
-  case tagNone:
-    break;
   }
+  else {
+    sub(X16, a1, IM(intTg));
+    adds(X16, X16, RG(a2));
+    bvs(slowLbl);
+  }
+  b(doneLbl);
 
+  bind(slowLbl);
+  loadRegister(state, X16, left);
+  loadRegister(state, X17, right);
+  getIntVal(jit, X16);
+  getIntVal(jit, X17);
+  if (isSub)
+    sub(X16, X16, RG(X17));
+  else
+    add(X16, X16, RG(X17));
+  mkIntVal(state, pc, nextPc, X16);
+
+  bind(doneLbl);
   storeVar(state, pc, RG(X16), dst);
 }
 
-// Shared shape for sCEq/sIEq, sCLt/sILt, sCGe/sIGe
-void binaryIntCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rightOx, armCond cond) {
+// Fast tagged AND/OR/XOR with boxed-operand fallback (uses X16/X17 only).
+void binaryIntBitwise(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx,
+                      aluBinOpFn op, tagFixup fixup) {
+  jitCompPo jit = state->jit;
+  assemCtxPo ctx = assemCtx(jit);
+  FlexOp left = localFlex(state, pc, leftOx);
+  FlexOp right = localFlex(state, pc, rightOx);
+  localVarPo dst = localTarget(state, pc, dstOx);
+  codeLblPo slowLbl = newLabel(ctx);
+  codeLblPo doneLbl = newLabel(ctx);
+
+  armReg a1 = isRegisterOp(left) ? left.reg : (loadRegister(state, X16, left), X16);
+  armReg a2 = isRegisterOp(right) ? right.reg : (loadRegister(state, X17, right), X17);
+
+  tbz(a1, 0, slowLbl);
+  tbz(a2, 0, slowLbl);
+
+  op(1, X16, a1, RG(a2), ctx);
+  if (fixup == tagOrOne)
+    orr(X16, X16, IM(intTg));
+  b(doneLbl);
+
+  bind(slowLbl);
+  if (a1 != X16)
+    loadRegister(state, X16, left);
+  if (a2 != X17)
+    loadRegister(state, X17, right);
+  getIntVal(jit, X16);
+  getIntVal(jit, X17);
+  op(1, X16, X16, RG(X17), ctx);
+  mkIntVal(state, pc, nextPc, X16);
+
+  bind(doneLbl);
+  storeVar(state, pc, RG(X16), dst);
+}
+
+// Shared shape for sCEq/sCLt/sCGe (characters are always tagged).
+void binaryCharCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rightOx, armCond cond) {
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
   FlexOp left = localFlex(state, pc, leftOx);
@@ -1682,8 +1804,41 @@ void binaryIntCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int3
   storeVar(state, pc, RG(X16), dst);
 }
 
-// Shared shape for sFAdd/sFSub/sFMul: load both operands as floats, apply the FP op, box
-// result. Uses X16/X17 so zero freeRegs are needed.
+// Shared shape for sIEq/sILt/sIGe (tagged fast path + boxed fallback).
+void binaryIntCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, int32 rightOx, armCond cond) {
+  jitCompPo jit = state->jit;
+  assemCtxPo ctx = assemCtx(jit);
+  FlexOp left = localFlex(state, pc, leftOx);
+  FlexOp right = localFlex(state, pc, rightOx);
+  localVarPo dst = localTarget(state, pc, dstOx);
+  codeLblPo slowLbl = newLabel(ctx);
+  codeLblPo selLbl = newLabel(ctx);
+
+  armReg a1 = isRegisterOp(left) ? left.reg : (loadRegister(state, X16, left), X16);
+  armReg a2 = isRegisterOp(right) ? right.reg : (loadRegister(state, X17, right), X17);
+  tbz(a1, 0, slowLbl);
+  tbz(a2, 0, slowLbl);
+  cmp(a1, RG(a2));
+  b(selLbl);
+
+  bind(slowLbl);
+  if (a1 != X16)
+    loadRegister(state, X16, left);
+  if (a2 != X17)
+    loadRegister(state, X17, right);
+  getIntVal(jit, X16);
+  getIntVal(jit, X17);
+  cmp(X16, RG(X17));
+
+  bind(selLbl);
+  loadConstant(jit, trueIndex, X16);
+  loadConstant(jit, falseIndex, X17);
+  csel(X16, X16, X17, cond);
+
+  storeVar(state, pc, RG(X16), dst);
+}
+
+// Shared shape for sFAdd/sFSub/sFMul: unbox both operands sequentially, apply FP op, tag/box into X16.
 void binaryFloatOp(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 leftOx, int32 rightOx,
                    fpBinOpFn op) {
   jitCompPo jit = state->jit;
@@ -1692,13 +1847,12 @@ void binaryFloatOp(codeGenPo state, int32 pc, int32 nextPc, int32 dstOx, int32 l
   localVarPo dst = localTarget(state, pc, dstOx);
 
   armReg a1 = isRegisterOp(left) ? left.reg : (loadRegister(state, X16, left), X16);
-  armReg a2 = isRegisterOp(right) ? right.reg : (loadRegister(state, X17, right), X17);
-
   getFltVal(jit, a1, F0);
+  armReg a2 = isRegisterOp(right) ? right.reg : (loadRegister(state, X16, right), X16);
   getFltVal(jit, a2, F1);
   op(Double, F0, F0, F1, assemCtx(jit));
   mkFloat(state, pc, nextPc, F0);
-  storeVar(state, pc, RG(RTV), dst);
+  storeVar(state, pc, RG(X16), dst);
 }
 
 // Shared shape for sFEq/sFLt/sFGe
@@ -1710,9 +1864,8 @@ void binaryFloatCompare(codeGenPo state, int32 pc, int32 dstOx, int32 leftOx, in
   localVarPo dst = localTarget(state, pc, dstOx);
 
   armReg a1 = isRegisterOp(left) ? left.reg : (loadRegister(state, X16, left), X16);
-  armReg a2 = isRegisterOp(right) ? right.reg : (loadRegister(state, X17, right), X17);
-
   getFltVal(jit, a1, F0);
+  armReg a2 = isRegisterOp(right) ? right.reg : (loadRegister(state, X16, right), X16);
   getFltVal(jit, a2, F1);
   fcmp(F0, F1);
 
@@ -1741,12 +1894,45 @@ void allocBinary(codeGenPo state, int32 pc, int32 livePc, int32 index, localVarP
                   }, True, 1, (FlexOp[]){RG(RTV)});
 }
 
+// Tag small floats as flonums (fltTg) in X16, falling back to makeBoxedFloatBits.
 void mkFloat(codeGenPo state, int32 pc, int32 livePc, fpReg dx) {
   assemCtxPo ctx = assemCtx(state->jit);
-  stpf(dx, F1, PRX(SP,-16));
-  allocSmallStruct(state, pc, livePc, floatIndex, FloatCellCount);
-  ldpf(dx, F1, PSX(SP,16));
-  fstr(dx, OF(RTV,OffsetOf(FloatRecord,dx)));
+  codeLblPo zeroLbl = newLabel(ctx);
+  codeLblPo tagLbl = newLabel(ctx);
+  codeLblPo boxLbl = newLabel(ctx);
+  codeLblPo doneLbl = newLabel(ctx);
+
+  fmov(RG(X16), FP(dx));
+  lsl(X17, X16, IM(1));
+  cbz(X17, zeroLbl);
+
+  ror(X17, X16, IM(60));
+  and(X16, X17, IM(7));
+  sub(X16, X16, IM(3));
+  cmp(X16, IM(1));
+  bhi(boxLbl);
+
+  tbnz(X17, 2, tagLbl);
+  lsr(X16, X17, IM(4));
+  cbz(X16, boxLbl);
+
+  bind(tagLbl);
+  orr(X16, X17, IM(fltTg));
+  b(doneLbl);
+
+  bind(zeroLbl);
+  lsr(X16, X16, IM(60));
+  orr(X16, X16, IM(fltTg));
+  b(doneLbl);
+
+  bind(boxLbl);
+  ror(X16, X17, IM(4));
+  SaveFrameState(state);
+  invokeIntrinsic(state, pc, livePc, (runtimeFn)makeBoxedFloatBits, 1, (FlexOp[]){RG(X16)}, False, 1,
+                  (FlexOp[]){RG(X16)});
+  RestoreFrameStateMerge(state);
+
+  bind(doneLbl);
 }
 
 void pushFrme(codeGenPo state, int32 pc, int32 argOffset, armReg tmp) {

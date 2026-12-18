@@ -52,7 +52,7 @@ stackPo spinupStack(enginePo P, logical execJit, integer size);
 
 // Push/unwind a token-identified try-frame interleaved on P->stk.
 integer pushTryFrame(enginePo P, ssaInsPo catchPc);
-termPo findAndUnwindTry(enginePo P, integer token, termPo value);
+termPo findAndUnwindTry(enginePo P, termPo tokTerm, termPo value);
 termPo jitUnwindTry(enginePo P, termPo tokTerm, termPo value);
 
 // Pop every try-frame down to and including the one carrying this tagged token.

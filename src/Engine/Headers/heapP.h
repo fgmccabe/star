@@ -65,9 +65,10 @@ extern long maxHeapSize;  // Maximum permitted size of heap
 void createHeap(long cellCount);
 
 logical isHeapRef(termPo t);
+logical isNewRef(termPo t);
 
 static inline logical isOldRef(termPo t) {
-  return t >= heap.old && t < heap.oldLimit;
+  return isPointer(t) && t >= heap.old && t < heap.oldLimit;
 }
 
 void recordTermUpdate(termPo t);
@@ -97,7 +98,9 @@ void verifyHeap(void);
 termPo markPtr(gcSupportPo G, ptrPo p);
 
 static inline logical inHeap(const termPo x) {
-  return (logical)((x >= heap.base && x < heap.curr) || (x >= heap.old && x < heap.oldLimit));
+  return (logical)(isPointer(x) &&
+		   ((x >= heap.base && x < heap.curr) ||
+		    (x >= heap.old && x < heap.oldLimit)));
 }
 
 retCode scanTerm(ptrPo p, termHelper helper, void* cl);

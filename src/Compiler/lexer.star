@@ -33,25 +33,11 @@ star.compiler.lexer{
       (Nxt,.some(.tok(makeLoc(St0,Nxt),.intTok(ChC::integer)))).
     numericTok(`b`,St1) => valof{
       (Nxt,.some(Bg)) = readNatural(St1,[]);
-      valis (Nxt,.some(.tok(makeLoc(St0,Nx),.bigTok(asBig(Bg)))))
+      valis (Nxt,.some(.tok(makeLoc(St0,Nxt),.bigTok(asBig(Bg)))))
     }.
     numericTok(_,_) default => readNumber(St0).
   } in numericTok(Ch,Nx).
-  nxxTok(`0`,St,St0) where (Nx,.some(Ch)).=nextChr(St) =>
-    case Ch in {
-    | `x` => valof{
-      (Nxt,.some(Hx)) = hexChars(Nx,0);
-      valis (Nxt,.some(.tok(makeLoc(St0,Nxt),.intTok(Hx))))
-    }
-    | `c` => valof{
-      (Nxt,.some(ChC)) = charRef(Nx);
-      valis (Nxt,.some(.tok(makeLoc(St0,Nxt),.intTok(ChC::integer))))
-    }
-    | `b` => valof{
-      (Nxt,.some(Bg)) = readNatural(Nx,[]);
-      valis (Nxt,.some(.tok(makeLoc(St0,Nx),.bigTok(asBig(Bg)))))
-    }
-    }.
+  nxxTok(`0`,St,St0) => (St,.some(.tok(makeLoc(St0,St),.intTok(0)))).
   nxxTok(`1`,_,St0) => readNumber(St0).
   nxxTok(`2`,_,St0) => readNumber(St0).
   nxxTok(`3`,_,St0) => readNumber(St0).
@@ -207,40 +193,48 @@ star.compiler.lexer{
   hexChars(St,Hx) => (St,.some(Hx)).
 
   readNumber:(tokenState) => (tokenState,option[token]).
-  readNumber(St) where (Nx,.some(Mn)) .= readNatural(St,[]) => readMore(Nx,St,asInt(Mn)).
+  readNumber(St) where (Nx,.some(Mn)) .= readNatural(St,[]) => readMore(Nx,St,Mn).
 
   readNatural:(tokenState,cons[char]) => (tokenState,option[string]).
   readNatural(St,Sf) where (Nx,.some(Dg)).=nextChr(St) && isDigit(Dg) =>
     readNatural(Nx,[Dg,..Sf]).
   readNatural(St,Sf) => (St,.some(reverse(Sf)::string)).
 
-  readInt:(tokenState) => (tokenState,option[integer]).
-  readInt(St) where Nx?=lookingAt(St,[`-`]) &&
-      (St1,.some(Nt)).=readNatural(Nx,[]) => (St1,.some(-asInt(Nt))).
-  readInt(St) where (NxSt,.some(N)) .= readNatural(St,[]) =>
-    (NxSt,.some(asInt(N))).
+  readExpDigits:(tokenState,integer) => (tokenState,integer).
+  readExpDigits(St,Acc) where (Nx,.some(Dg)) .= nextChr(St) && isDigit(Dg) =>
+    readExpDigits(Nx,(Acc < 1000000000 ?? Acc*10+digitVal(Dg) || Acc)).
+  readExpDigits(St,Acc) => (St,Acc).
 
-  readMore:(tokenState,tokenState,integer) => (tokenState,option[token]).
-  readMore(St,St0,Sf) where St1?=lookingAt(St,[`.`]) && Hd?=hedChar(St1) && isDigit(Hd) =>
-    readFraction(St1,St0,asFlt(Sf),0.1).
-  readMore(St,St0,Sf) => (St,.some(.tok(makeLoc(St0,St),.intTok(Sf)))).
+  readMore:(tokenState,tokenState,string) => (tokenState,option[token]).
+  readMore(St,St0,IntStr) where St1?=lookingAt(St,[`.`]) && Hd?=hedChar(St1) && isDigit(Hd) =>
+    readFraction(St1,St0,IntStr).
+  readMore(St,St0,IntStr) => (St,.some(.tok(makeLoc(St0,St),.intTok(asInt(IntStr))))).
 
-  readFraction:(tokenState,tokenState,float,float) => (tokenState,option[token]).
-  readFraction(St,St0,Sf,Scle) where (St1,.some(Hd)).=nextChr(St) && isDigit(Hd) =>
-    readFraction(St1,St0,Sf+asFlt(digitVal(Hd))*Scle,Scle*0.1).
-  readFraction(St,St0,Sf,_) where St1?=lookingAt(St,[`e`]) => readExponent(St1,St0,Sf).
-  readFraction(St,St0,Sf,_) => (St,.some(.tok(makeLoc(St0,St),.fltTok(Sf)))).
+  readFraction:(tokenState,tokenState,string) => (tokenState,option[token]).
+  readFraction(St,St0,IntStr) where (St1,.some(FracStr)) .= readNatural(St,[]) => valof{
+    (St2,Exp) = readExponent(St1);
+    Mant = asBig(IntStr++FracStr);
+    valis (St2,.some(.tok(makeLoc(St0,St2),.fltTok(decimalToFloat(Mant,Exp - size(FracStr))))))
+  }
 
-  readExponent:(tokenState,tokenState,float) => (tokenState,option[token]).
-  readExponent(St,St0,Mn) where (St1,.some(Ix)).=readInt(St) =>
-    (St1,.some(.tok(makeLoc(St0,St1),.fltTok(Mn*(10.0**asFlt(Ix)))))).
-  readExponent(St,St0,Mn) => (St,.some(.tok(makeLoc(St0,St),.fltTok(Mn)))).
+  readExponent:(tokenState) => (tokenState,integer).
+  readExponent(St) where St1 ?= lookingAt(St,[`e`]) => readExpSigned(St1,St).
+  readExponent(St) where St1 ?= lookingAt(St,[`E`]) => readExpSigned(St1,St).
+  readExponent(St) => (St,0).
+
+  readExpSigned:(tokenState,tokenState) => (tokenState,integer).
+  readExpSigned(St,StOrig) where St1 ?= lookingAt(St,[`-`]) && Hd ?= hedChar(St1) && isDigit(Hd) => valof{
+    (St2,Exp) = readExpDigits(St1,0);
+    valis (St2,-Exp)
+  }
+  readExpSigned(St,StOrig) where St1 ?= lookingAt(St,[`+`]) && Hd ?= hedChar(St1) && isDigit(Hd) =>
+    readExpDigits(St1,0).
+  readExpSigned(St,StOrig) where Hd ?= hedChar(St) && isDigit(Hd) =>
+    readExpDigits(St,0).
+  readExpSigned(_,StOrig) => (StOrig,0).
 
   asInt:(string)=>integer.
   asInt(Txt) => (try Txt::integer catch { (_:exception) => unreachable}).
-
-  asFlt:(integer)=>float.
-  asFlt(X) => (try X::float catch { (_:exception) => unreachable}).
 
   asBig:(string)=>bigint.
   asBig(X) => (try X::bigint catch { (_:exception) => unreachable}).

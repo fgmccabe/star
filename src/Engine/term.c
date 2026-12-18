@@ -12,6 +12,7 @@
 integer displayDepth = 2;
 
 logical hasBuiltinType(termPo t) {
+  assert(t != Null);
   switch (pointerTag(t)) {
   case ptrTg:
     return t->lblIndex < 0;
@@ -21,6 +22,7 @@ logical hasBuiltinType(termPo t) {
 }
 
 logical isNormalPo(termPo t) {
+  assert(t != Null);
   return pointerTag(t) == ptrTg && t->lblIndex >= 0;
 }
 
@@ -49,7 +51,7 @@ void setArg(normalPo term, int64 ix, termPo arg) {
 }
 
 logical isALabel(termPo t) {
-  return t->lblIndex == labelIndex;
+  return hasIndex(t, labelIndex);
 }
 
 retCode showTerm(ioPo f, void* data, long depth, long precision, logical alt) {
@@ -143,6 +145,7 @@ retCode showId(ioPo out, labelPo lbl, integer depth, integer prec, logical alt) 
 }
 
 logical sameTerm(termPo t1, termPo t2) {
+  assert(t1 != Null && t2 != Null);
   if (t1 == t2)
     return True;
 

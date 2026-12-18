@@ -22,8 +22,6 @@ integer numAllocated = 0;
 integer totalAllocated = 0;
 integer allocationHeaps[64];
 
-static inline logical isNewRef(termPo t);
-
 void initHeap(long heapSize) {
   if (heap.base == NULL) {
     createHeap(heapSize);
@@ -141,7 +139,7 @@ void recordTermUpdate(termPo t) {
 }
 
 logical hasCard(termPo t) {
-  if (t >= heap.old && t < heap.oldLimit) {
+  if (isPointer(t) && t >= heap.old && t < heap.oldLimit) {
     uint64 add = t - heap.old;
 
     return heap.cards[add >> CARDSHIFT] & (1ull << (add & CARDMASK));
@@ -151,11 +149,11 @@ logical hasCard(termPo t) {
 }
 
 logical isNewRef(termPo t) {
-  return t >= heap.start && t < heap.curr;
+  return isPointer(t) && t >= heap.start && t < heap.curr;
 }
 
 logical isHeapRef(termPo t) {
-  return t >= heap.base && t < heap.outerLimit;
+  return isPointer(t) && t >= heap.base && t < heap.outerLimit;
 }
 
 termPo allocateObject(int32 index, integer amnt) {

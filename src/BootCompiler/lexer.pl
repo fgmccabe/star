@@ -229,40 +229,35 @@ readMoreNumber(St0,St,NxSt,DCs,floatTok(FP,Lc)) :-
   nextSt(St,St1,'.'),
   hedChar(St1,Dg),
   isDigit(Dg,_),
-  chars_to_integer(DCs,D),
-  readFraction(St1,St2,D,0.1,Mant),
-  readExponent(St2,NxSt,Mant,FP),
+  readNat(St1,St2,FCs),
+  readExponentChars(St2,NxSt,ECs),
+  append(DCs,['.'|FCs],MCs),
+  append(MCs,ECs,AllCs),
+  catch(number_chars(FP,AllCs), error(syntax_error(float_overflow),_), FP is inf),
   makeLoc(St0,NxSt,Lc).
 readMoreNumber(St0,St,St,DCs,integerTok(Ix,Lc)) :-
   chars_to_integer(DCs,Ix),
   makeLoc(St0,St,Lc).
 
-readFraction(St,NxSt,SF,Fx,Fr) :-
-  nextSt(St,St1,Ch),
-  isDigit(Ch,D),
-  SF1 is SF+D*Fx,
-  Fx1 is Fx/10,
-  readFraction(St1,NxSt,SF1,Fx1,Fr).
-readFraction(St,St,Fr,_,Fr).
+readExponentChars(St,NxSt,['e'|SignAndDs]) :-
+  (nextSt(St,St1,'e') ; nextSt(St,St1,'E')),
+  readSignedExpChars(St1,NxSt,SignAndDs), !.
+readExponentChars(St,St,[]).
 
-readExponent(St,NxSt,M,FP) :-
-  nextSt(St,St1,'e'),
-  readDecimal(St1,NxSt,E),
-  FP is M*10**E.
-readExponent(St,St,M,M).
-
-readDecimal(St,NxSt,Ng) :-
+readSignedExpChars(St,NxSt,['-'|Ds]) :-
   nextSt(St,St1,'-'),
-  readNatural(St1,NxSt,0,N), Ng is -N.
-readDecimal(St,NxSt,N) :-
-  readNatural(St,NxSt,0,N).
-
-readNatural(St,NxSt,D,N) :-
-  nextSt(St,St1,Ch),
-  isDigit(Ch,Dx),
-  D1 is D*10+Dx,
-  readNatural(St1,NxSt,D1,N).
-readNatural(St,St,D,D).
+  hedChar(St1,Dg),
+  isDigit(Dg,_),
+  readNat(St1,NxSt,Ds).
+readSignedExpChars(St,NxSt,['+'|Ds]) :-
+  nextSt(St,St1,'+'),
+  hedChar(St1,Dg),
+  isDigit(Dg,_),
+  readNat(St1,NxSt,Ds).
+readSignedExpChars(St,NxSt,Ds) :-
+  hedChar(St,Dg),
+  isDigit(Dg,_),
+  readNat(St,NxSt,Ds).
 
 readHex(St,NxSt,SF,Hx) :-
   nextSt(St,St1,D),

@@ -15,12 +15,8 @@ There are three standard numeric types: `integer`, `bigint` and `float`.
 [#integerType]
 === Integer Type
 
-Integers are 62 bits in precision. However, there are also arbitrary
+Integers are 64 bits in precision. However, there are also arbitrary
 precision integers if needed.
-
-NOTE: The restriction to 62 bits facilitates improved space representation
-in the engine. If more precision is required, arbitrary precision
-arithmetic is a good choice.
 
 [#bigintType]
 === Arbitrary Precision Integers

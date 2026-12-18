@@ -5,6 +5,7 @@
 
 #include "io.h"
 #include "formioP.h"
+#include "fltdtoaP.h"
 #include "formatted.h"
 
 #include <float.h>    /* For fp conversion */
@@ -41,10 +42,10 @@ integer int2StrByBase(char* str, integer i, integer pos, uint16 base) {
   if (i < 0){
     str[pos++] = '-';
 
-    return natural2StrByBase(str, -i, pos, base);
+    return natural2StrByBase(str, -(uinteger)i, pos, base);
   }
   else
-    return natural2StrByBase(str, i, pos, base);
+    return natural2StrByBase(str, (uinteger)i, pos, base);
 }
 
 static integer natural2StrByBase(char* str, uinteger i, integer pos, uint16 base) {
@@ -62,14 +63,15 @@ retCode outInteger(ioPo f, integer i, uint16 base, integer width, integer precis
   char iBuff[128];
   retCode ret;
 
+  uinteger u = (uinteger)i;
   if (i >= 0 && sign)
     prefix = "+";
   else if (i < 0){
     prefix = "-";
-    i = -i;
+    u = -(uinteger)i;
   }
 
-  integer len = natural2StrByBase(iBuff, i, 0, base);
+  integer len = natural2StrByBase(iBuff, u, 0, base);
 
   ret = outUStr(f, prefix);
 
@@ -83,14 +85,15 @@ static retCode outOctal(ioPo f, integer i, integer width, integer precision, cod
                         logical left, char* prefix, logical sign, logical alt) {
   char iBuff[64];
 
+  uinteger u = (uinteger)i;
   if (i < 0){
-    i = -i;
+    u = -(uinteger)i;
     prefix = "-";
   }
   else if (i >= 0 && sign)
     prefix = "+";
 
-  integer len = natural2StrByBase(iBuff, i, 0, 8);
+  integer len = natural2StrByBase(iBuff, u, 0, 8);
 
   if (!left)
     pad = ' '; /* We dont put trailing zeroes */
@@ -125,77 +128,19 @@ static retCode outHex(ioPo f, long i, integer width, integer precision, codePoin
 
 /* Convert a floating point to decimal format */
 
-static const double bit_values[] = {
-  1.0E1, 1.0E2, 1.0E4, 1.0E8, 1.0E16, 1.0E32, 1.0E64, 1.0E128, 1.0E256
-};
-
 static int number2Str(double x, int precision, char* dec, long* exp) {
-  int exp2;
-  long exp10;
-  int len = 0;
-  char* digits = dec;
-
-  /*
-   *	We first deal with the special cases of zeroes, infinities and NaNs
-   */
-
   *exp = 0;
 
-  if (x == 0.0L)
-    return (int)strlen(strcpy(digits, "0"));
-  else if (x > DBL_MAX)
-    return (int)strlen(strcpy(digits, "Infinity"));
-  else{
-    frexp(x, &exp2); /* Get the scale of the number */
-
-    exp10 = (long)(exp2 * log10(FLT_RADIX)); /* Convert exponent to base10 exponent  */
-
-    {
-      /* Fast way of scaling number */
-      const double* p = bit_values;
-      long n = exp10;
-
-      if (n < 0){
-        /* We have a number smaller than 10 */
-        for (n = -n; n; p++, n >>= 1)
-          if (n & 1)
-            x *= *p;
-      }
-      else if (n > 0){
-        double f = 1.0;
-
-        for (; n; p++, n >>= 1)
-          if (n & 1)
-            f *= *p;
-        x /= f;
-      }
-    }
-
-    while (x >= 1.0L){
-      x *= 0.1;
-      ++exp10;
-    }
-
-    while (x < 0.1L){
-      x *= 10.0;
-      --exp10;
-    }
-
-    while (precision-- >= 0){
-      /* Go to one more than required precision */
-      double front;
-
-      x = modf((double)(x * 10.0L), &front); /* extract left-most digit */
-
-      *digits++ = hxDgit((int8)front);
-      len++;
-    }
-
-    *digits = '\0'; /* Terminate digit string */
-
-    *exp = exp10;
-    return len - 1; /* we generated an extra digit */
-  }
+  if (isnan(x))
+    return (int)strlen(strcpy(dec, "NaN"));
+  else if (isinf(x))
+    return (int)strlen(strcpy(dec, "Infinity"));
+  else if (x == 0.0)
+    return (int)strlen(strcpy(dec, "0"));
+  else if (precision <= 0)
+    return fltShortestDigits(x, dec, exp);
+  else
+    return fltRoundedDigits(x, precision, dec, exp);
 }
 
 static int countSignificants(const char* frmt, integer limit, const char* test) {
@@ -228,10 +173,14 @@ retCode formattedFloat(double dx, char* out, integer* endPos, integer outLen, co
     int beforePeriod = countSignificants(frmt, (integer)dotPos, (char*)"09 ");
     int afterPeriod = countSignificants(frmt, ePos >= 0 ? (integer)ePos : formatLen, "09 ");
     int precision = beforePeriod + afterPeriod;
-    char digits[MAXFILELEN];
+    char digits[1024];
     long exp10;
+    if (precision > (int)NumberOf(digits) - 1)
+      precision = (int)NumberOf(digits) - 1;
 
     int len = number2Str(dx, precision, digits, &exp10);
+    if (precision > len)
+      precision = len;
 
     exp10 -= beforePeriod;
 
@@ -252,7 +201,7 @@ retCode formattedFloat(double dx, char* out, integer* endPos, integer outLen, co
         expLn = int2StrByBase(expBf, exp10, 0, 10);
 
         *endPos = 0;
-        uniAppend(out, endPos, outLen, mnBf);
+        uniNAppend(out, endPos, outLen, mnBf, mnLn);
         appendCodePoint(out, endPos, outLen, (codePoint)frmt[ePos]);
         return uniNAppend(out, endPos, outLen, expBf, expLn);
       }
@@ -271,160 +220,181 @@ retCode formattedLong(integer ix, char* out, integer* endPos, integer outLen, co
     char digits[256];
     uint16 base = (uint16)(uniIndexOf(frmt, formatLen, 0, 'X') >= 0 ? 16 : 10);
     sign sign = positive;
+    uinteger ux = (uinteger)ix;
     if (ix < 0){
       sign = negative;
-      ix = -ix;
+      ux = -(uinteger)ix;
     }
-    integer len = natural2StrByBase(digits, ix, 0, base);
+    integer len = natural2StrByBase(digits, ux, 0, base);
 
     return formatDigits(sign, digits, len, len, frmt, formatLen, out, outLen, endPos);
   }
 }
 
 retCode formatDouble(char* out, integer outLen, double x, FloatDisplayMode displayMode, int precision, logical sign) {
-  char dec[DBL_DIG * 2]; /* buffer for the decimal mantissae */
+  char dec[1024];
   char* d = dec;
-  char buff[1024]; /* buffer to represent the number string */
+  char buff[1024];
   char* p = buff;
-  char* eP = &buff[NumberOf(buff) - 1]; /* end marker */
+  char* eP = &buff[NumberOf(buff) - 1];
 
-  long exp, len, sig;
+  long exp = 0, len = 0, sig = 0;
   char* prefix = "";
 
-  if (x < 0){
+  if (outLen <= 0)
+    return Error;
+
+  if (isnan(x)) {
+    uniCpy(out, outLen, "NaN");
+    return outLen < 4 ? Eof : Ok;
+  }
+
+  if (signbit(x)) {
     prefix = "-";
     x = -x;
+  } else if (sign) {
+    prefix = "+";
   }
-  else if (sign)
-    prefix = "+"; /* Is the number signed? */
 
-  len = sig = number2Str(x, DBL_DIG + 1, dec, &exp);
-
-  while (sig > 0 && dec[sig - 1] == '0')
-    sig--; /* chop off trailing zeroes */
-
-  if (uniIsLit(dec, "Infinity")){
-    uniCpy(out, outLen, dec);
-    return Ok;
-  }
-  else{
-    if (displayMode == general){
-      if (exp < -3 || (precision == 0 ? exp > DBL_DIG : exp > sig + 1))
-        displayMode = scientific;
-      else
-        displayMode = fractional;
-    }
-    switch (displayMode){
-    case scientific: {
-      *p++ = *d++; /* use scientific format */
-      len--;
-      sig--;
-      *p++ = '.';
-      if (precision > 0){
-        while (precision-- > 0)
-          if (len-- > 0)
-            *p++ = *d++;
-          else
-            *p++ = *d; /* trailing zero */
-      }
-      else if (precision == 0 && len >= 0){
-        if (sig > 0){
-          while (sig-- > 0)
-            *p++ = *d++;
-        }
-        else
-          *p++ = '0';
-      }
-      else /* ensure that we have the .0 trailing */
-        *p++ = '0';
-
-      *p++ = 'E'; /* Show exponent sign */
-      if (--exp < 0){
-        *p++ = '-';
-        exp = -exp;
-      }
-      p += natural2StrByBase(p, exp, 0, 10); /* Show exponent value -- adjusted for leading digit*/
-      *p = '\0';
-      break;
-    }
-    case fractional:
-    default:
-      if (exp <= 0){
-        /* Use fixed point format */
-        int prec = precision;
-
-        *p++ = '0';
-        *p++ = '.';
-
-        if (precision == 0)
-          while (p < eP && exp++ < 0)
-            *p++ = '0';
-        else
-          while (precision > 0 && p < eP && exp < 0){
-            *p++ = '0';
-            precision--;
-            exp++;
-          }
-
-        if (prec != 0){
-          while (p < eP && precision > 0){
-            if (len-- > 0)
-              *p++ = *d++;
-            else
-              *p++ = '0';
-            precision--;
-          }
-        }
-        else{
-          /* display all available digits */
-          if (sig > 0){
-            while (p < eP && sig-- > 0)
-              *p++ = *d++;
-          }
-          else
-            *p++ = '0'; /* 0.0 */
-        }
-        *p = '\0';
-      }
-      else{
-        while (p < eP && exp-- > 0)
-          if (len-- > 0){
-            *p++ = *d++;
-            sig--;
-          }
-          else
-            *p++ = *d;
-
-        if (p < eP && precision > 0){
-          *p++ = '.';
-          while (p < eP && precision > 0){
-            /* copy out the fractional part */
-            if (len-- > 0)
-              *p++ = *d++;
-            else
-              *p++ = '0';
-            precision--;
-          }
-        }
-        else if (p < eP && precision == 0){
-          *p++ = '.';
-          if (sig > 0){
-            while (p < eP && sig-- > 0) /* copy out the fractional part */
-              *p++ = *d++;
-          }
-          else{
-            /* ensure that we have the .0 trailing */
-            *p++ = '0';
-          }
-        }
-        *p = '\0';
-      }
-    }
-
+  if (isinf(x)) {
     uniCpy(out, outLen, prefix);
     integer pos = uniStrLen(prefix);
-    return uniAppend(out, &pos, outLen, buff);
+    retCode ret = uniAppend(out, &pos, outLen, "Infinity");
+    if (ret != Ok)
+      out[outLen - 1] = '\0';
+    return ret;
   }
+
+  if (precision < 0)
+    precision = 0;
+  if (precision > 990)
+    precision = 990;
+
+  if (x == 0.0) {
+    dec[0] = '0';
+    dec[1] = '\0';
+    len = 1;
+    sig = 0;
+    exp = (displayMode == scientific) ? 1 : 0;
+    if (displayMode == general)
+      displayMode = fractional;
+  } else if (precision <= 0) {
+    len = sig = fltShortestDigits(x, dec, &exp);
+    if (displayMode == general)
+      displayMode = (exp < -3 || exp > DBL_DIG) ? scientific : fractional;
+  } else {
+    if (displayMode == general) {
+      fltShortestDigits(x, dec, &exp);
+      displayMode = (exp < -3 || exp > DBL_DIG) ? scientific : fractional;
+    }
+    if (displayMode == scientific)
+      len = fltRoundedDigits(x, precision + 1, dec, &exp);
+    else
+      len = fltFixedDigits(x, precision, dec, &exp);
+    sig = len;
+    while (sig > 0 && dec[sig - 1] == '0')
+      sig--;
+  }
+
+  switch (displayMode) {
+  case scientific: {
+    char* mantEnd = eP - 16; // Reserve space for 'E', sign, exponent digits, and NUL.
+    *p++ = (len-- > 0) ? *d++ : '0';
+    if (sig > 0)
+      sig--;
+    *p++ = '.';
+    if (precision > 0) {
+      while (p < mantEnd && precision-- > 0)
+        *p++ = (len-- > 0) ? *d++ : '0';
+    } else if (precision == 0 && sig > 0) {
+      while (p < mantEnd && sig-- > 0)
+        *p++ = *d++;
+    } else {
+      if (p < eP)
+        *p++ = '0';
+    }
+
+    *p++ = 'E';
+    if (--exp < 0) {
+      *p++ = '-';
+      exp = -exp;
+    }
+    p += natural2StrByBase(p, (uinteger)exp, 0, 10);
+    *p = '\0';
+    break;
+  }
+  case fractional:
+  default:
+    if (exp <= 0) {
+      int prec = precision;
+
+      *p++ = '0';
+      *p++ = '.';
+
+      if (precision == 0) {
+        while (p < eP && exp++ < 0)
+          *p++ = '0';
+      } else {
+        while (precision > 0 && p < eP && exp < 0) {
+          *p++ = '0';
+          precision--;
+          exp++;
+        }
+      }
+
+      if (prec != 0) {
+        while (p < eP && precision > 0) {
+          *p++ = (len-- > 0) ? *d++ : '0';
+          precision--;
+        }
+      } else {
+        if (sig > 0) {
+          while (p < eP && sig-- > 0)
+            *p++ = *d++;
+        } else {
+          if (p < eP)
+            *p++ = '0';
+        }
+      }
+      *p = '\0';
+    } else {
+      while (p < eP && exp-- > 0) {
+        if (len-- > 0) {
+          *p++ = *d++;
+          if (sig > 0)
+            sig--;
+        } else {
+          if (p < eP)
+            *p++ = '0';
+        }
+      }
+
+      if (p < eP && precision > 0) {
+        *p++ = '.';
+        while (p < eP && precision > 0) {
+          *p++ = (len-- > 0) ? *d++ : '0';
+          precision--;
+        }
+      } else if (p < eP && precision == 0) {
+        *p++ = '.';
+        if (sig > 0) {
+          while (p < eP && sig-- > 0)
+            *p++ = *d++;
+        } else {
+          if (p < eP)
+            *p++ = '0';
+        }
+      }
+      *p = '\0';
+    }
+  }
+
+  uniCpy(out, outLen, prefix);
+  integer pos = uniStrLen(prefix);
+  retCode ret = uniAppend(out, &pos, outLen, buff);
+  if (ret != Ok && outLen > 0)
+    out[outLen - 1] = '\0';
+  return ret;
 }
 
 retCode outDouble(ioPo out, double x, char mode, int width, int precision, codePoint pad, logical left,

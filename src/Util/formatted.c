@@ -20,7 +20,7 @@ formatDigits(sign sign, const char *digits, integer digitLen, integer precision,
 
   *pos = 0;
 
-  for (integer ix = formatLen - 1, px = minimum(formSigDigits,precision)- 1; ix >= 0; ix--) {
+  for (integer ix = formatLen - 1, px = minimum(minimum(formSigDigits, precision), digitLen) - 1; ix >= 0; ix--) {
     char formChar = format[ix];
     switch (formChar) {
       case '-':

@@ -10,7 +10,7 @@ star.coerce{
   }
 
   public implementation coercion[float,string] => {
-    _coerce(Dx) => _flt2str(Dx,8,`g`,.false)
+    _coerce(Dx) => _flt2str(Dx,0,`g`,.false)
   }
 
   public implementation raises exception |= coercion[string,float] => {
@@ -48,8 +48,8 @@ star.coerce{
     _coerce(Dx) => (try
       _flt2int(Dx)
       catch {
-	| .eINVAL => throw .exception("#(_flt2str(Dx,8,`g`,.false)) not integral")
-	| .eRANGE => throw .exception("#(_flt2str(Dx,8,`g`,.false)) out of range as integer")
+	| .eINVAL => throw .exception("#(_flt2str(Dx,0,`g`,.false)) not integral")
+	| .eRANGE => throw .exception("#(_flt2str(Dx,0,`g`,.false)) out of range as integer")
       }
     )
   }

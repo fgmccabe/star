@@ -15,8 +15,7 @@
 
 #include "io.h"
 #include "formioP.h"
-
-#include <math.h>
+#include "fltdtoaP.h"
 
 /* 
  * Scan a unicode string, looking for a number of a given base
@@ -30,99 +29,37 @@ integer parseInt(const char *s, integer l) {
 
 retCode parseInteger(const char *s, integer *pos, integer len, integer *res) {
   logical positive = True;
-  integer x = 0;
+  uinteger x = 0;
 
-  if (s[*pos] == '-') {
+  if (*pos < len && s[*pos] == '-') {
     positive = False;
     (*pos)++;
-  } else if (s[*pos] == '+') {
+  } else if (*pos < len && s[*pos] == '+') {
     positive = True;
     (*pos)++;
   }
   while (*pos < len) {
     codePoint ch = nextCodePoint(s, pos, len);
     if (isNdChar(ch)) {
-      x = x * 10 + digitValue(ch);
+      x = x * 10 + (uinteger)digitValue(ch);
     } else {
       prevPoint(s, pos, &ch);
       break;
     }
   }
 
-  if (!positive)
-    *res = -x;
-  else
-    *res = x;
+  *res = positive ? (integer)x : (integer)(-x);
   return Ok;
 }
 
 double parseNumber(char *s, integer l) {
-  double x;
+  double x = 0.0;
 
   parseDouble(s, l, &x);
   return x;
 }
 
 retCode parseDouble(const char *s, integer l, double *rslt) {
-  logical positive = True;
-  double x = 0;
-  int exp = 0;
-  int digit;
-  integer pos = 0;
-
-  if (s[pos] == '-') {
-    positive = False;
-    pos++;
-  } else if (s[pos] == '+') {
-    positive = True;
-    pos++;
-  }
-  while (pos < l && (digit = digitValue((codePoint) s[pos])) >= 0) {
-    x = x * 10 + digit;
-    pos++;
-  }
-
-  if (pos < l && s[pos] == '.') {
-    double power = 0.1;
-    pos++;
-
-    while (pos < l && (digit = digitValue((codePoint) s[pos])) >= 0) {
-      pos++;
-      x = x + digit * power;
-      power /= 10;
-    }
-
-    if (pos < l && (s[pos] == 'e' || s[pos] == 'E')) {
-      logical eSign = True;
-      pos++;
-
-      if (pos < l && (s[pos] == '-')) {
-        eSign = False;
-        pos++;
-      } else if (pos < l && s[pos] == '+') {
-        pos++;
-      }
-
-      while (pos < l && (digit = digitValue((codePoint) s[pos])) >= 0) {
-        pos++;
-        exp = exp * 10 + digit;
-      }
-
-      if (!eSign)
-        exp = -exp;
-    }
-  }
-
-  if (positive)
-    *rslt = x * pow(10, exp);
-  else
-    *rslt = -x * pow(10, exp);
-
-  while (pos < l && isSpaceChar((codePoint) s[pos]))
-    pos++;
-  if (pos == l)
-    return Ok;
-  else
-    return Error;
+  return fltParseDouble(s, l, rslt);
 }
 

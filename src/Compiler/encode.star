@@ -139,6 +139,7 @@ star.compiler.encode{
   encodeChar(C,_) => [C].
 
   public encodeInt:(integer)=>multi[char].
+  encodeInt(Ix) where Ix==smallest => [`-`,`9`,`2`,`2`,`3`,`3`,`7`,`2`,`0`,`3`,`6`,`8`,`5`,`4`,`7`,`7`,`5`,`8`,`0`,`8`].
   encodeInt(Ix) where Ix<0 => [`-`,..encodeNat(-Ix)].
   encodeInt(Ix) => encodeNat(Ix).
 

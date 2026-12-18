@@ -3,6 +3,7 @@
 //
 
 #include <math.h>
+#include <stdint.h>
 #include <strings.h>
 #include <tpl.h>
 #include <errno.h>
@@ -86,7 +87,7 @@ ValueReturn s__flt_pwr(enginePo P, termPo l, termPo r) {
 ValueReturn s__flt_abs(enginePo P, termPo l) {
   double lhs = floatVal(l);
 
-  return normalReturn(lhs < 0 ? makeFloat(-lhs) : l);
+  return normalReturn(makeFloat(fabs(lhs)));
 }
 
 ValueReturn s__exp(enginePo P, termPo l) {
@@ -134,9 +135,19 @@ ValueReturn s__modf(enginePo P, termPo l) {
   double intgrl;
   double frac = modf(Arg, &intgrl);
 
+  integer intPart;
+  if (isnan(intgrl))
+    intPart = 0;
+  else if (intgrl >= 9223372036854775808.0)
+    intPart = INT64_MAX;
+  else if (intgrl <= -9223372036854775808.0)
+    intPart = INT64_MIN;
+  else
+    intPart = (integer)intgrl;
+
   termPo man = makeFloat(frac);
   int root = gcAddRoot(&man);
-  termPo ex = makeInteger((integer)intgrl);
+  termPo ex = makeInteger(intPart);
   gcAddRoot(&ex);
   termPo Rs = (termPo)allocateTplPair(man, ex);
   gcReleaseRoot(root);
@@ -147,18 +158,19 @@ ValueReturn s__modf(enginePo P, termPo l) {
 ValueReturn s__flt2int(enginePo P, termPo l) {
   double dx = floatVal(l);
 
-  if (floor(dx) == dx) {
-    integer ix = (integer)dx;
-    if ((double)ix == dx) {
-      return normalReturn(makeInteger(ix));
-    }
-    else {
-      return abnormalReturn(eRANGE);
-    }
-  }
-  else {
+  if (isnan(dx))
     return abnormalReturn(eINVAL);
+  if (!isfinite(dx))
+    return abnormalReturn(eRANGE);
+  if (floor(dx) == dx) {
+    if (dx >= -9223372036854775808.0 && dx < 9223372036854775808.0) {
+      integer ix = (integer)dx;
+      if ((double)ix == dx)
+        return normalReturn(makeInteger(ix));
+    }
+    return abnormalReturn(eRANGE);
   }
+  return abnormalReturn(eINVAL);
 }
 
 ValueReturn s__bits_float(enginePo P, termPo l) {
@@ -182,14 +194,16 @@ ValueReturn s__float_bits(enginePo P, termPo l) {
 ValueReturn s__flt2str(enginePo P, termPo l, termPo r, termPo s, termPo a) {
   double Arg = floatVal(l);
 
-  int precision = (int)integerVal(r);
+  integer rawPrec = integerVal(r);
+  int precision = rawPrec < 0 ? 0 : (rawPrec > 990 ? 990 : (int)rawPrec);
   codePoint mdc = charVal(s);
   FloatDisplayMode mode = (mdc == 'f' ? fractional : mdc == 's' ? scientific : general);
-  char buff[64];
+  char buff[1024];
 
   formatDouble(buff, NumberOf(buff), Arg, mode, precision, a == trueEnum ? True : False);
+  buff[NumberOf(buff) - 1] = '\0';
 
-  return normalReturn((termPo) allocateString( buff, uniStrLen(buff)));
+  return normalReturn((termPo) allocateString(buff, uniStrLen(buff)));
 }
 
 ValueReturn s__flt_format(enginePo P, termPo l, termPo r) {
@@ -200,13 +214,13 @@ ValueReturn s__flt_format(enginePo P, termPo l, termPo r) {
   integer pos = 0;
 
   if (formattedFloat(arg, buff, &pos, NumberOf(buff), fmt, length) == Ok)
-    return normalReturn((termPo) allocateString(buff, uniStrLen(buff)));
+    return normalReturn((termPo) allocateString(buff, pos));
   else
     return abnormalReturn(eINVAL);
 }
 
 ValueReturn s__flt_hash(enginePo P, termPo l) {
-  return normalReturn(makeInteger(floatHash(C_FLOAT(l))));
+  return normalReturn(makeInteger(floatHash(l)));
 }
 
 ValueReturn s_cos(enginePo P, termPo l) {

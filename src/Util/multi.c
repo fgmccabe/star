@@ -89,30 +89,34 @@ integer longAdd(uint32 *tgt, integer tSize, const uint32 *lhs, integer lSize, co
     carry = (partial >> WIDTH) & (ONES_MASK >> 1);
     tgt[ix++] = partial & ONES_MASK;
   }
-  if (carry != 0 && sameSign && ix < tSize)
-    tgt[ix++] = carry & ONES_MASK;
+  if (sameSign && ix < tSize) {
+    uint64 top = (uint64) extendLhs + (uint64) extendRhs + carry;
+    tgt[ix++] = top & ONES_MASK;
+  }
   return longTrim(tgt, ix);
 }
 
 static integer longComplement(uint32 *tgt, const uint32 *src, integer sSize) {
+  logical wasNeg = longNegative(src, sSize);
   uint32 carry = 1;
   integer ix = 0;
   while (ix < sSize) {
-    uint64 partial = (uint64) ~src[ix] + carry;
-    carry = partial >> WIDTH;
-    tgt[ix++] = partial & ONES_MASK;
+    uint64 partial = (uint64)(uint32)(~src[ix]) + carry;
+    carry = (uint32)(partial >> WIDTH);
+    tgt[ix++] = (uint32)(partial & ONES_MASK);
   }
-  if (carry != 0) {
-    tgt[ix++] = carry;
-  }
+  // Negating -2^(32*sSize-1) produces +2^(32*sSize-1), requiring a positive sign word.
+  if (wasNeg && (tgt[sSize - 1] & SIGN_MASK) != 0)
+    tgt[ix++] = 0;
   return longTrim(tgt, ix);
 }
 
 comparison longCompare(const uint32 *lhs, integer lSize, const uint32 *rhs, integer rSize) {
-  uint32 tA[lSize + 2];
+  integer maxS = maximum(lSize, rSize) + 2;
+  uint32 tA[maxS];
   uint32 tB[rSize + 2];
   integer bSize = longComplement(tB, rhs, rSize);
-  integer aSize = longTrim(tA, longAdd(tA, lSize + 2, lhs, lSize, tB, bSize));
+  integer aSize = longTrim(tA, longAdd(tA, maxS, lhs, lSize, tB, bSize));
 
   if ((tA[aSize - 1] & SIGN_MASK) == SIGN_MASK)
     return smaller;
@@ -123,10 +127,11 @@ comparison longCompare(const uint32 *lhs, integer lSize, const uint32 *rhs, inte
 }
 
 comparison multiCompare(multiPo a, multiPo b) {
-  uint32 tA[a->size + 2];
+  integer maxS = maximum(a->size, b->size) + 2;
+  uint32 tA[maxS];
   uint32 tB[b->size + 2];
   integer bSize = longComplement(tB, b->data, b->size);
-  integer aSize = longTrim(tA, longAdd(tA, a->size + 2, a->data, a->size, tB, bSize));
+  integer aSize = longTrim(tA, longAdd(tA, maxS, a->data, a->size, tB, bSize));
 
   if ((tA[aSize - 1] & SIGN_MASK) == SIGN_MASK)
     return smaller;
@@ -170,9 +175,9 @@ multiPo multiPlus(multiPo lhs, multiPo rhs) {
 }
 
 integer longSubtract(uint32 *tgt, integer tCount, uint32 *a, integer aCount, uint32 *b, integer bCount) {
-  uint32 comp[bCount];
-  longComplement(comp, b, bCount);
-  return longAdd(tgt, tCount, a, aCount, comp, bCount);
+  uint32 comp[bCount + 1];
+  integer compLen = longComplement(comp, b, bCount);
+  return longAdd(tgt, tCount, a, aCount, comp, compLen);
 }
 
 integer longBitAnd(uint32 *tgt, integer tCount, uint32 *a, integer aCount, uint32 *b, integer bCount) {
@@ -224,10 +229,11 @@ integer longBitNot(uint32 *tgt, integer tCount, uint32 *a, integer aCount) {
 }
 
 multiPo multiMinus(multiPo lhs, multiPo rhs) {
-  integer max = maximum(lhs->size, rhs->size) + 1;
+  uint32 comp[rhs->size + 1];
+  integer compLen = longComplement(comp, rhs->data, rhs->size);
+  integer max = maximum(lhs->size, compLen) + 1;
   uint32 sum[max];
-  longComplement(sum, rhs->data, rhs->size);
-  integer len = longAdd(sum, max, lhs->data, lhs->size, sum, rhs->size);
+  integer len = longAdd(sum, max, lhs->data, lhs->size, comp, compLen);
   return allocMulti(sum, len);
 }
 
@@ -327,7 +333,9 @@ static integer smallDivide(uint32 *tgt, uint32 *data, integer count, uint32 *las
 
   if (last != Null)
     *last = work;
-  return longTrim(tgt, count);
+  while (count > 1 && tgt[count - 1] == 0)
+    count--;
+  return count;
 }
 
 static char hxDgit(integer h) {
@@ -349,48 +357,51 @@ static void longTxt(char *text, integer *pos, uint32 *data, integer count, uint8
 }
 
 static integer longText(char *out, uint32 *data, integer count, uint8 base, sign *sign) {
-  uint32 temp[count];
+  uint32 temp[count + 1];
   integer pos = 0;
+  integer tLen = count;
 
   if (longNegative(data, count)) {
-    longComplement(temp, data, count);
+    tLen = longComplement(temp, data, count);
     *sign = negative;
   } else {
     dataMove(temp, data, count);
     *sign = positive;
   }
-  longTxt(out, &pos, temp, count, base);
+  longTxt(out, &pos, temp, tLen, base);
   return pos;
 }
 
 integer textFromlong(char *text, integer tLen, uint32 *data, integer count) {
   assert(tLen >= count * 10);
-  uint32 temp[count];
+  uint32 temp[count + 1];
   integer pos = 0;
+  integer nLen = count;
 
   if (longNegative(data, count)) {
-    longComplement(temp, data, count);
+    nLen = longComplement(temp, data, count);
     text[pos++] = '-';
   } else {
     dataMove(temp, data, count);
   }
-  longTxt(text, &pos, temp, count, 10);
+  longTxt(text, &pos, temp, nLen, 10);
   return pos;
 }
 
 static integer multiText(char *text, integer tLen, multiPo num, uint8 base, sign *sign) {
   integer count = num->size;
-  uint32 temp[count];
+  uint32 temp[count + 1];
   integer pos = 0;
+  integer nLen = count;
 
   if (multiNegative(num)) {
-    longComplement(temp, num->data, count);
+    nLen = longComplement(temp, num->data, count);
     *sign = negative;
   } else {
     dataMove(temp, num->data, count);
     *sign = positive;
   }
-  longTxt(text, &pos, temp, count, base);
+  longTxt(text, &pos, temp, nLen, base);
   return pos;
 }
 
@@ -437,12 +448,13 @@ retCode showMulti(ioPo out, void *data, long depth, long precision, logical alt)
 
 retCode showLong(ioPo out, uint32 *digits, long count) {
   char text[count * INT32_DIGITS + 2];
-  uint32 scratch[count];
+  uint32 scratch[count + 1];
+  integer sLen = count;
 
   sign sign;
 
   if (longNegative(digits, count)) {
-    longComplement(scratch, digits, count);
+    sLen = longComplement(scratch, digits, count);
     sign = negative;
   } else {
     dataMove(scratch, digits, count);
@@ -450,13 +462,13 @@ retCode showLong(ioPo out, uint32 *digits, long count) {
   }
 
   integer strLen = 0;
-  longTxt(text, &strLen, scratch, count, 10);
+  longTxt(text, &strLen, scratch, sLen, 10);
   return outMsg(out, "%s0b%.*s[%d]\n%_", (sign == negative ? "-" : "+"), strLen, text, count);
 }
 
-// Assumes both numbers are positive
+// Assumes both numbers are positive; tgt must have space for aCount + bCount + 1 words
 static integer longMult(uint32 *tgt, uint32 *a, integer aCount, uint32 *b, integer bCount) {
-  zeroFill(tgt, aCount + bCount);
+  zeroFill(tgt, aCount + bCount + 1);
   for (integer i = 0; i < aCount; i++) {
     uint64 nA = a[i];
     if (nA != 0) {
@@ -470,55 +482,49 @@ static integer longMult(uint32 *tgt, uint32 *a, integer aCount, uint32 *b, integ
       tgt[i + bCount] = carry;
     }
   }
-  return longTrim(tgt, aCount + bCount);
+  return longTrim(tgt, aCount + bCount + 1);
 }
 
 integer longMultiply(uint32 *tgt, integer tSize, uint32 *a, integer aCount, uint32 *b, integer bCount) {
-  uint32 bb[bCount];
-  uint32 pp[aCount + bCount + 2];
+  uint32 bb[bCount + 1];
+  uint32 pp[aCount + bCount + 3];
 
   if (longNegative(a, aCount)) {
-    uint32 aa[aCount];
-    longComplement(aa, a, aCount);
+    uint32 aa[aCount + 1];
+    integer aaLen = longComplement(aa, a, aCount);
     if (longNegative(b, bCount)) {
-      longComplement(bb, b, bCount);
-      return longMult(tgt, aa, aCount, bb, bCount);
+      integer bbLen = longComplement(bb, b, bCount);
+      integer pLen = longMult(pp, aa, aaLen, bb, bbLen);
+      assert(pLen <= tSize);
+      dataMove(tgt, pp, pLen);
+      return pLen;
     } else {
-      dataMove(bb, b, bCount);
-      return longComplement(tgt, pp, longMult(pp, aa, aCount, bb, bCount));
+      integer pLen = longMult(pp, aa, aaLen, b, bCount);
+      assert(pLen <= tSize);
+      return longComplement(tgt, pp, pLen);
     }
   } else {
     if (longNegative(b, bCount)) {
-      longComplement(bb, b, bCount);
-      return longMult(tgt, a, aCount, bb, bCount);
+      integer bbLen = longComplement(bb, b, bCount);
+      integer pLen = longMult(pp, a, aCount, bb, bbLen);
+      assert(pLen <= tSize);
+      return longComplement(tgt, pp, pLen);
     } else {
-      return longMult(tgt, a, aCount, b, bCount);
+      integer pLen = longMult(pp, a, aCount, b, bCount);
+      assert(pLen <= tSize);
+      dataMove(tgt, pp, pLen);
+      return pLen;
     }
   }
 }
 
 multiPo multiTimes(multiPo lhs, multiPo rhs) {
-  integer rSize = lhs->size + rhs->size;
+  integer rSize = lhs->size + rhs->size + 2;
   uint32 prod[rSize];
 
   integer pC = longMultiply(prod, rSize, multiData(lhs), multiSize(lhs), multiData(rhs), multiSize(rhs));
 
   return allocMulti(prod, pC);
-}
-
-// Compute left shift
-static integer longShiftLeft(uint32 *tgt, integer tC, const uint32 *src, integer sC, uint8 shift) {
-  uint64 carry = 0;
-  assert(tC > sC);
-  for (integer ix = 0; ix < sC; ix++) {
-    carry = ((uint64) (src[ix]) << shift) | carry;
-    tgt[ix] = (uint32) (carry & ONES_MASK);
-    carry >>= WIDTH;
-  }
-  if (carry != 0) {
-    tgt[sC++] = carry;
-  }
-  return sC;
 }
 
 static integer longShiftRight(uint32 *tgt, integer tC, const uint32 *src, integer sC, uint8 shift) {
@@ -533,92 +539,123 @@ static integer longShiftRight(uint32 *tgt, integer tC, const uint32 *src, intege
   return sC;
 }
 
+// Convert an unsigned magnitude word array into a canonical non-negative signed representation.
+static integer finishUnsignedPos(uint32 *w, integer len) {
+  while (len > 1 && w[len - 1] == 0)
+    len--;
+  if ((w[len - 1] & SIGN_MASK) != 0)
+    w[len++] = 0;
+  return len;
+}
+
 // Knuth Algorithm for division
 static retCode longDv(uint32 *q, integer *qC, uint32 *r, integer *rC, uint32 *u, integer uC, uint32 *v, integer vC) {
-  assert(uC >= vC && vC > 0);
+  while (uC > 1 && u[uC - 1] == 0)
+    uC--;
+  while (vC > 1 && v[vC - 1] == 0)
+    vC--;
+  assert(vC > 0);
+  if (uC < vC) {
+    *q = 0;
+    *qC = 1;
+    wordMove(r, uC, u, uC);
+    *rC = finishUnsignedPos(r, uC);
+    return Ok;
+  }
 
   switch (vC) {
     case 0:
       return Error;
     case 1: {
-      *qC = smallDivide(q, u, uC, r, *v);
-      *rC = 1;
+      integer qc = smallDivide(q, u, uC, r, *v);
+      *qC = finishUnsignedPos(q, qc);
+      *rC = finishUnsignedPos(r, 1);
       return Ok;
     }
     default: {
-      uint32 normShift = 31 - lg2(v[vC - 1]); // Normalization factor
+      uint32 normShift = 31 - lg2(v[vC - 1]); // Normalization shift
+      uint32 vv[vC];
+      uint32 uu[uC + 1];
 
-      integer uuS = uC + 1;
-      integer vvS = vC + 1;
-      uint32 uu[uuS];
-      uint32 vv[vvS];
-
-      integer vvC = longShiftLeft(vv, vvS, v, vC, normShift);
-      integer uuC = longShiftLeft(uu, uuS, u, uC, normShift);
-
-      if (vvC > uuC) {          // Quotient is zero
-        *q = 0;
-        *qC = 1;
-        *rC = uC;
-        return wordMove(r, *rC, u, uC); // remainder is dividend
-      } else if (vvC == uuC) {  // There will be exactly one quotient digit
-        uint32 v1 = vv[vvC - 1];
-        uint32 v2 = vvC > 1 ? vv[vvC - 2] : 0;
-
-        uint64 u0 = (uint64) uu[uuC - 1];
-        uint64 q0 = u0 / v1;
-        uint64 qrem = u0 - ((uint64) q0) * v1;
-        uint32 u2 = (uuC > 2 ? uu[uuC - 3] : 0);
-        while ((uint64) v2 * q0 > ((qrem << WIDTH) | u2)) {
-          q0--;
-          qrem++;
-        }
-        integer tS = uuC + vvC + 1;
-        uint32 tmp[tS];
-        integer tC = mulByAndAdd(tmp, vv, vvC, q0, 0);
-        longSubtract(uu + uuC - tC, tC, uu + uuC - tC, tC, tmp, tC); // little endian math
-
-        if (longNegative(uu + uuC - tC, tC)) {
-          longAdd(uu + uuC - tC, tC, uu + uuC - tC, tC, vv, vvC); // add one copy back in
-          q0--;
-        }
-
-        *q = q0;
-        *qC = 1; // Just one quotient digit
-        *rC = longShiftRight(r, *rC, uu, vC, normShift);
-        return Ok;
-      } else {
-        uint32 v1 = vv[vvC - 1];
-        uint32 v2 = vvC > 1 ? vv[vvC - 2] : 0;
-
-        integer qP = uuC - vvC;
-        for (integer uJ = uuC; uJ > vvC; uJ--) {
-          uint64 u0 = (((uint64) uu[uJ - 1]) << WIDTH) | uu[uJ - 2];
-          uint64 q0 = u0 / v1;
-          uint64 qrem = u0 - ((uint64) q0) * v1;
-          uint32 u2 = (uJ > 2 ? uu[uJ - 3] : 0);
-          while ((uint64) v2 * q0 > ((qrem << WIDTH) | u2)) {
-            q0--;
-            qrem++;
-          }
-          integer tS = uJ + vvC + 1;
-          uint32 tmp[tS];
-          integer tC = mulByAndAdd(tmp, vv, vvC, q0, 0);
-          longSubtract(uu + uJ - tC, tC, uu + uJ - tC, tC, tmp, tC); // little endian math
-
-          if (longNegative(uu + uJ - tC, tC)) {
-            longAdd(uu + uJ - tC, tC, uu + uJ - tC, tC, vv, vvC); // add one copy back in
-            q0--;
-          }
-
-          q[--qP] = q0; // putting quotient in from the most significant first
-        }
-
-        *qC = uuC - vvC; // This is how many digits of quotient we wrote
-        // wordReverse(q, qP);
-        *rC = longShiftRight(r, *rC, uu, vC, normShift);
-        return Ok;
+      uint64 carry = 0;
+      for (integer ix = 0; ix < vC; ix++) {
+        carry |= (uint64) v[ix] << normShift;
+        vv[ix] = (uint32) (carry & ONES_MASK);
+        carry >>= WIDTH;
       }
+      assert(carry == 0 && (vv[vC - 1] & SIGN_MASK) != 0);
+
+      carry = 0;
+      for (integer ix = 0; ix < uC; ix++) {
+        carry |= (uint64) u[ix] << normShift;
+        uu[ix] = (uint32) (carry & ONES_MASK);
+        carry >>= WIDTH;
+      }
+      uu[uC] = (uint32) carry;
+
+      uint32 v1 = vv[vC - 1];
+      uint32 v2 = vv[vC - 2];
+      integer m = uC - vC;
+
+      for (integer j = m; j >= 0; j--) {
+        uint64 uHi = uu[j + vC];
+        uint64 uLo = uu[j + vC - 1];
+        uint64 u2 = uu[j + vC - 2];
+        uint64 qhat, rhat;
+
+        if (uHi >= v1) {
+          qhat = ONES_MASK;
+          rhat = uLo + v1;
+        } else {
+          uint64 u0 = (uHi << WIDTH) | uLo;
+          qhat = u0 / v1;
+          rhat = u0 - qhat * v1;
+        }
+
+        while (rhat < ((uint64) 1 << WIDTH) && (uint64) v2 * qhat > ((rhat << WIDTH) | u2)) {
+          qhat--;
+          rhat += v1;
+        }
+
+        // Multiply vv by qhat and subtract from uu[j..j+vC].
+        uint64 mulCarry = 0;
+        uint64 borrow = 0;
+        for (integer ix = 0; ix < vC; ix++) {
+          uint64 prod = (uint64) vv[ix] * qhat + mulCarry;
+          mulCarry = prod >> WIDTH;
+          uint64 sub = (prod & ONES_MASK) + borrow;
+          if ((uint64) uu[j + ix] >= sub) {
+            uu[j + ix] = (uint32) ((uint64) uu[j + ix] - sub);
+            borrow = 0;
+          } else {
+            uu[j + ix] = (uint32) (((uint64) 1 << WIDTH) + (uint64) uu[j + ix] - sub);
+            borrow = 1;
+          }
+        }
+
+        uint64 topSub = mulCarry + borrow;
+        if ((uint64) uu[j + vC] < topSub) {
+          // qhat was 1 too large; add vv back.
+          qhat--;
+          uint64 addCarry = 0;
+          for (integer ix = 0; ix < vC; ix++) {
+            uint64 sum = (uint64) uu[j + ix] + vv[ix] + addCarry;
+            uu[j + ix] = (uint32) (sum & ONES_MASK);
+            addCarry = sum >> WIDTH;
+          }
+          assert((uint64) uu[j + vC] + addCarry == topSub);
+          uu[j + vC] = 0;
+        } else {
+          uu[j + vC] = (uint32) ((uint64) uu[j + vC] - topSub);
+        }
+
+        q[j] = (uint32) qhat;
+      }
+
+      *qC = finishUnsignedPos(q, m + 1);
+      integer rc = longShiftRight(r, *rC, uu, vC, normShift);
+      *rC = finishUnsignedPos(r, rc);
+      return Ok;
     }
   }
 }
@@ -635,9 +672,9 @@ retCode longDivide(uint32 *q, integer *qC, uint32 *r, integer *rC, uint32 *n, in
       integer ddC = longComplement(dd, d, dC);
       return longDv(q, qC, r, rC, nn, nnC, dd, ddC);
     } else {
-      integer qqC = nC + dC + 1;
+      integer qqC = nnC + dC + 1;
       uint32 qq[qqC];
-      integer rrC = nC + dC + 1;
+      integer rrC = nnC + dC + 1;
       uint32 rr[rrC];
 
       longDv(qq, &qqC, rr, &rrC, nn, nnC, d, dC);
@@ -646,14 +683,17 @@ retCode longDivide(uint32 *q, integer *qC, uint32 *r, integer *rC, uint32 *n, in
       return Ok;
     }
   } else if (longNegative(d, dC)) {
-    integer qqC = nC + dC + 1;
+    uint32 dd[dC + 1];
+    integer ddC = longComplement(dd, d, dC);
+    integer qqC = nC + ddC + 1;
     uint32 qq[qqC];
-    integer rrC = nC + dC + 1;
+    integer rrC = nC + ddC + 1;
     uint32 rr[rrC];
 
-    longDv(qq, &qqC, rr, &rrC, n, nC, d, dC);
+    longDv(qq, &qqC, rr, &rrC, n, nC, dd, ddC);
     *qC = longComplement(q, qq, qqC);
-    *rC = longComplement(r, rr, rrC);
+    *rC = longTrim(rr, rrC);
+    dataMove(r, rr, *rC);
     return Ok;
   } else {
     retCode ret = longDv(q, qC, r, rC, n, nC, d, dC);

@@ -22,42 +22,41 @@ static int digitVal(codePoint ch) {
 
 retCode decInt(ioPo in, integer *ii) {
   codePoint ch;
-  integer result = 0;
+  logical negative = False;
+  uinteger result = 0;
 
-  switch (inChar(in, &ch)) {
-    case Ok:
-      if (ch == '-') {
-        retCode ret = decInt(in, ii);
-        *ii = -(*ii);
-        return ret;
-      } else if (isDigit(ch)) {
-        result = digitVal(ch); // First digit of number
+  retCode ret = inChar(in, &ch);
+  if (ret != Ok)
+    return Eof;
 
-        while (True) {
-          byte chb;
-          switch (inByte(in, &chb)) {
-            case Ok:
-              if (isDigit(chb)) {
-                result = result * 10 + digitVal(chb);
-                continue;
-              } else {
-                *ii = result;
-                return putBackByte(in, chb);
-              }
-            case Eof: {
-              *ii = result;
-              return Ok;
-            }
-            default:
-              return Eof;
-          }
-        }
-      } else {
-        return Eof;
-      }
-    case Eof:
-    default:
+  if (ch == '-') {
+    negative = True;
+    ret = inChar(in, &ch);
+    if (ret != Ok)
       return Eof;
+  }
+
+  if (!isDigit(ch))
+    return Eof;
+
+  result = (uinteger)digitVal(ch);
+  while (True) {
+    byte chb;
+    switch (inByte(in, &chb)) {
+      case Ok:
+        if (isDigit(chb)) {
+          result = result * 10 + (uinteger)digitVal(chb);
+          continue;
+        } else {
+          *ii = negative ? (integer)(-result) : (integer)result;
+          return putBackByte(in, chb);
+        }
+      case Eof:
+        *ii = negative ? (integer)(-result) : (integer)result;
+        return Ok;
+      default:
+        return Eof;
+    }
   }
 }
 
@@ -125,7 +124,7 @@ retCode decFlt(ioPo in, double *dx) {
   if (ret == Ok) {
     integer len = 0;
     char *const s = getTextFromBuffer(tmpBuffer, &len);
-    *dx = parseNumber(s, len);
+    ret = parseDouble(s, len, dx);
   }
 
   closeIo(O_IO(tmpBuffer));

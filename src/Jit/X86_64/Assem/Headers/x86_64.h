@@ -211,6 +211,9 @@ void rol_(FlexOp dst, FlexOp src, assemCtxPo ctx);
 void rcr_(FlexOp dst, FlexOp src, assemCtxPo ctx);
 void rcl_(FlexOp dst, FlexOp src, assemCtxPo ctx);
 
+#define ror(dst, src) ror_((dst),(src),ctx)
+#define rol(dst, src) rol_((dst),(src),ctx)
+
 void bt_(FlexOp src, assemCtxPo ctx);
 void bts_(FlexOp src, assemCtxPo ctx);
 void btr_(FlexOp src, assemCtxPo ctx);

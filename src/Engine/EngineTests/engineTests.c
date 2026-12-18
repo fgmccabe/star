@@ -4,6 +4,8 @@
 
 #include "engineTests.h"
 #include "vectorTests.h"
+#include "intTests.h"
+#include "flonumTests.h"
 
 static retCode emptyTest() {
   return Ok;
@@ -12,6 +14,8 @@ static retCode emptyTest() {
 retCode all_tests() {
   tryRet(run_test(emptyTest));
   tryRet(vector_tests());
+  tryRet(int_tests());
+  tryRet(flonum_tests());
   return Ok;
 }
 

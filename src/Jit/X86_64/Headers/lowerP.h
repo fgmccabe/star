@@ -114,8 +114,8 @@ void verifyState(codeGenPo state, int32 pc);
 void bailOut(codeGenPo state, int32 pc, ExitCode code);
 
 retCode getIntVal(jitCompPo jit, mcRegister rg);
-retCode mkIntVal(jitCompPo jit, mcRegister rg);
-void getFltVal(jitCompPo jit, mcRegister rg, fpReg tgt);
+void mkIntVal(codeGenPo state, int32 pc, int32 livePc, mcRegister rg, logical spilledRg);
+void getFltVal(codeGenPo state, int32 pc, mcRegister rg, fpReg tgt);
 
 retCode jitError(jitCompPo jit, char* msg, ...);
 
@@ -165,6 +165,7 @@ int32 nextStkOff(codeGenPo state, int32 pc);
 // Bracket a branch that never falls through: see lowerInfra.c.
 void saveFrameState(codeGenPo state, LocalVar* locals, logical* voided, registerMap* regs);
 void restoreFrameState(codeGenPo state, LocalVar* locals, logical* voided, registerMap regs);
+void restoreFrameStateMerge(codeGenPo state, LocalVar* locals, logical* voided, registerMap regs);
 
 #define SaveFrameState(st) \
   LocalVar savedLcls_[(st)->numLocals]; \
@@ -173,6 +174,7 @@ void restoreFrameState(codeGenPo state, LocalVar* locals, logical* voided, regis
   saveFrameState((st), savedLcls_, savedVoided_, &savedRegs_)
 
 #define RestoreFrameState(st) restoreFrameState((st), savedLcls_, savedVoided_, savedRegs_)
+#define RestoreFrameStateMerge(st) restoreFrameStateMerge((st), savedLcls_, savedVoided_, savedRegs_)
 
 FlexOp getLclSrc(codeGenPo state, int32 pc, int32 lclNo);
 mcRegister nxtAvailArgReg(registerMap from);
@@ -200,8 +202,10 @@ registerMap criticalRegs();
 #define argSpec(s,d) (ArgSpec){.src = s, .dst = d, .mark = True, .group = -1}
 
 static inline logical isSmall(termPo x) {
-  if (isInteger(x))
+  if (pointerTag(x) == intTg)
     return is16bit(integerVal(x));
+  else if (pointerTag(x) == fltTg)
+    return is16bit((integer)x);
   else if (isChar(x))
     return is16bit((integer)charVal(x));
   else
@@ -218,8 +222,6 @@ void shiftRegister(codeGenPo state, int32 pc, ssaOp op, mcRegister dst, mcRegist
 #define GE GE_CC
 
 void breakPt();
-
-void getFltVal(jitCompPo jit, mcRegister rg, fpReg tgt);
 
 void installBkPt(codeGenPo state, int32 pc);
 

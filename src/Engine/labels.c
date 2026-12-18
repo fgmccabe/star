@@ -269,6 +269,8 @@ builtinClassPo builtinClassOf(termPo t) {
     return indexToSpecialClass(integerIndex);
   case chrTg:
     return indexToSpecialClass(charIndex);
+  case fltTg:
+    return indexToSpecialClass(floatIndex);
   default:
     return Null;
   }

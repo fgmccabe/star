@@ -651,8 +651,9 @@ isLiteral(clos(_,_,F,_)) :-
 
 termHash(voyd,0).
 termHash(unreach,0).
-termHash(intgr(Ix),Ix).
+termHash(intgr(Ix),Hx) :- hashSixtyOne(Ix,Hx).
 termHash(bigx(Bx),Hx) :- bigHash(Bx,Hx).
+termHash(flot(Dx),0) :- (float_class(Dx,infinite) ; float_class(Dx,nan)), !.
 termHash(flot(Dx),Hx) :- Ix is round(Dx), hashSixtyOne(Ix,Hx).
 termHash(chr(Cp),Ix) :- charHash(0,Cp,Ix).
 termHash(strg(Sx),Ix) :- stringHash(0,Sx,Ix).

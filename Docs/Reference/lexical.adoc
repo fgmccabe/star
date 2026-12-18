@@ -203,7 +203,7 @@ isDigit(`9`) => .some(9).
 isDigit(_) default => .none.
 ----
 
-Normal integers have limited (62bit) precision, whereas big integers
+Normal integers have limited (64bit) precision, whereas big integers
 have unlimited precision.
 
 [#hexadecimal]

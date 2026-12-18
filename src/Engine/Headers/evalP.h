@@ -35,7 +35,7 @@
     if (ret != Ok)                     \
       return ((ValueReturn){.value=voidEnum,.status=Abnormal});                 \
     restoreRegisters();                \
-    check(reserveSpace(H,Count)==Ok,"could not reserve space");\
+    check(reserveSpace(Count)==Ok,"could not reserve space");\
   }                                    \
 })
 #endif
@@ -90,6 +90,28 @@ PC += operand(3);                                   \
 
 #define operand(i) ((PC+(i))->op.ltrl)
 #define tgtOp(PC,i) ((PC+(i))->op.ltrl)
+
+// Store canonical integer into dst, reserving GC space only when boxing is needed.
+#define evalMakeInteger(dst, val) STMT_WRAP({                \
+  integer _iv = (val);                                       \
+  if (isSmallInt(_iv))                                       \
+    (dst) = ((termPo)(((uinteger)_iv << 2ul) | intTg));      \
+  else {                                                     \
+    checkAlloc(IntegerCellCount);                            \
+    (dst) = makeBoxedInteger(_iv);                           \
+  }                                                          \
+})
+
+// Store canonical float into dst, reserving GC space only when boxing is needed.
+#define evalMakeFloat(dst, val) STMT_WRAP({                  \
+  uinteger _fu = float_bits(val);                            \
+  if (isSmallFloatBits(_fu))                                 \
+    (dst) = tagSmallFloatBits(_fu);                          \
+  else {                                                     \
+    checkAlloc(FloatCellCount);                              \
+    (dst) = makeBoxedFloatBits(_fu);                         \
+  }                                                          \
+})
 
 // Dynamic token-identified exception handling via pushTryFrame/findAndUnwindTry (stack.c).
 

@@ -4,6 +4,7 @@
 
 #include "utilTests.h"
 #include "buddyTest.h"
+#include "fltTests.h"
 #include "intervalTests.h"
 #include "unitTests.h"
 #include "multiTests.h"
@@ -22,5 +23,6 @@ retCode all_tests() {
   tryRet(run_test(setTests));
   tryRet(run_test(intervalTests));
   tryRet(run_test(timerTests));
+  tryRet(run_test(fltTests));
   return Ok;
 }

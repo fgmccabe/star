@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include "eitherP.h"
 #include "constantsP.h"
+#include "arith.h"
+#include "closure.h"
 #include "globals.h"
 
 static hashPo constantKeys = Null;
@@ -90,6 +92,33 @@ static integer constantHash(void *n) {
   return termHash(constAnts[(integer)n]);
 }
 
+// Bit-exact recursive comparison for constant pool deduplication (preserves -0.0 and NaN).
+static logical sameConstant(termPo t1, termPo t2) {
+  if (t1 == t2)
+    return True;
+  if (isFloat(t1) || isFloat(t2))
+    return isFloat(t1) && isFloat(t2) && float_bits(floatVal(t1)) == float_bits(floatVal(t2));
+  if (isNormalPo(t1) && isNormalPo(t2)) {
+    if (t1->lblIndex != t2->lblIndex)
+      return False;
+    normalPo n1 = C_NORMAL(t1);
+    normalPo n2 = C_NORMAL(t2);
+    int32 arity = lblArity(termLbl(n1));
+    for (int32 ix = 0; ix < arity; ix++) {
+      if (!sameConstant(nthArg(n1, ix), nthArg(n2, ix)))
+        return False;
+    }
+    return True;
+  }
+  if (isClosure(t1) && isClosure(t2)) {
+    closurePo c1 = C_CLOSURE(t1);
+    closurePo c2 = C_CLOSURE(t2);
+    return sameLabel(closureLabel(c1), closureLabel(c2)) &&
+           sameConstant(closureFree(c1), closureFree(c2));
+  }
+  return sameTerm(t1, t2);
+}
+
 static comparison cmpConstants(void *n1, void *n2) {
-  return compTerm(constAnts[(integer)n1], constAnts[(integer)n2]);
+  return sameConstant(constAnts[(integer)n1], constAnts[(integer)n2]) ? same : different;
 }

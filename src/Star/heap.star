@@ -47,12 +47,13 @@ star.heap{
     valis (T1,[T,..Ts1])
   }
 
-  findMin:all x ~~ (leq:(x,x)=>boolean) |= (heap[x]) => option[x].
+  public findMin:all x ~~ (leq:(x,x)=>boolean) |= (heap[x]) => option[x].
   findMin(.h([])) => .none.
-  findMin(.h(Ts)) => valof{
-    (T,_) = removeMinTree(Ts);
-    valis .some(root(T))
-  }
+  findMin(.h([T,..Ts])) => let{.
+    minRoot:(x,cons[tree[x]])=>x.
+    minRoot(M,[]) => M.
+    minRoot(M,[H,..R]) => (leq(root(H),M) ?? minRoot(root(H),R) || minRoot(M,R)).
+  .} in .some(minRoot(root(T),Ts)).
 
   deleteMin:all x ~~ (leq:(x,x)=>boolean) |= (heap[x]) => heap[x].
   deleteMin(.h(Ts)) => valof{

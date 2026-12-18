@@ -67,7 +67,7 @@ integer lg2Ceiling(integer ix) {
 }
 
 integer countBits(integer ix) {
-  uinteger ux = (unsigned) ix;
+  uinteger ux = (uinteger) ix;
 
   static uinteger SK5 = 0x5555555555555555;
   static uinteger SK3 = 0x3333333333333333;
@@ -86,23 +86,16 @@ integer countBits(integer ix) {
 }
 
 integer intGCD(integer a, integer b) {
-  a = absolute(a);
-  b = absolute(b);
-  do {
-    if (b > a) {
-      integer w = a;
-      a = b;
-      b = w;
-    }
-    if (a > b) {
-      integer r = a % b;
-      if (r == 0) {
-        return b;
-      } else
-        a = r;
-    }
-  } while (a != b);
-  return a;
+  uinteger ua = a < 0 ? -(uinteger)a : (uinteger)a;
+  uinteger ub = b < 0 ? -(uinteger)b : (uinteger)b;
+  while (ub != 0) {
+    uinteger r = ua % ub;
+    ua = ub;
+    ub = r;
+  }
+  if (ua > (uinteger)INT64_MAX)
+    return 0;
+  return (integer)ua;
 }
 
 static pthread_mutex_t prMutex = PTHREAD_MUTEX_INITIALIZER;

@@ -647,6 +647,7 @@ integer pushTryFrame(enginePo P, ssaInsPo catchPc) {
   assert(stackHasSpace(stk, TryFrameCellCount));
 
   integer token = P->tryCount++;
+  assert(isSmallInt(token));
   tryPo tf = (tryPo)stk->fp;
   tf->catchPc = catchPc;
   tf->prevTry = stk->tryFp;
@@ -717,10 +718,10 @@ static tryPo findTryAcrossSegments(enginePo P, termPo tokTerm, ptrPo* outArgs, m
   return tf;
 }
 
-termPo findAndUnwindTry(enginePo P, integer token, termPo value) {
+termPo findAndUnwindTry(enginePo P, termPo tokTerm, termPo value) {
   ptrPo savedArgs;
   methodPo prog;
-  tryPo tf = findTryAcrossSegments(P, makeInteger(token), &savedArgs, &prog);
+  tryPo tf = findTryAcrossSegments(P, tokTerm, &savedArgs, &prog);
   assert(prog != Null);
 
   stackPo stk = P->stk;

@@ -576,7 +576,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
         return verifyError(&ctx, ".%d: invalid constant number: %d ", pc, constant);
 
       termPo lit = getConstant(constant);
-      if (lit == Null || !isInteger(lit))
+      assert(lit != Null);
+      if (!isInteger(lit))
         return verifyError(&ctx, ".%d: invalid constant: %t", pc, lit);
 
       if (checkBreak(&ctx, pc, pc + operand(2), 0) != Ok)
@@ -597,7 +598,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
         return verifyError(&ctx, ".%d: invalid constant number: %d ", pc, constant);
 
       termPo lit = getConstant(constant);
-      if (lit == Null || !isFloat(lit))
+      assert(lit != Null);
+      if (!isFloat(lit))
         return verifyError(&ctx, ".%d: invalid constant: %t", pc, lit);
 
       if (checkBreak(&ctx, pc, pc + operand(2), 0) != Ok)
@@ -618,7 +620,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
         return verifyError(&ctx, ".%d: invalid constant number: %d ", pc, constant);
 
       termPo lit = getConstant(constant);
-      if (lit == Null || !isChar(lit))
+      assert(lit != Null);
+      if (!isChar(lit))
         return verifyError(&ctx, ".%d: invalid constant: %t", pc, lit);
 
       if (checkBreak(&ctx, pc, pc + operand(2), 0) != Ok)
@@ -687,8 +690,7 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
         return verifyError(&ctx, ".%d: invalid constant number: %d ", pc, constant);
 
       termPo lit = getConstant(constant);
-      if (lit == Null)
-        return verifyError(&ctx, ".%d: invalid constant: %t", pc, lit);
+      assert(lit != Null);
 
       if (!validLocal(&ctx, tgtVr))
         return verifyError(&ctx, ".%d: result var %d not valid", pc, tgtVr);

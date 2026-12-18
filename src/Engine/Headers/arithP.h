@@ -10,6 +10,13 @@
 #include "code.h"
 #include "termP.h"
 
+typedef struct integer_record_ {
+  TermHead clss;        // == integerClass
+  integer ix;           // 64-bit signed integer
+} IntegerRecord;
+
+#define IntegerCellCount CellCount(sizeof(IntegerRecord))
+
 typedef struct float_record_ {
   TermHead clss;        // == floatClass
   double dx;               // Double float

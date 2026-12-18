@@ -190,7 +190,7 @@ There are three forms of numeric literal expression: integers
 
 (((integer)))
 The `integer` type is used to denote integral values in the range
--2305843009213693952..2305843009213693951.footnote:[I.e., 62 bit
+-9223372036854775808..9223372036854775807.footnote:[I.e., 64 bit
 precision.]
 
 Integers may be written in a variety of styles (see

@@ -77,7 +77,7 @@ ValueReturn s__big_times(enginePo P, termPo l, termPo r) {
 ValueReturn s__big_div(enginePo P, termPo l, termPo r) {
   bignumPo lhs = C_BIGNUM(l);
   bignumPo rhs = C_BIGNUM(r);
-  integer qS = bigCount(lhs) + bigCount(rhs) + 1;
+  integer qS = bigCount(lhs) + bigCount(rhs) + 2;
 
   uint32 quot[qS];
   uint32 rem[qS];
@@ -198,11 +198,12 @@ ValueReturn s__big_ge(enginePo P, termPo l, termPo r) {
   }
 }
 
-ValueReturn s__int2big(enginePo P, integer ix) {
-  uint64 U = (uint64)ix;
+ValueReturn s__int2big(enginePo P, termPo t) {
+  uint64 U = (uint64)integerVal(t);
 
-  uint32 uu[] = {U & ONES_MASK, (U >> 32) & ONES_MASK};
-  return normalReturn(allocateBignum( NumberOf(uu), uu));
+  uint32 uu[] = {(uint32)(U & ONES_MASK), (uint32)((U >> 32) & ONES_MASK)};
+  uint32 count = ((int32)uu[0] >= 0 ? uu[1] == 0 : uu[1] == ONES_MASK) ? 1 : 2;
+  return normalReturn(allocateBignum(count, uu));
 }
 
 ValueReturn s__big2ints(enginePo P, termPo b) {
@@ -252,7 +253,7 @@ ValueReturn s__big2int(enginePo P, termPo b) {
     return normalReturn(makeInteger(0));
   }
   case 1: {
-    return normalReturn(makeInteger((integer) digits[0]));
+    return normalReturn(makeInteger((integer)(int32)digits[0]));
   }
   case 2: {
     uinteger lge = ((uint64)digits[0]) | (((uint64)digits[1]) << 32);
