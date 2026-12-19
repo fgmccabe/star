@@ -53,6 +53,8 @@ static retCode fltBoundaryTest() {
   assert((uinteger)nZero == 11ULL);
   assert(pZero != nZero);
   assert(sameTerm(pZero, nZero));
+  assert(termHash(pZero) == termHash(nZero));
+  assert(floatHash(pZero) == floatHash(nZero));
 
   uinteger boxedBits[] = {
     0x3000000000000000ULL, // +2^-255 (collides with +0.0 if tagged)

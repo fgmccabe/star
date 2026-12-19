@@ -2,23 +2,47 @@ star.statistics{
   import star.
   import star.heap.
 
+  isFinite:(float)=>boolean.
+  isFinite(X) => _flt_eq(X,X) && ~_flt_eq(X,largest) && ~_flt_eq(X,smallest).
+
+  minNormal:float.
+  minNormal = _ldexp(1.0,-1022).
+
+  -- Scaled double-double difference: (X - (MHi + MLo)) / N1 without X - MHi overflow
+  ddScaledDiff:raises exception |= (float,float,float,float)=>(float,float).
+  ddScaledDiff(X,MHi,MLo,N1) => valof{
+    (Qx1,QxE) = two_div(X,N1);
+    (Qm1,QmE) = two_div(MHi,N1);
+    (QHi,QLo1) = two_sum(Qx1,-Qm1);
+    valis two_sum(QHi,QLo1 + (QxE - QmE) - MLo/N1)
+  }
+
   -- function that implemens one step of average
   meanStep:(float,(float,float,float))=>(float,float,float).
   meanStep(X,(N,Lo,Hi)) => valof{
     try{
       N1 = N+1.0;
-
-      -- Compute the mean update:
-      -- mu <- mu+delta/n
-      -- where delta is X-mu
-      -- Using careful calculations to preserve precision
-      (D1,E1) = two_sum(X,-Hi);
-      (DHi,DLo) = two_sum(D1,E1-Lo);
-      (QHi,QLo1) = two_div(DHi,N1);
-      QLo = QLo1 + DLo/N1;
-      (SHi,E2) = two_sum(Hi,QHi);
-      (Hi1,Lo1) = two_sum(SHi,Lo+E2+QLo);
-      valis (N1,Lo1,Hi1)
+      if ~isFinite(Hi) then
+        valis (N1,0.0,(isFinite(X) ?? Hi || Hi + X))
+      else if ~isFinite(X) then
+        valis (N1,0.0,X)
+      else {
+        -- mu <- mu + (X - mu) / n, preserving precision and avoiding overflow in X - mu
+        (D1,E1) = two_sum(X,-Hi);
+        (DHi,DLo) = (isFinite(D1) ?? two_sum(D1,E1-Lo) || (D1,0.0));
+        if ~isFinite(DHi) then {
+          (QHi,QLo) = ddScaledDiff(X,Hi,Lo,N1);
+          (SHi,E2) = two_sum(Hi,QHi);
+          (Hi1,Lo1) = two_sum(SHi,Lo+E2+QLo);
+          valis (N1,Lo1,Hi1)
+        } else {
+          (QHi,QLo1) = two_div(DHi,N1);
+          QLo = QLo1 + DLo/N1;
+          (SHi,E2) = two_sum(Hi,QHi);
+          (Hi1,Lo1) = two_sum(SHi,Lo+E2+QLo);
+          valis (N1,Lo1,Hi1)
+        }
+      }
     } catch {
       (_:exception) do unreachable
     }
@@ -36,33 +60,13 @@ star.statistics{
   -- One step of compensated Welford's algorithm for mean and M2
   varianceStep:(float,(float,float,float,float,float))=>(float,float,float,float,float).
   varianceStep(X,(N,MLo,MHi,M2Lo,M2Hi)) => valof{
-    try{
-      N1 = N+1.0;
-
-      -- delta1 = X - mu
-      (T1,E1) = two_sum(X,-MHi);
-      (D1Hi,D1Lo) = two_sum(T1,E1-MLo);
-
-      -- mu1 = mu + delta1 / N1
-      (QHi,QLo1) = two_div(D1Hi,N1);
-      QLo = QLo1 + D1Lo/N1;
-      (SHi,E2) = two_sum(MHi,QHi);
-      (MHi1,MLo1) = two_sum(SHi,MLo+E2+QLo);
-
-      -- delta2 = X - mu1
-      (T2,E3) = two_sum(X,-MHi1);
-      (D2Hi,D2Lo) = two_sum(T2,E3-MLo1);
-
-      -- M2 <- M2 + delta1 * delta2
-      (P1,PE) = two_prod(D1Hi,D2Hi);
-      PLo = _flt_fma(D1Hi,D2Lo,_flt_fma(D1Lo,D2Hi,PE));
-      (M2S,M2E) = two_sum(M2Hi,P1);
-      (M2Hi1,M2Lo1) = two_sum(M2S,M2Lo+M2E+PLo);
-
-      valis (N1,MLo1,MHi1,M2Lo1,M2Hi1)
-    } catch {
-      (_:exception) do unreachable
-    }
+    (T1,E1) = two_sum(X,-MHi);
+    (D1Hi,D1Lo) = two_sum(T1,E1-MLo);
+    (N1,MLo1,MHi1) = meanStep(X,(N,MLo,MHi));
+    (T2,E2) = two_sum(X,-MHi1);
+    (D2Hi,D2Lo) = two_sum(T2,E2-MLo1);
+    (M2Hi1,M2Lo1) = ddFma(M2Hi,M2Lo,D1Hi,D1Lo,D2Hi,D2Lo);
+    valis (N1,MLo1,MHi1,M2Lo1,M2Hi1)
   }
 
   public variance:all c ~~ iter[c->>float], raises exception |= (c)=>float.
@@ -91,32 +95,59 @@ star.statistics{
   }
 
   public stddev:all c ~~ iter[c->>float], raises exception |= (c)=>float.
-  stddev(C) => sqrt(variance(C)).
+  stddev(C) => valof{
+    V = variance(C);
+    if ~_flt_eq(V,V) then
+      valis V
+    else
+      valis sqrt(V)
+  }
 
   public popStddev:all c ~~ iter[c->>float], raises exception |= (c)=>float.
-  popStddev(C) => sqrt(popVariance(C)).
+  popStddev(C) => valof{
+    V = popVariance(C);
+    if ~_flt_eq(V,V) then
+      valis V
+    else
+      valis sqrt(V)
+  }
 
   -- Compute sum + error, Knuth/Moller TwoSum
   two_sum:(float,float)=>(float,float).
   two_sum(A,B) => valof{
     S = A+B;
-    V = S-A;
-    valis (S,(A - (S - V)) + (B - V))
+    if ~isFinite(S) then
+      valis (S,0.0)
+    else {
+      V = S-A;
+      if ~isFinite(V) then {
+        V2 = S-B;
+        valis (S,(B - (S - V2)) + (A - V2))
+      } else
+        valis (S,(A - (S - V)) + (B - V))
+    }
   }
 
   -- Compute product + error using FMA
   two_prod:(float,float)=>(float,float).
   two_prod(A,B) => valof{
     P = A * B;
-    valis (P,_flt_fma(A,B,-P))
+    if ~isFinite(P) then
+      valis (P,0.0)
+    else
+      valis (P,_flt_fma(A,B,-P))
   }
 
   two_div:raises exception |= (float,float) => (float,float).
   two_div(a,b) => valof{
     q = a / b;
-    -- FMA computes (a - q * b) in one rounding step, capturing exact remainder
-    rem = _flt_fma(-q, b, a);
-    valis (q,rem/b)
+    if ~isFinite(q) || ~isFinite(b) then
+      valis (q,0.0)
+    else {
+      -- FMA computes (a - q * b) in one rounding step, capturing exact remainder
+      rem = _flt_fma(-q, b, a);
+      valis (q,rem/b)
+    }
   }
 
   public contract all e ~~ total[e] ::= {
@@ -127,9 +158,21 @@ star.statistics{
     total(S) => _iter(S,0,(+)).
   }
 
-  -- This tries to minimize fp calculation artifacts
+  -- Neumaier compensated sum step
+  totalStep:(float,(float,float))=>(float,float).
+  totalStep(X,(A,E)) => valof{
+    (S,E1) = two_sum(A,X);
+    if ~isFinite(S) then
+      valis (S,0.0)
+    else
+      valis (S,E+E1)
+  }
+
   public implementation total[float] => {
-    total(C) => _iter(C,(0.0,0.0),(X,(A,E)) => two_sum(A,X+E)).0
+    total(C) => valof{
+      (A,E) = _iter(C,(0.0,0.0),totalStep);
+      valis (_flt_eq(E,0.0) ?? A || A + E)
+    }
   }
 
   public minimum:all c,e ~~ comp[e], reducing[c->>e] |= (c) => e.
@@ -138,6 +181,7 @@ star.statistics{
   public maximum:all c,e ~~ comp[e], reducing[c->>e] |= (c) => e.
   maximum(S) => reduceLeft((A,B)=>(A>B??A||B),S).
 
+  -- Implicit comparator required by star.heap
   leq:(float,float)=>boolean.
   leq(A,B) => A=<B.
 
@@ -196,349 +240,363 @@ star.statistics{
       unreachable
   }
 
-/*
-
-
-  type forecastState of (t, t)=>foreCast {
-    count : integer.
-    sumXY : sumState of t.
-    sumX : sumState of t.
-    sumY : sumState of t.
-    sumXSquared : sumState of t.
-    lastX : t.
-    period : t.
-  } or emptyforecast {
-    period : t.
-  }.
-
-  #allFloat(?E1 * ?E2) ==> allFloat(?E1) * allFloat(?E2).
-  #allFloat(?E1 / ?E2) ==> allFloat(?E1) / allFloat(?E2).
-  #allFloat(?E1 + ?E2) ==> allFloat(?E1) + allFloat(?E2).
-  #allFloat(?E1 - ?E2) ==> allFloat(?E1) - allFloat(?E2).
-  #allFloat((?E)) ==> allFloat(E).
-  #allFloat(?E) ==> (E::float).
-  implementation WindowedFun over forecastState of (t, t) determines ((t, t), float) where arithmetic over t 'n coercion over (t, float)=>{
-    getResult=>getRes.
-    validResult=>validRes.
-    addElement=>addElt.
-    removeElement=>removeElt.
-  } using {
-    getRes(emptyforecast{})=>0.0.
-    validRes(emptyforecast{})=>false.
-    removeElt((a, b), x matching emptyforecast{})=>x.
-    addElt((x, y), emptyforecast{period=p})=>foreCast{
-      count=1.
-      sumX=addElement(x, emptysum).
-      sumY=addElement(y, emptysum).
-      sumXY=addElement(x * y, emptysum).
-      sumXSquared=addElement(x * x, emptysum).
-      lastX=x.
-      period=p.
-    }.
-    validRes(foreCast{count=c})=>c != 0.
-    getRes(foreCast{count=c.sumXY=sxy.sumX=sx.sumY=sy.sumXSquared=sx2.lastX=lastX.period=period})=>let {
-      m : float.
-      m=>allFloat((c * getResult(sxy) - getResult(sx) * getResult(sy)) / (c * getResult(sx2) - getResult(sx) * getResult(sx))).
-      b : float.
-      b=>allFloat((getResult(sy) - m * getResult(sx)) / c).
-    } in m * ((lastX::float) + (period::float)) + b.
-    addElt((x, y), foreCast{period=p.sumX=sx.sumY=sy.sumXY=sxy.sumXSquared=sx2.count=c})=>foreCast{
-      count=c + 1.
-      sumX=addElement(x, sx).
-      sumY=addElement(y, sy).
-      sumXY=addElement(x * y, sxy).
-      sumXSquared=addElement(x * x, sx2).
-      lastX=x.
-      period=p.
-    }.
-    removeElt((x, y), f matching foreCast{sumX=sx.sumY=sy.sumXY=sxy.sumXSquared=sx2.count=c})=>f substitute {
-      count=c - 1.
-      sumX=removeElement(x, sx).
-      sumY=removeElement(y, sy).
-      sumXY=removeElement(x * y, sxy).
-      sumXSquared=removeElement(x * x, sx2).
-    }.
-  }.
-
-  -- covariance using pairs
-  -- doing this with two streams would be trickier
-  type covarianceState of (t, t)=>coVariance {
-    xavg : averageState of t.
-    yavg : averageState of t.
-    xyavg : averageState oft.
-  } or emptycovariance.
-
-  implementation WindowedFun over covarianceState of (t, t) determines ((t, t), float) where arithmetic over t 'n coercion over (t, float)=>{
-    getResult=>getRes.
-    validResult=>validRes.
-    addElement=>addElt.
-    removeElement=>removeElt.
-  } using {
-    getRes(emptycovariance)=>0.0.
-    validRes(emptycovariance)=>false.
-    addElt((x,y), emptycovariance)=>coVariance {
-      xavg=addElement(x, emptyaverage).
-      yavg=addElement(y, emptyaverage).
-      xyavg=addElement(x * y, emptyaverage).
-    }.
-    removeElt((x,y), emptycovariance)=>emptycovariance.
-    getRes(coVariance{xavg=xavg.yavg=yavg.xyavg=xyavg})=>getResult(xyavg) - getResult(xavg) * getResult(yavg).
-    validRes(coVariance{xavg=xavg.yavg=yavg.xyavg=xyavg})=>validResult(xyavg) and validResult(xavg) and validResult(yavg).
-    addElt((x, y), coVariance{xavg=xavg.yavg=yavg.xyavg=xyavg})=>coVariance {
-      xavg=addElement(x, xavg).
-      yavg=addElement(y, yavg).
-      xyavg=addElement(x * y, xyavg).
-    }.
-    removeElt((x, y), coVariance{xavg=xavg.yavg=yavg.xyavg=xyavg})=>coVariance {
-      xavg=removeElement(x, xavg).
-      yavg=removeElement(y, yavg).
-      xyavg=removeElement(x * y, xyavg).
-    }.
-  }.
-
-  -- Pearson's correlation
-  -- https://en.wikipedia.org/wiki/Pearson_product-moment_correlation_coefficient
-
-  type correlationState of (t, t)=>correlatioN {
-    cov : covarianceState of (t, t).
-    stdDevX : stdDevState of t.
-    stdDevY : stdDevState of t.
-  } or emptycorrelation.
-
-  implementation WindowedFun over correlationState of (t, t) determines ((t, t), float) where arithmetic over t 'n coercion over (t, float)=>{
-    getResult=>getRes.
-    validResult=>validRes.
-    addElement=>addElt.
-    removeElement=>removeElt.
-  } using {
-    getRes(emptycorrelation)=>0.0.
-    validRes(emptycorrelation)=>false.
-    addElt((x, y), emptycorrelation)=>correlatioN {
-      cov=addElement((x, y), emptycovariance).
-      stdDevX=addElement(x, emptystdDev).
-      stdDevY=addElement(y, emptystdDev).
-    }.
-    removeElt((x, y), emptycorrelation)=>emptycorrelation.
-    getRes(correlatioN{cov=c.stdDevX=sx.stdDevY=sy} where getResult(sx) != 0.0 and getResult(sy) != 0.0)=>getResult(c) / (getResult(sx) * getResult(sy)).
-    getRes(correlatioN{cov=c.stdDevX=sx.stdDevY=sy} where getResult(sx) = 0.0 or getResult(sy) = 0.0)=>0.0.
-    validRes(correlatioN{cov=c.stdDevX=sx.stdDevY=sy})=>getResult(sx) != 0.0 and getResult(sy) != 0.0 and validResult(c) and validResult(sx) and validResult(sy).
-    addElt((x, y), correlatioN{cov=c.stdDevX=sx.stdDevY=sy})=>correlatioN {
-      cov=addElement((x, y), c).
-      stdDevX=addElement(x, sx).
-      stdDevY=addElement(y, sy).
-    }.
-    removeElt((x, y), correlatioN{cov=c.stdDevX=sx.stdDevY=sy})=>correlatioN {
-      cov=removeElement((x, y), c).
-      stdDevX=removeElement(x, sx).
-      stdDevY=removeElement(y, sy).
-    }.
-  }.
-
-  type averageDeviationState of t=>avgDev {
-    overallAvg : averageState of t.
-    belows : list of t.
-    aboves : list of t.
-    exactlies : list of t.
-    removesAbove : list of t.
-    removesBelow : list of t.
-    belowAvg : averageState of t.
-    aboveAvg : averageState of t.
-  } or emptyaverageDeviation.
-
-  implementation WindowedFun over averageDeviationState of t determines (t, float) where arithmetic over t 'n coercion over (t, float) 'n comparable over t 'n equality over t=>{
-    getResult=>getRes.
-    validResult=>validRes.
-    addElement=>addElt.
-    removeElement=>removeElt.
-  } using {
-    getRes(emptyaverageDeviation)=>0.0.
-    validRes(emptyaverageDeviation)=>false.
-    removeElt(x, emptyaverageDeviation)=>emptyaverageDeviation.
-    addElt(x, emptyaverageDeviation)=>let {
-      newOverall=>addElement(x, emptyaverage).
-      newExactlyAvg=>list{x}.
-    } in avgDev{overallAvg=newOverall.exactlies=newExactlyAvg.belows=list{}.aboves=list{}.removesAbove=list{}.removesBelow=list{}.belowAvg=emptyaverage.aboveAvg=emptyaverage}.
-    getRes(avgDev{overallAvg=oa.belowAvg=bl matching avg{}.aboveAvg=ab matching avg{}.exactlies=ex})=>let {
-      weightedBL=>allFloat((getResult(oa) - getResult(bl)) * bl.count).
-      weightedAB=>allFloat((getResult(ab) - getResult(oa)) * ab.count).
-    } in allFloat((weightedBL + weightedAB) / (ab.count + bl.count + size(ex))).
-    getRes(avgDev{belowAvg=emptyaverage.aboveAvg=emptyaverage.exactlies=ex})=>0.0.
-    validRes(avgDev{belowAvg=bl matching avg{}.aboveAvg=ab matching avg{}.exactlies=ex})=>ab.count > 0 or bl.count > 0 or size(ex) > 0.
-    validRes(avgDev{belowAvg=emptyaverage.aboveAvg=emptyaverage.exactlies=ex})=>size(ex) > 0.
-    -- TODO: addElt and removeElt
-    addElt(x, d matching avgDev{overallAvg=oa.belows=belows.aboves=aboves.exactlies=ex.removesAbove=ra.removesBelow=rb.belowAvg=bl.aboveAvg=aa})=>let {
-      overall=>getResult(oa).
-      newOverallState=>addElement(x, oa).
-      newOverall=>getResult(newOverallState).
-      newAvgDev=>(x::float) > newOverall ? rebalanceAvgDev(d substitute {aboves=pushMin(x, aboves).aboveAvg=addElement(x, aa).overallAvg=addElement(x, oa)}) | ((x::float) < newOverall ? rebalanceAvgDev(d substitute {belows=push(x, belows).belowAvg=addElement(x, bl).overallAvg=addElement(x, oa)}) | rebalanceAvgDev(d substitute {exactlies=_apnd(ex, x).overallAvg=addElement(x, oa)})).
-    } in newAvgDev.
-    removeElt(x, d matching avgDev{overallAvg=oa.belows=belows.aboves=aboves.exactlies=ex.removesAbove=ra.removesBelow=rb.belowAvg=bl.aboveAvg=aa})=>let {
-      overall=>getResult(oa).
-      newOverallState=>removeElement(x, oa).
-      newOverall=>getResult(newOverallState).
-      removeFirst(list{_...y})=>y.
-      removeFirst(list{})=>list{}.
-      newAvgDev=>(x::float) > newOverall ? rebalanceAvgDev(d substitute {aboveAvg=removeElement(x, aa).overallAvg=newOverallState.removesAbove=pushMin(x,ra)}) | ((x::float) < newOverall ? rebalanceAvgDev(d substitute {removesBelow=push(x, rb).belowAvg=removeElement(x, bl).overallAvg=newOverallState}) | rebalanceAvgDev(d substitute {exactlies=removeFirst(ex).overallAvg=newOverallState})).
-    } in newAvgDev.
-  }.
-
-  rebalanceAvgDev : (averageDeviationState of t where coercion over(t, float) 'n arithmetic over t 'n comparable over t 'n equality over t) => averageDeviationState of t.
-  rebalanceAvgDev(d matching avgDev{overallAvg=oa.belows=belows.aboves=aboves.exactlies=ex.removesAbove=ra.removesBelow=rb.belowAvg=bl.aboveAvg=aa})=>let {
-    ad1=>not isEmpty(ra) and not isEmpty(aboves) and peek(ra) = peek(aboves) ? rebalanceAvgDev(d substitute {aboves=popMin(aboves).removesAbove=popMin(ra)}) | d.
-    ad2=>not isEmpty(rb) and not isEmpty(belows) and peek(rb) = peek(belows) ? rebalanceAvgDev(ad1 substitute {belows=pop(belows).removesBelow=popMin(rb)}) | d.
-    res=>getResult(oa).
-    rebalanceExacts(list{ex1...exrest})=>validResult(oa) and res != (ex1::float) ? ((ex1::float) < res ? rebalanceAvgDev(d substitute {belows=push(ex1, belows).belowAvg=addElement(ex1, bl).exactlies=exrest}) | rebalanceAvgDev(d substitute {aboves=pushMin(ex1, belows).aboveAvg=addElement(ex1, aa).exactlies=exrest})) | ad2.
-    rebalanceExacts(list{})=>ad2.
-    ad3=>rebalanceExacts(ex).
-    ad4=>not isEmpty(aboves) and validResult(oa) and (peek(aboves)::float) < res ? rebalanceAvgDev(d substitute {belows=push(peek(aboves), belows).aboves=pop(aboves).belowAvg=addElement(peek(aboves), bl).aboveAvg=removeElement(peek(aboves), aa)}) | ad3.
-    ad5=>not isEmpty(belows) and validResult(oa) and (peek(belows)::float) > res ? rebalanceAvgDev(d substitute {aboves=pushMin(peek(belows), aboves).belows=pop(belows).aboveAvg=addElement(peek(belows), aa).belowAvg=removeElement(peek(belows), bl)}) | ad4.
-    newAvgDev=>ad5.
-  } in newAvgDev.
-
-  type skewnessState of t=>sKew {
-    avgOfSquares : averageState of t.
-    avgOfCubes : averageState of t.
-    sd : stdDevState of t.
-    average : averageState of t.
-    n : countState of t.
-  } or emptyskewness.
-
-  implementation WindowedFun over skewnessState of t determines (t, float) where arithmetic over t 'n coercion over (t, float)=>{
-    getResult=>getRes.
-    validResult=>validRes.
-    addElement=>addElt.
-    removeElement=>removeElt.
-  } using {
-    getRes(emptyskewness)=>0.0.
-    validRes(emptyskewness)=>false.
-    removeElt(x, emptyskewness)=>emptyskewness.
-    addElt(x, emptyskewness)=>sKew{
-      avgOfCubes=>addElement(x * x * x, emptyaverage).
-      avgOfSquares=>addElement(x * x, emptyaverage).
-      sd=>addElement(x, emptystdDev).
-      average=>addElement(x, emptyaverage).
-      n=>addElement(x, emptycount).
-    }.
-    getRes(sKew{avgOfSquares=aos.avgOfCubes=aoc.sd=sd.average=average.n=n})=>let {
-      a=>getResult(average).
-      a3=>a * a * a.
-      s=>getResult(sd).
-      s3=>s * s * s.
-      c=>getResult(n).
-      correction=>((c::float) / ((c - 1)::float)).
-    } in (s3 = 0.0 ? 0.0 | correction * (getResult(aoc) - 3.0 * a * getResult(aos) + 2.0 * a3) / s3).
-    validRes(sKew{avgOfSquares=aos.avgOfCubes=aoc.sd=sd.average=a})=>validResult(aos) and validResult(aoc) and validResult(sd) and validResult(a) and getResult(sd) != 0.0.
-    removeElt(x, sKew{avgOfSquares=aos.avgOfCubes=aoc.sd=s.average=aver.n=N})=>sKew {
-      avgOfCubes=>removeElement(x * x * x, aoc).
-      avgOfSquares=>removeElement(x * x, aos).
-      sd=>removeElement(x, s).
-      average=>removeElement(x, aver).
-      n=>removeElement(x, N).
-    }.
-    addElt(x, sKew{avgOfSquares=aos.avgOfCubes=aoc.sd=s.average=aver.n=N})=>sKew {
-      avgOfSquares=>addElement(x * x, aos).
-      avgOfCubes=>addElement(x * x * x, aoc).
-      sd=>addElement(x, s).
-      average=>addElement(x, aver).
-      n=>addElement(x, N).
-    }.
-  }.
-
-  type kurtosisState of t=>kurTosis {
-    n : countState of t.
-    mean : averageState of t.
-    M2 : sumState of float.
-    M3 : sumState of float.
-    M4 : sumState of float.
-  } or emptykurtosis.
-
-  implementation WindowedFun over kurtosisState of t determines (t, float) where arithmetic over t 'n coercion over (t, float)=>{
-    getResult=>getRes.
-    validResult=>validRes.
-    addElement=>addElt.
-    removeElement=>removeElt.
-  } using {
-    getRes(emptykurtosis)=>0.0.
-    validRes(emptykurtosis)=>false.
-    removeElt(x, emptykurtosis)=>emptykurtosis.
-    addElt(x, emptykurtosis)=>let {
-      n=>addElement(x, emptycount).
-      mean=>addElement(x, emptyaverage).
-      M4=>addElement(0.0, emptysum).
-      M3=>addElement(0.0, emptysum).
-      M2=>addElement(0.0, emptysum).
-    } in kurTosis{n=n.mean=mean.M2=M2.M3=M3.M4=M4}.
-    getRes(kurTosis{n=n.M4=M4.M3=M3.M2=M2})=>((getResult(n)::float) * getResult(M4)) / (getResult(M2) * getResult(M2)) - 3.0.
-    validRes(kurTosis{n=n.M4=M4.M3=M3.M2=M2})=>validResult(n) and validResult(M4) and validResult(M3) and validResult(M2) and getResult(M2) != 0.0.
-    removeElt(x, kurTosis{n=n.M4=M4.M3=M3.M2=M2.mean=mean})=>let {
-      newN=>removeElement(x, n).
-      newMean=>removeElement(x, mean).
-      delta=>getResult(mean) - (x::float).
-      nFloat=>(getResult(newN)::float).
-      deltaN=>delta / nFloat.
-      deltaN2=>deltaN * deltaN.
-      term1=>delta * deltaN * (getResult(n)::float).
-      newM4=>addElement(term1 * deltaN2 * (nFloat * nFloat - 3.0 * nFloat + 3.0) + 6.0 * deltaN2 * getResult(M2) - 4.0 * deltaN * getResult(M3), M4).
-      newM3=>addElement(term1 * deltaN * (nFloat - 2.0) - 3.0 * deltaN * getResult(M2), M3).
-      newM2=>addElement(term1, M2).
-    } in kurTosis{n=newN.M4=newM4.M3=newM3.M2=newM2.mean=newMean}.
-    addElt(x, kurTosis{n=n.M4=M4.M3=M3.M2=M2.mean=mean})=>let {
-      newN=>addElement(x, n).
-      newMean=>addElement(x, mean).
-      delta=>(x::float) - getResult(mean).
-      nFloat=>(getResult(newN)::float).
-      deltaN=>delta / nFloat.
-      deltaN2=>deltaN * deltaN.
-      term1=>delta * deltaN * (getResult(n)::float).
-      newM4=>addElement(term1 * deltaN2 * (nFloat * nFloat - 3.0 * nFloat + 3.0) + 6.0 * deltaN2 * getResult(M2) - 4.0 * deltaN * getResult(M3), M4).
-      newM3=>addElement(term1 * deltaN * (nFloat - 2.0) - 3.0 * deltaN * getResult(M2), M3).
-      newM2=>addElement(term1, M2).
-    } in kurTosis{n=newN.M4=newM4.M3=newM3.M2=newM2.mean=newMean}.
-  }.
-
-  type productState of t=>statProd {
-    res : t.
-  } or emptyproduct.
-
-  implementation WindowedFun over productState of t determines (t, t) where arithmetic over t=>{
-    getResult(emptyproduct)=>(1 cast t).
-    validResult(emptyproduct)=>false.
-    addElement(elt, emptyproduct)=>statProd{res=elt}.
-    removeElement(elt, emptyproduct)=>emptyproduct.
-    getResult(statProd{res=r})=>r.
-    validResult(statProd{res=r})=>true.
-    addElement(elt, statProd{res=r})=>statProd{res=r * elt}.
-    removeElement(elt, statProd{res=r})=>statProd{res=(r / elt)}.
+  -- Compensated multiply-accumulate: (AccHi,AccLo) + (AHi,ALo)*(BHi,BLo)
+  ddFma:(float,float,float,float,float,float)=>(float,float).
+  ddFma(AccHi,AccLo,AHi,ALo,BHi,BLo) => valof{
+    (P1,PE) = two_prod(AHi,BHi);
+    if ~isFinite(P1) then
+      valis (AccHi+P1,0.0)
+    else {
+      PLo = _flt_fma(AHi,BLo,_flt_fma(ALo,BHi,PE));
+      (S,E) = two_sum(AccHi,P1);
+      if ~isFinite(S) then
+        valis (S,0.0)
+      else
+        valis two_sum(S,AccLo+E+PLo)
+    }
   }
 
-  -- One possible implementation of the geometric mean.  The log of
-  -- the geometric mean=>also the average of the logs of the inputs.
-  -- That would imply a different possible implementation that would
-  -- have better characteristics in the sense that it would overflow
-  -- less quickly (assuming the input consists of integers), but it is
-  -- likely less numerically stable.
-
-  type geomAverageState of t=>gAvg {
-    prod : productState of t.
-    count : integer.
-  } or emptygeomAverage.
-
-  implementation WindowedFun over geomAverageState of t determines (t, float) where arithmetic over t 'n coercion over (t, float)is {
-    getResult=>gr.
-    validResult=>vr.
-    addElement=>ae.
-    removeElement=>re.
-  } using {
-    gr(emptygeomAverage)=>1.0.
-    vr(emptygeomAverage)=>false.
-    ae(elt, emptygeomAverage)=>gAvg{prod=addElement(elt, emptyproduct).count=1}.
-    re(elt, emptygeomAverage)=>emptygeomAverage.
-    re(elt, gAvg{count=1})=>emptygeomAverage.
-    gr(gAvg{count=c.prod=p})=>(getResult(p)::float) ** (1.0 / (c::float)).
-    vr(gAvg{count=c})=>c > 0.
-    ae(elt, gAvg{count=c.prod=p})=>gAvg{count=c + 1.prod=addElement(elt, p)}.
-    re(elt, gAvg{count=c.prod=p})=>gAvg{count=c - 1.prod=removeElement(elt, p)}.
+  -- Double-double division: (AHi,ALo) / (BHi,BLo)
+  ddDiv:raises exception |= (float,float,float,float)=>(float,float).
+  ddDiv(AHi,ALo,BHi,BLo) => valof{
+    Q1 = AHi / BHi;
+    if ~isFinite(Q1) || ~isFinite(BHi) then
+      valis (Q1,0.0)
+    else {
+      R1 = _flt_fma(-Q1,BHi,AHi);
+      (RHi,RLo) = two_sum(R1,_flt_fma(-Q1,BLo,ALo));
+      valis two_sum(Q1,(RHi+RLo)/BHi)
+    }
   }
+
+  -- Compensated online float product step
+  productStep:(float,(float,float))=>(float,float).
+  productStep(X,(P,E)) => valof{
+    P1 = P * X;
+    if ~isFinite(P1) || _flt_eq(P1,0.0) then
+      valis (P1,0.0)
+    else {
+      E1 = _flt_fma(P,X,-P1);
+      valis two_sum(P1,_flt_fma(E,X,E1))
+    }
   }
-*/
+
+  public contract all e ~~ product[e] ::= {
+    product:all c ~~ iter[c->>e] |= (c) => e.
+  }
+
+  public implementation product[integer] => {
+    product(S) => _iter(S,1,(*)).
+  }
+
+  public implementation product[float] => {
+    product(C) => valof{
+      (P,E) = _iter(C,(1.0,0.0),productStep);
+      valis (_flt_eq(E,0.0) ?? P || P + E)
+    }
+  }
+
+  -- Online log-space geometric mean state
+  geoState ::= .geoOk(float,float,float)
+             | .geoZero
+             | .geoInf
+             | .geoNeg
+             | .geoNan(float).
+
+  geoStep:(float,geoState)=>geoState.
+  geoStep(_,.geoNeg) => .geoNeg.
+  geoStep(X,_) where _flt_lt(X,0.0) => .geoNeg.
+  geoStep(X,_) where ~_flt_eq(X,X) => .geoNan(X).
+  geoStep(_,.geoNan(N)) => .geoNan(N).
+  geoStep(X,.geoInf) where _flt_eq(X,0.0) => .geoNan(_flt_minus(largest,largest)).
+  geoStep(X,.geoZero) where _flt_eq(X,largest) => .geoNan(_flt_minus(largest,largest)).
+  geoStep(X,.geoOk(_,_,_)) where _flt_eq(X,0.0) => .geoZero.
+  geoStep(_,.geoZero) => .geoZero.
+  geoStep(X,.geoOk(_,_,_)) where _flt_eq(X,largest) => .geoInf.
+  geoStep(_,.geoInf) => .geoInf.
+  geoStep(X,.geoOk(N,Lo,Hi)) => valof{
+    (N1,Lo1,Hi1) = meanStep(_ln(X),(N,Lo,Hi));
+    valis .geoOk(N1,Lo1,Hi1)
+  }
+
+  public geometricMean:all c ~~ iter[c->>float], raises exception |= (c)=>float.
+  geometricMean(C) => valof{
+    case _iter(C,.geoOk(0.0,0.0,0.0),geoStep) in {
+      | .geoNeg do throw .exception("geometric mean requires non-negative values")
+      | .geoNan(Nan) do valis Nan
+      | .geoZero do valis 0.0
+      | .geoInf do valis largest
+      | .geoOk(N,Lo,Hi) do {
+          if _flt_eq(N,0.0) then
+            throw .exception("cannot compute geometric mean of empty collection")
+          else
+            valis (try _exp(Hi+Lo) catch { (_:errorCode) => throw .exception("geometric mean out of range") })
+        }
+    }
+  }
+
+  -- Compensated bivariate online state: N, Mx, My, M2x, M2y, Cxy
+  bivarState ::= .bv(float,float,float,float,float,float,float,float,float,float,float).
+
+  bivarStep:((float,float),bivarState)=>bivarState.
+  bivarStep((X,Y),.bv(N,MxLo,MxHi,MyLo,MyHi,M2xLo,M2xHi,M2yLo,M2yHi,CxyLo,CxyHi)) => valof{
+    (Tx1,Ex1) = two_sum(X,-MxHi);
+    (Dx1Hi,Dx1Lo) = two_sum(Tx1,Ex1-MxLo);
+    (N1,MxLo1,MxHi1) = meanStep(X,(N,MxLo,MxHi));
+    (Tx2,Ex2) = two_sum(X,-MxHi1);
+    (Dx2Hi,Dx2Lo) = two_sum(Tx2,Ex2-MxLo1);
+
+    (Ty1,Ey1) = two_sum(Y,-MyHi);
+    (Dy1Hi,Dy1Lo) = two_sum(Ty1,Ey1-MyLo);
+    (_,MyLo1,MyHi1) = meanStep(Y,(N,MyLo,MyHi));
+    (Ty2,Ey2) = two_sum(Y,-MyHi1);
+    (Dy2Hi,Dy2Lo) = two_sum(Ty2,Ey2-MyLo1);
+
+    (M2xHi1,M2xLo1) = ddFma(M2xHi,M2xLo,Dx1Hi,Dx1Lo,Dx2Hi,Dx2Lo);
+    (M2yHi1,M2yLo1) = ddFma(M2yHi,M2yLo,Dy1Hi,Dy1Lo,Dy2Hi,Dy2Lo);
+    (CxyHi1,CxyLo1) = valof{
+      if ~isFinite(X) || ~isFinite(Y) || ~isFinite(MxHi1) || ~isFinite(MyHi1) then
+        valis (_flt_minus(largest,largest),0.0)
+      else if isFinite(Dx1Hi) && isFinite(Dy1Hi) then
+        valis ddFma(CxyHi,CxyLo,Dx1Hi,Dx1Lo,Dy2Hi,Dy2Lo)
+      else {
+        -- Symmetric scaled fallback preserving DD precision of any non-overflowing coordinate
+        try {
+          if isFinite(Dy1Hi) then {
+            (QxHi,QxLo) = ddScaledDiff(X,MxHi,MxLo,N1);
+            (PxyHi,PxyLo) = ddFma(0.0,0.0,QxHi,QxLo,Dy1Hi,Dy1Lo);
+            valis ddFma(CxyHi,CxyLo,N,0.0,PxyHi,PxyLo)
+          } else if isFinite(Dx1Hi) then {
+            (QyHi,QyLo) = ddScaledDiff(Y,MyHi,MyLo,N1);
+            (PxyHi,PxyLo) = ddFma(0.0,0.0,Dx1Hi,Dx1Lo,QyHi,QyLo);
+            valis ddFma(CxyHi,CxyLo,N,0.0,PxyHi,PxyLo)
+          } else {
+            Qx = X/N1 - MxHi/N1;
+            Qy = Y/N1 - MyHi/N1;
+            valis ddFma(CxyHi,CxyLo,N*N1,0.0,Qx*Qy,0.0)
+          }
+        } catch {
+          (_:exception) do unreachable
+        }
+      }
+    };
+
+    valis .bv(N1,MxLo1,MxHi1,MyLo1,MyHi1,M2xLo1,M2xHi1,M2yLo1,M2yHi1,CxyLo1,CxyHi1)
+  }
+
+  emptyBivar:bivarState.
+  emptyBivar = .bv(0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0).
+
+  public covariance:all c ~~ iter[c->>(float,float)], raises exception |= (c)=>float.
+  covariance(C) => valof{
+    case _iter(C,emptyBivar,bivarStep) in {
+      | .bv(N,_,_,_,_,_,_,_,_,CxyLo,CxyHi) do {
+          if _flt_lt(N,2.0) then
+            throw .exception("covariance requires at least two elements")
+          else {
+            D = N-1.0;
+            (QHi,QLo1) = two_div(CxyHi,D);
+            valis QHi + (QLo1 + CxyLo/D)
+          }
+        }
+    }
+  }
+
+  public popCovariance:all c ~~ iter[c->>(float,float)], raises exception |= (c)=>float.
+  popCovariance(C) => valof{
+    case _iter(C,emptyBivar,bivarStep) in {
+      | .bv(N,_,_,_,_,_,_,_,_,CxyLo,CxyHi) do {
+          if _flt_eq(N,0.0) then
+            throw .exception("cannot compute covariance of empty collection")
+          else {
+            (QHi,QLo1) = two_div(CxyHi,N);
+            valis QHi + (QLo1 + CxyLo/N)
+          }
+        }
+    }
+  }
+
+  public correlation:all c ~~ iter[c->>(float,float)], raises exception |= (c)=>float.
+  correlation(C) => valof{
+    case _iter(C,emptyBivar,bivarStep) in {
+      | .bv(N,_,_,_,_,M2xLo,M2xHi,M2yLo,M2yHi,CxyLo,CxyHi) do {
+          if _flt_lt(N,2.0) then
+            throw .exception("correlation requires at least two elements")
+          else {
+            M2xRaw = M2xHi + M2xLo;
+            M2yRaw = M2yHi + M2yLo;
+            Cxy = CxyHi + CxyLo;
+            if ~isFinite(M2xRaw) || ~isFinite(M2yRaw) || ~isFinite(Cxy) then
+              valis _flt_minus(largest,largest)
+            else {
+              M2x = (_flt_lt(M2xRaw,0.0) ?? 0.0 || M2xRaw);
+              M2y = (_flt_lt(M2yRaw,0.0) ?? 0.0 || M2yRaw);
+              if _flt_eq(M2x,0.0) || _flt_eq(M2y,0.0) then
+                throw .exception("correlation is undefined for constant series")
+              else {
+                Prod = M2x * M2y;
+                R = ((_flt_lt(Prod,minNormal) || _flt_eq(Prod,largest)) ?? (Cxy / sqrt(M2x)) / sqrt(M2y) || Cxy / sqrt(Prod));
+                if _flt_lt(R,-1.0) then
+                  valis -1.0
+                else if _flt_lt(1.0,R) then
+                  valis 1.0
+                else
+                  valis R
+              }
+            }
+          }
+        }
+    }
+  }
+
+  public linearRegression:all c ~~ iter[c->>(float,float)], raises exception |= (c)=>(float,float).
+  linearRegression(C) => valof{
+    case _iter(C,emptyBivar,bivarStep) in {
+      | .bv(N,MxLo,MxHi,MyLo,MyHi,M2xLo,M2xHi,_,_,CxyLo,CxyHi) do {
+          if _flt_lt(N,2.0) then
+            throw .exception("linear regression requires at least two elements")
+          else {
+            M2x = M2xHi + M2xLo;
+            Cxy = CxyHi + CxyLo;
+            if ~isFinite(M2x) || ~isFinite(Cxy) then {
+              Nan = _flt_minus(largest,largest);
+              valis (Nan,Nan)
+            } else if _flt_eq(M2x,0.0) then
+              throw .exception("linear regression requires non-constant x values")
+            else {
+              (SlopeHi,SlopeLo) = ddDiv(CxyHi,CxyLo,M2xHi,M2xLo);
+              (IHi,ILo) = ddFma(MyHi,MyLo,-SlopeHi,-SlopeLo,MxHi,MxLo);
+              valis (SlopeHi+SlopeLo,IHi+ILo)
+            }
+          }
+        }
+    }
+  }
+
+  public forecast:all c ~~ iter[c->>(float,float)], raises exception |= (c,float)=>float.
+  forecast(C,X) => valof{
+    case _iter(C,emptyBivar,bivarStep) in {
+      | .bv(N,MxLo,MxHi,MyLo,MyHi,M2xLo,M2xHi,_,_,CxyLo,CxyHi) do {
+          if _flt_lt(N,2.0) then
+            throw .exception("forecast requires at least two elements")
+          else {
+            M2x = M2xHi + M2xLo;
+            Cxy = CxyHi + CxyLo;
+            if ~isFinite(M2x) || ~isFinite(Cxy) then
+              valis _flt_minus(largest,largest)
+            else if _flt_eq(M2x,0.0) then
+              throw .exception("forecast requires non-constant x values")
+            else {
+              (SlopeHi,SlopeLo) = ddDiv(CxyHi,CxyLo,M2xHi,M2xLo);
+              (T1,E1) = two_sum(X,-MxHi);
+              (DxHi,DxLo) = two_sum(T1,E1-MxLo);
+              (YHi,YLo) = ddFma(MyHi,MyLo,SlopeHi,SlopeLo,DxHi,DxLo);
+              valis YHi+YLo
+            }
+          }
+        }
+    }
+  }
+
+  -- Online higher moments state (compensated Pebay): N, MLo, MHi, M2, M3, M4
+  momentsState ::= .mom(float,float,float,float,float,float).
+
+  momentsStep:(float,momentsState)=>momentsState.
+  momentsStep(X,.mom(0.0,_,_,_,_,_)) =>
+    (isFinite(X) ?? .mom(1.0,0.0,X,0.0,0.0,0.0) || .mom(1.0,0.0,X,_flt_minus(X,X),_flt_minus(X,X),_flt_minus(X,X))).
+  momentsStep(X,.mom(N,MLo,MHi,M2,M3,M4)) => valof{
+    try{
+      N1 = N+1.0;
+
+      (T1,E1) = two_sum(X,-MHi);
+      (DHi,DLo) = two_sum(T1,E1-MLo);
+      (QHi,QLo1) = two_div(DHi,N1);
+      QLo = QLo1 + DLo/N1;
+      (SHi,E2) = two_sum(MHi,QHi);
+      (MHi1,MLo1) = two_sum(SHi,MLo+E2+QLo);
+
+      Delta = DHi + DLo;
+      DeltaN = QHi + QLo;
+      DeltaN2 = DeltaN * DeltaN;
+      Term1 = Delta * DeltaN * N;
+      M4_1 = M4 + (N1 * N1 - 3.0 * N1 + 3.0) * DeltaN2 * Term1 + 6.0 * DeltaN2 * M2 - 4.0 * DeltaN * M3;
+      M3_1 = M3 + (N1 - 2.0) * DeltaN * Term1 - 3.0 * DeltaN * M2;
+      M2_1 = M2 + Term1;
+
+      valis .mom(N1,MLo1,MHi1,M2_1,M3_1,M4_1)
+    } catch {
+      (_:exception) do unreachable
+    }
+  }
+
+  emptyMoments:momentsState.
+  emptyMoments = .mom(0.0,0.0,0.0,0.0,0.0,0.0).
+
+  public popSkewness:all c ~~ iter[c->>float], raises exception |= (c)=>float.
+  popSkewness(C) => valof{
+    case _iter(C,emptyMoments,momentsStep) in {
+      | .mom(N,_,_,M2,M3,_) do {
+          if _flt_lt(N,2.0) then
+            throw .exception("population skewness requires at least two elements")
+          else if ~isFinite(M2) || ~isFinite(M3) then
+            valis _flt_minus(largest,largest)
+          else if _flt_eq(M2,0.0) then
+            throw .exception("skewness is undefined for constant series")
+          else
+            valis (M3 / M2) * (sqrt(N) / sqrt(M2))
+        }
+    }
+  }
+
+  public skewness:all c ~~ iter[c->>float], raises exception |= (c)=>float.
+  skewness(C) => valof{
+    case _iter(C,emptyMoments,momentsStep) in {
+      | .mom(N,_,_,M2,M3,_) do {
+          if _flt_lt(N,3.0) then
+            throw .exception("skewness requires at least three elements")
+          else if ~isFinite(M2) || ~isFinite(M3) then
+            valis _flt_minus(largest,largest)
+          else if _flt_eq(M2,0.0) then
+            throw .exception("skewness is undefined for constant series")
+          else {
+            G1 = (M3 / M2) * (sqrt(N) / sqrt(M2));
+            valis (sqrt(N * (N - 1.0)) / (N - 2.0)) * G1
+          }
+        }
+    }
+  }
+
+  public popKurtosis:all c ~~ iter[c->>float], raises exception |= (c)=>float.
+  popKurtosis(C) => valof{
+    case _iter(C,emptyMoments,momentsStep) in {
+      | .mom(N,_,_,M2,_,M4) do {
+          if _flt_lt(N,2.0) then
+            throw .exception("population kurtosis requires at least two elements")
+          else if ~isFinite(M2) || ~isFinite(M4) then
+            valis _flt_minus(largest,largest)
+          else if _flt_eq(M2,0.0) then
+            throw .exception("kurtosis is undefined for constant series")
+          else
+            valis ((N * (M4 / M2)) / M2) - 3.0
+        }
+    }
+  }
+
+  public kurtosis:all c ~~ iter[c->>float], raises exception |= (c)=>float.
+  kurtosis(C) => valof{
+    case _iter(C,emptyMoments,momentsStep) in {
+      | .mom(N,_,_,M2,_,M4) do {
+          if _flt_lt(N,4.0) then
+            throw .exception("kurtosis requires at least four elements")
+          else if ~isFinite(M2) || ~isFinite(M4) then
+            valis _flt_minus(largest,largest)
+          else if _flt_eq(M2,0.0) then
+            throw .exception("kurtosis is undefined for constant series")
+          else {
+            G2 = ((N * (M4 / M2)) / M2) - 3.0;
+            valis ((N - 1.0) / ((N - 2.0) * (N - 3.0))) * ((N + 1.0) * G2 + 6.0)
+          }
+        }
+    }
+  }
 }

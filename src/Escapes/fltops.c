@@ -97,6 +97,9 @@ ValueReturn s__exp(enginePo P, termPo l) {
   double ans = exp(x); /* allow for checks of the answer */
 
   if (errno != 0) {
+    if (errno == ERANGE && isfinite(ans) && ans != 0.0) {
+      return normalReturn(makeFloat(ans));
+    }
     if (errno == EDOM || errno == ERANGE) {
       return abnormalReturn(eRANGE);
     }

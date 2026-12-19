@@ -126,11 +126,12 @@ logical fltCmp(builtinClassPo cl, termPo t1, termPo t2) {
 }
 
 integer floatHash(termPo f) {
-  return hash61((integer)float_bits(floatVal(f)));
+  double d = floatVal(f);
+  return hash61(d == 0.0 ? 0 : (integer)float_bits(d));
 }
 
 integer fltHash(builtinClassPo cl, termPo o) {
-  return hash61((integer)float_bits(floatVal(o)));
+  return floatHash(o);
 }
 
 retCode floatDisp(ioPo out, termPo t, integer precision, integer depth, logical alt) {

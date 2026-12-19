@@ -1,0 +1,496 @@
+[#statistics]
+= Statistics
+
+(((statistics)))
+(((package,star.statistics)))
+The `star.statistics` package provides descriptive statistics, higher moments,
+bivariate measures, and ordinary least-squares linear regression over standard
+Star collections.
+
+NOTE: In order to use the statistics package in your program, import
+`star.statistics`:
+
+[source,star]
+----
+import star.statistics.
+----
+
+Most functions in `star.statistics` are polymorphic over any collection
+implementing the `iter` contract (see <<iterContract>>), including `cons`,
+`vect`, and `range`. Univariate functions operate on collections yielding
+`float` elements (`+iter[c->>float]+`), while bivariate functions operate on
+collections yielding `(float,float)` observation pairs
+(`+iter[c->>(float,float)]+`).
+
+NOTE: Because sequence literals such as `[1.0, 2.0, 3.0]` are polymorphic (see
+<<sequenceLiterals>>), passing a literal directly to a function polymorphic in
+the collection type requires a type annotation such as `:cons[float]` or
+`:vect[float]`.
+
+== Numerical Properties
+
+(((statistics,numerical accuracy)))
+All floating-point statistical functions driven by `_iter` in `star.statistics`
+are implemented as single-pass online algorithms:
+
+* *Compensated arithmetic:* `mean`, `variance`, `popVariance`, `stddev`,
+  `popStddev`, `total`, `product`, `geometricMean`, `covariance`,
+  `popCovariance`, `correlation`, `linearRegression`, `forecast`, `skewness`,
+  `popSkewness`, `kurtosis`, and `popKurtosis` use compensated double-double
+  updates (`TwoSum` and FMA-based `TwoProd`/`TwoDiv`) to preserve accuracy when
+  data have large offsets or suffer catastrophic cancellation.
+* *Overflow and underflow protection:* Intermediate scaling prevents spurious
+  overflow or underflow in `mean` (for large opposite-sign values),
+  `geometricMean` (via log-space summation), `median` (via overflow-safe
+  midpoint calculation), `correlation` (on extreme or subnormal moment
+  products), and `covariance` (when one coordinate's deviation overflows while
+  the other is constant or small).
+* *Special values:* For the `float` statistical functions, `NaN` inputs
+  propagate as `NaN` rather than raising unrelated exceptions (once minimum
+  sample-size requirements are met). Where dimensionless statistics
+  (`correlation`, `skewness`, `kurtosis`) or regression parameters encounter
+  overflowed accumulators, they return `NaN` rather than producing spurious
+  infinities or zeros.
+* *Domain errors:* Functions with minimum sample-size requirements or undefined
+  domains (such as empty collections, constant series for `correlation`, or
+  negative inputs for `geometricMean`) raise an `exception`.
+
+== Totals, Products, and Extrema
+
+[#totalContract]
+=== The `total` Contract
+
+(((statistics,total)))
+(((total contract)))
+The `total` contract sums the elements of any iterable collection:
+
+[source,star]
+----
+public contract all e ~~ total[e] ::= {
+  total:all c ~~ iter[c->>e] |= (c) => e.
+}
+----
+
+Implementations are provided for `integer` and `float`:
+
+* `total[integer]` sums elements using standard integer addition, returning `0`
+  for an empty collection.
+* `total[float]` uses Neumaier compensated summation to preserve low-order bits
+  under cancellation (for example, `total([1.0e16, 1.0, -1.0e16]:cons[float])`
+  evaluates to `1.0`), returning `0.0` for an empty collection and preserving
+  `±Inf` on overflow.
+
+[source,star]
+----
+total([10, 20, 30, 40]:cons[integer])        -- 100
+total(1..<5)                                 -- 10
+total([1.0e16, 1.0, -1.0e16]:cons[float])    -- 1.0
+----
+
+[#productContract]
+=== The `product` Contract
+
+(((statistics,product)))
+(((product contract)))
+The `product` contract multiplies the elements of any iterable collection:
+
+[source,star]
+----
+public contract all e ~~ product[e] ::= {
+  product:all c ~~ iter[c->>e] |= (c) => e.
+}
+----
+
+Implementations are provided for `integer` and `float`:
+
+* `product[integer]` multiplies elements using integer multiplication,
+  returning `1` for an empty collection.
+* `product[float]` uses FMA-compensated double-double multiplication, returning
+  `1.0` for an empty collection and preserving signed zeros (`-0.0`), `±Inf`,
+  and `NaN`.
+
+[source,star]
+----
+product(1..<6)                               -- 120
+product([1.5, 2.0, 4.0]:cons[float])         -- 12.0
+product([]:cons[float])                      -- 1.0
+----
+
+[#minMaxStats]
+=== `minimum` and `maximum`
+
+(((statistics,minimum)))
+(((statistics,maximum)))
+The `minimum` and `maximum` functions return the smallest and largest element
+of any reducible collection whose elements implement `comp` (see
+<<compContract>>):
+
+[source,star]
+----
+public minimum:all c,e ~~ comp[e], reducing[c->>e] |= (c) => e.
+public maximum:all c,e ~~ comp[e], reducing[c->>e] |= (c) => e.
+----
+
+Both functions are implemented via `reduceLeft` (where `reducing` is
+implemented for `cons`). Unlike the `_iter`-based `float` functions:
+
+* Passing an empty collection causes a runtime pattern-match failure rather
+  than throwing a catchable `exception`.
+* On `float` collections, ordering follows `comp` (`<` and `>`), so `NaN`
+  elements are not guaranteed to propagate.
+
+[source,star]
+----
+minimum([30, 10, 40, 20]:cons[integer])      -- 10
+maximum([2.0, 9.0, 4.0, 7.0]:cons[float])    -- 9.0
+----
+
+== Measures of Location
+
+[#meanStat]
+=== `mean`
+
+(((statistics,mean)))
+The `mean` function computes the arithmetic mean of a collection of `float`
+values:
+
+[source,star]
+----
+public mean:all c ~~ iter[c->>float], raises exception |= (c) => float.
+----
+
+`mean` uses a compensated online update (`μ ← μ + (x - μ) / n`) with a scaled
+fallback when `x - μ` would overflow on large opposite-sign values (so
+`mean([-1.0e308, 1.0e308]:cons[float])` evaluates to `0.0`).
+
+* Throws `exception` if the collection is empty.
+
+[source,star]
+----
+mean([1.0, 2.0, 3.0, 4.0]:cons[float])                    -- 2.5
+mean([1.0e16, 1.0, 1.0, 1.0, 1.0, -1.0e16]:cons[float])   -- 0.6666666666666666
+----
+
+[#geometricMeanStat]
+=== `geometricMean`
+
+(((statistics,geometricMean)))
+The `geometricMean` function computes the geometric mean `(∏ x~i~)^(1/n)^` of
+non-negative `float` values:
+
+[source,star]
+----
+public geometricMean:all c ~~ iter[c->>float], raises exception |= (c) => float.
+----
+
+To avoid overflow and underflow on long or extreme series (such as 100 copies
+of `1.0e200` or `1.0e-200`), `geometricMean` averages `ln(x~i~)` using the
+compensated `mean` update and exponentiates the result.
+
+* Throws `exception` if the collection is empty or contains any negative value
+  (`x < 0.0`).
+* Returns `0.0` if the collection contains `0.0` (or `-0.0`) and all other
+  values are finite and non-negative.
+* Returns `+Inf` if the collection contains `+Inf` and all other values are
+  strictly positive.
+* Returns `NaN` if the collection contains both `0.0` and `+Inf`, or contains
+  `NaN` (unless a negative element triggers a domain exception).
+
+[source,star]
+----
+geometricMean([1.0, 4.0]:cons[float])             -- 2.0
+geometricMean([4.0, 1.0, 1.0/32.0]:cons[float])   -- 0.5
+geometricMean([2.0, 0.0, 8.0]:cons[float])        -- 0.0
+----
+
+[#medianStat]
+=== `median`
+
+(((statistics,median)))
+The `median` function computes the exact sample median of a collection of
+`float` values:
+
+[source,star]
+----
+public median:all c ~~ iter[c->>float], raises exception |= (c) => float.
+----
+
+`median` uses an online two-heap algorithm (a max-heap for the lower half and a
+min-heap for the upper half, built on `star.heap`) with `O(n log n)` time and
+`O(n)` space. For even-length collections, the midpoint between the two middle
+elements is computed without intermediate overflow (so
+`median([1.0e308, 1.0e308]:cons[float])` evaluates to `1.0e308`).
+
+* Throws `exception` if the collection is empty.
+* Propagates `NaN` if any element is `NaN`.
+
+[source,star]
+----
+median([9.0, 1.0, 5.0, 3.0, 7.0]:cons[float])   -- 5.0
+median([4.0, 1.0, 3.0, 2.0]:cons[float])        -- 2.5
+----
+
+== Measures of Spread
+
+[#varianceStat]
+=== `variance` and `popVariance`
+
+(((statistics,variance)))
+(((statistics,popVariance)))
+`variance` computes the unbiased sample variance (Bessel-corrected divisor
+`n - 1`), and `popVariance` computes the population variance (divisor `n`):
+
+[source,star]
+----
+public variance:all c ~~ iter[c->>float], raises exception |= (c) => float.
+public popVariance:all c ~~ iter[c->>float], raises exception |= (c) => float.
+----
+
+Both functions use compensated Welford's online algorithm to accumulate the sum
+of squared deviations `M2 = ∑ (x~i~ - μ)^2^` in a single pass, clamping tiny
+negative roundoff values to `0.0`.
+
+* `variance` throws `exception` if the collection has fewer than `2` elements.
+* `popVariance` throws `exception` if the collection is empty (for a single
+  element, `popVariance` returns `0.0`).
+
+[source,star]
+----
+Ds = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]:cons[float];
+popVariance(Ds)   -- 4.0
+variance(Ds)      -- 4.571428571428571 (32.0 / 7.0)
+----
+
+[#stddevStat]
+=== `stddev` and `popStddev`
+
+(((statistics,stddev)))
+(((statistics,popStddev)))
+`stddev` and `popStddev` compute the sample and population standard deviations
+as the square root of `variance` and `popVariance`, respectively:
+
+[source,star]
+----
+public stddev:all c ~~ iter[c->>float], raises exception |= (c) => float.
+public popStddev:all c ~~ iter[c->>float], raises exception |= (c) => float.
+----
+
+* Same minimum sample-size exceptions as `variance` (`n ≥ 2`) and `popVariance`
+  (`n ≥ 1`).
+* Propagate `NaN` directly rather than throwing on `sqrt`.
+
+[source,star]
+----
+popStddev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]:cons[float])   -- 2.0
+----
+
+== Higher Moments
+
+The skewness and kurtosis functions share a single-pass compensated Pébay
+online moments update that tracks `n`, the compensated mean, and the central
+moment sums `M2`, `M3`, and `M4`.
+
+[#skewnessStat]
+=== `skewness` and `popSkewness`
+
+(((statistics,skewness)))
+(((statistics,popSkewness)))
+`popSkewness` computes the population skewness (`g~1~ = (M3 / M2) * sqrt(n / M2)`),
+and `skewness` computes the adjusted Fisher-Pearson sample skewness
+(`G~1~ = (sqrt(n * (n - 1)) / (n - 2)) * g~1~`):
+
+[source,star]
+----
+public popSkewness:all c ~~ iter[c->>float], raises exception |= (c) => float.
+public skewness:all c ~~ iter[c->>float], raises exception |= (c) => float.
+----
+
+* `popSkewness` throws `exception` for fewer than `2` elements or a constant
+  series (`M2 == 0.0`).
+* `skewness` throws `exception` for fewer than `3` elements or a constant
+  series (`M2 == 0.0`).
+* Both return `NaN` (for collections meeting the minimum size) if any input is
+  `NaN`/`±Inf` or if `M2`/`M3` overflows.
+
+[source,star]
+----
+skewness([1.0, 2.0, 3.0, 4.0, 5.0]:cons[float])                -- 0.0
+skewness([1.0, 1.0, 1.0, 10.0]:cons[float])                    -- 2.0
+popSkewness([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]:cons[float])   -- 0.65625
+----
+
+[#kurtosisStat]
+=== `kurtosis` and `popKurtosis`
+
+(((statistics,kurtosis)))
+(((statistics,popKurtosis)))
+`popKurtosis` computes the population *excess* kurtosis
+(`g~2~ = (n * M4) / M2^2^ - 3.0`, where a normal distribution has excess
+kurtosis `0.0`), and `kurtosis` computes the adjusted Fisher sample excess
+kurtosis (`G~2~ = (n - 1) * [(n + 1) * g~2~ + 6.0] / [(n - 2) * (n - 3)]`):
+
+[source,star]
+----
+public popKurtosis:all c ~~ iter[c->>float], raises exception |= (c) => float.
+public kurtosis:all c ~~ iter[c->>float], raises exception |= (c) => float.
+----
+
+* `popKurtosis` throws `exception` for fewer than `2` elements or a constant
+  series (`M2 == 0.0`).
+* `kurtosis` throws `exception` for fewer than `4` elements or a constant
+  series (`M2 == 0.0`).
+* Both return `NaN` (for collections meeting the minimum size) if any input is
+  `NaN`/`±Inf` or if `M2`/`M4` overflows.
+
+[source,star]
+----
+popKurtosis([1.0, 2.0, 3.0, 4.0, 5.0]:cons[float])   -- -1.3
+kurtosis([1.0, 2.0, 3.0, 4.0, 5.0]:cons[float])      -- -1.2
+kurtosis([1.0, 1.0, 1.0, 10.0]:cons[float])          -- 4.0
+----
+
+== Bivariate Statistics and Linear Regression
+
+All bivariate functions accept any collection implementing
+`+iter[c->>(float,float)]+` and share a single-pass compensated bivariate
+online accumulator tracking `n`, compensated means `Mx` and `My`, squared
+deviations `M2x` and `M2y`, and the co-moment
+`Cxy = ∑ (x~i~ - Mx) * (y~i~ - My)`.
+
+[#covarianceStat]
+=== `covariance` and `popCovariance`
+
+(((statistics,covariance)))
+(((statistics,popCovariance)))
+`covariance` computes the sample covariance (`Cxy / (n - 1)`), and
+`popCovariance` computes the population covariance (`Cxy / n`):
+
+[source,star]
+----
+public covariance:all c ~~ iter[c->>(float,float)], raises exception |= (c) => float.
+public popCovariance:all c ~~ iter[c->>(float,float)], raises exception |= (c) => float.
+----
+
+The co-moment update uses symmetric scaled double-double arithmetic when either
+coordinate's deviation overflows, ensuring `covariance` is symmetric in `x` and
+`y` even on extreme or subnormal scales.
+
+* `covariance` throws `exception` for fewer than `2` pairs.
+* `popCovariance` throws `exception` for an empty collection (returning `0.0`
+  for a single pair).
+
+[source,star]
+----
+Pts = [(1.0, 2.0), (2.0, 3.0), (3.0, 5.0), (4.0, 4.0), (5.0, 6.0)]:cons[(float,float)];
+covariance(Pts)      -- 2.25
+popCovariance(Pts)   -- 1.8
+----
+
+[#correlationStat]
+=== `correlation`
+
+(((statistics,correlation)))
+The `correlation` function computes the Pearson product-moment correlation
+coefficient `r = Cxy / sqrt(M2x * M2y)`:
+
+[source,star]
+----
+public correlation:all c ~~ iter[c->>(float,float)], raises exception |= (c) => float.
+----
+
+When `M2x * M2y` overflows or underflows below the smallest normal `float`,
+`correlation` evaluates `(Cxy / sqrt(M2x)) / sqrt(M2y)` instead to preserve full
+precision. Finite results are clamped to `[-1.0, 1.0]` to guard against 1-ULP
+overshoot.
+
+* Throws `exception` for fewer than `2` pairs or if either series is constant
+  (`M2x == 0.0` or `M2y == 0.0`).
+* Returns `NaN` if any input is non-finite or if `M2x`, `M2y`, or `Cxy`
+  overflows.
+
+[source,star]
+----
+correlation([(1.0, 5.0), (2.0, 7.0), (3.0, 9.0)]:cons[(float,float)])    --  1.0
+correlation([(1.0, 10.0), (2.0, 8.0), (3.0, 6.0)]:cons[(float,float)])   -- -1.0
+Pts = [(1.0, 2.0), (2.0, 3.0), (3.0, 5.0), (4.0, 4.0), (5.0, 6.0)]:cons[(float,float)];
+correlation(Pts)                                                         --  0.9
+----
+
+[#linearRegressionStat]
+=== `linearRegression`
+
+(((statistics,linearRegression)))
+The `linearRegression` function fits an ordinary least-squares line
+`y = Slope * x + Intercept` and returns `(Slope, Intercept)`:
+
+[source,star]
+----
+public linearRegression:all c ~~ iter[c->>(float,float)], raises exception |= (c) => (float,float).
+----
+
+`Slope = Cxy / M2x` is computed using full double-double division (`ddDiv`), and
+`Intercept = My - Slope * Mx` is computed using compensated multiply-accumulate
+so non-dyadic `M2x` values and large offsets maintain high accuracy.
+
+* Throws `exception` for fewer than `2` pairs or constant `x` values
+  (`M2x == 0.0`).
+* Returns `(NaN, NaN)` if any input pair is non-finite or if `M2x` or `Cxy`
+  overflows.
+
+[source,star]
+----
+Line = [(1.0, 5.0), (2.0, 7.0), (3.0, 9.0)]:cons[(float,float)];
+(Slope, Intercept) = linearRegression(Line);
+-- Slope == 2.0, Intercept == 3.0
+----
+
+[#forecastStat]
+=== `forecast`
+
+(((statistics,forecast)))
+The `forecast` function fits an ordinary least-squares line to `C` and predicts
+the dependent value at a target `X`:
+
+[source,star]
+----
+public forecast:all c ~~ iter[c->>(float,float)], raises exception |= (c,float) => float.
+----
+
+Rather than evaluating `Intercept + Slope * X` directly (which can lose digits
+when `X` values share a large offset such as timestamps), `forecast` evaluates
+`My + Slope * (X - Mx)` in double-double precision.
+
+* Throws `exception` for fewer than `2` pairs or constant `x` values
+  (`M2x == 0.0`).
+* Returns `NaN` if any input pair is non-finite or if `M2x` or `Cxy` overflows.
+
+[source,star]
+----
+Pts = [(1.0, 2.0), (2.0, 3.0), (3.0, 5.0), (4.0, 4.0), (5.0, 6.0)]:cons[(float,float)];
+forecast(Pts, 6.0)   -- 6.7
+----
+
+== Summary of Functions
+
+[cols="3,2,3,4",options="header"]
+|===
+| Function / Contract | Element Type | Minimum Size | Error / Exception Conditions
+
+| `total` | `integer`, `float` | `0` | None (returns `0` / `0.0` on empty)
+| `product` | `integer`, `float` | `0` | None (returns `1` / `1.0` on empty)
+| `minimum`, `maximum` | `comp[e]` | `1` | Empty collection (runtime match failure; does not throw `exception`)
+| `mean` | `float` | `1` | Empty collection
+| `geometricMean` | `float` | `1` | Empty collection or any element `< 0.0`
+| `median` | `float` | `1` | Empty collection
+| `variance`, `stddev` | `float` | `2` | Fewer than 2 elements
+| `popVariance`, `popStddev` | `float` | `1` | Empty collection
+| `popSkewness` | `float` | `2` | Fewer than 2 elements or constant series
+| `skewness` | `float` | `3` | Fewer than 3 elements or constant series
+| `popKurtosis` | `float` | `2` | Fewer than 2 elements or constant series
+| `kurtosis` | `float` | `4` | Fewer than 4 elements or constant series
+| `covariance` | `(float,float)` | `2` | Fewer than 2 pairs
+| `popCovariance` | `(float,float)` | `1` | Empty collection
+| `correlation` | `(float,float)` | `2` | Fewer than 2 pairs or constant `x` or `y`
+| `linearRegression` | `(float,float)` | `2` | Fewer than 2 pairs or constant `x`
+| `forecast` | `(float,float)` | `2` | Fewer than 2 pairs or constant `x`
+|===
