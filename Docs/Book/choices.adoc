@@ -397,7 +397,7 @@ solutions. The form of a fold template is:
 
 [source,star,subs="quotes"]
 ----
-_Fn_ <* _Exp_ <* _Zero_
+_Fn_ &lt;&#42; _Exp_ &lt;&#42; _Zero_
 ----
 
 We saw this form of query at the beginning of the book where we looked

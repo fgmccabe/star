@@ -1412,10 +1412,10 @@ The meaning of ``?=`` is similar to the pattern match condition
 ``.=``; except that the pattern is assumed to be for a `.some`
 value.
 
-While the ``?=`` operatorfootnote:[Read as `has a value'.] is very
+While the ``?=`` operatorfootnote:[Read as _has a value_.] is very
 useful in unpacking an optional value, the ``?|`` operator allows
 us to handle cases where we always need to be able to give some kind
-of value. For example, normally a ``map`` returns `.none` if an entry
+of value. For example, normally a ``map`` returns ``.none`` if an entry
 is not present. However, a _cache_ is structured differently: if
 a value is not present in a cache then we must go fetch it:
 
