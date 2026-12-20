@@ -8,7 +8,6 @@
 #include "version.h"      /* Version ID for the Star system */
 
 #include "cmdOptions.h"
-#include "streamDecodeP.h"
 #include "heapP.h"
 #include "stackP.h"
 #include "manifestP.h"

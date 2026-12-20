@@ -25,9 +25,9 @@ set(HEADER_FILES
         Headers/compact.h
         Headers/cons.h
         Headers/engine.h
-        ../Infra/Headers/encoding.h
-        Headers/decode.h
-        ../Infra/Headers/streamDecode.h
+        Headers/loadBinP.h
+        ../Headers/binFormat.h
+        ../Infra/Headers/binCodec.h
         ../Infra/Headers/manifest.h
         ../Infra/Headers/manifestP.h
         ../Infra/Headers/pkg.h
@@ -75,8 +75,6 @@ set(SOURCE_FILES
         closure.c
         code.c
         cons.c
-        decode.c
-        decodeSSA.c
         debug.c
         disass.c
         either.c
@@ -91,6 +89,7 @@ set(SOURCE_FILES
         iochnl.c
         labels.c
         load.c
+        loadBin.c
         ltype.c
         main.c
         option.c

@@ -801,7 +801,9 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       codeLblPo haveContent = newLabel(ctx);
       cbnz(RTV, haveContent);
 
-      labelPo glbLbl = declareLbl(globalVarName(glbVr), 0, 0);
+      labelPo glbLbl = globalInitLbl(glbVr);
+      if (glbLbl == Null)
+        glbLbl = declareLbl(globalVarName(glbVr), 0, -1);
       if (glbLbl == Null)
         return jitError(jit, "no label definition for global %s", globalVarName(glbVr));
 

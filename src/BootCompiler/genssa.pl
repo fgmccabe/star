@@ -8,6 +8,7 @@
 :- use_module(encode).
 :- use_module(uri).
 :- use_module(ssa).
+:- use_module(bincode).
 :- use_module(errors).
 :- use_module(gensig).
 :- use_module(location).
@@ -15,21 +16,12 @@
 :- use_module(intrinsics).
 :- use_module(escapes).
 
-genSSA(PkgDecls,mdule(Pkg,Imports,Decls,LDecls,Defs),Opts,Text) :-
-  encPkg(Pkg,PT),
+genSSA(PkgDecls,mdule(Pkg,Imports,_Decls,_LDecls,Defs),Opts,bytes(Bytes)) :-
   initDict(D0,Opts),
-  genImports(Imports,ImpTpl),
   rfold(PkgDecls,genssa:decl(Opts),D0,D2),
   genDefs(Defs,Opts,D2,C,[]),
-  mkTpl(C,Cdes),
-  map(Decls,gensig:formatDecl,Ds),
-  mkTpl(Ds,DTpl),
-  map(LDecls,gensig:formatDecl,LDs),
-  mkTpl(LDs,LDTpl),
   ssaHash(OpSig),
-  mkTpl([PT,intgr(OpSig),ImpTpl,DTpl,LDTpl,Cdes],Tp),
-  encode(Tp,Txt),
-  encode(strg(Txt),Text).
+  encodeBinPkg(Pkg,OpSig,Imports,C,Bytes).
 
 traceTrm(Cl,Trm,Out) :- call(Cl,Trm,Out), dispTerm(Out).
 

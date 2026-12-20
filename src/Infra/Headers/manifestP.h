@@ -26,6 +26,4 @@ typedef struct _manifest_resource_ {
 
 extern tracingLevel traceManifest;
 
-retCode encodePkgName(ioPo out, packagePo pkg);
-
 #endif //LANDO_MANIFESTP_H

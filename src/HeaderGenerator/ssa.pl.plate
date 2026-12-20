@@ -1,6 +1,6 @@
 /* Automatically generated, do not edit */
 
-:- module(ssa,[assemSSA/2, dispSSA/1, ssaHash/1]).
+:- module(ssa,[assemSSA/2, dispSSA/1, ssaHash/1, opFormat/2]).
 :- use_module(misc).
 :- use_module(lterms).
 :- use_module(types).
@@ -205,6 +205,8 @@ shLs([L|Ls],Sep,[Sep,ss(L)|LLs]) :-
   shLs(Ls,ss(", "),LLs).
 
 ssaHash(#(Hash)).
+
+#(OpFormat)
 
 bumpPc([Pc|Rest],[Pc1|Rest]) :- Pc1 is Pc+1.
 

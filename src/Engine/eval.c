@@ -588,7 +588,9 @@ ValueReturn run(enginePo P) {
         continue;
       }
       else {
-        labelPo glbLbl = findLbl(globalVarName(glb), 0);
+        labelPo glbLbl = globalInitLbl(glb);
+        if (glbLbl == Null)
+          glbLbl = findLbl(globalVarName(glb), 0);
         if (glbLbl == Null) {
           logMsg(logFile, "no definition for global %s", globalVarName(glb));
           bail();

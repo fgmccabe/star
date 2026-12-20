@@ -57,21 +57,6 @@ typedef enum {
   raisesCon = 'r'
 } constraintSig;
 
-// Data value signatures
-typedef enum {
-  vodTrm = 'v',         // Void value
-  intTrm = 'x',         // Integer value
-  fltTrm = 'd',         // Floating point value
-  bigTrm = 'b',         // A bignum
-  chrTrm = 'c',         // Character value
-  strTrm = 's',         // String value
-  dtaTrm = 'n',         // Constructor data value
-  lstTrm = 'l',
-  lblTrm = 'o',         // A structure label identifier
-  enuTrm = 'e',         // An enumerated symbol
-  cloTrm = 'p',         // A closure object
-} starDecodeKey;
-
 retCode funSigArity(const char *sig, integer length, logical countCon, int32 *arity);
 retCode prcSigArity(const char *sig, integer length, logical countCon, int32 *arity);
 retCode funSigReturns(const char *sig, integer length, int32 *count);

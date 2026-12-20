@@ -213,5 +213,12 @@ star.compiler.ssa{
   hasEntryInstruction([_,..Ins]) => hasEntryInstruction(Ins).
   hasEntryInstruction([]) => .none.
 
+  public opFormat:(integer)=>string.
+#(OpFormat)
+  opFormat(Op) => valof{
+    reportTrap("Unknown opcode $(Op)");
+    valis ""
+  }.
+
   public opcodeHash = #(Hash).
 }

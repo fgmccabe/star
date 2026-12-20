@@ -136,6 +136,7 @@ globalPo globalVar(const char* nm) {
 
     glb->name = uniDuplicate(nm);
     glb->content = Null;
+    glb->initLbl = Null;
     glb->clss.lblIndex = globalIndex;
     glb->clss.space = FIVEAS;
     glb->hash = tst.hash;
@@ -304,12 +305,23 @@ char* globalVarName(globalPo v) {
   return v->name;
 }
 
+labelPo globalInitLbl(globalPo v) {
+  return v->initLbl;
+}
+
 globalPo findGlobalVar(int32 varNo) {
   return &glbVars[varNo];
 }
 
 int32 globalVarNo(const char* nm) {
   return (int32)(globalVar(nm)->varNo);
+}
+
+int32 declareGlobalVar(const char* nm, labelPo initLbl) {
+  globalPo glb = globalVar(nm);
+  if (initLbl != Null && glb->initLbl == Null)
+    glb->initLbl = initLbl;
+  return (int32)(glb->varNo);
 }
 
 logical glbIsSet(globalPo glb) {

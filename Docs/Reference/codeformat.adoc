@@ -1,0 +1,599 @@
+[appendix]
+[#stcoCodeFormat]
+= The Binary Container, Data, Manifest, and Package Formats
+
+This appendix specifies version `1` of Star's unified binary container and data
+encoding format, which underpins three top-level container types:
+
+* *Message containers (`STMS`)* for arbitrary Star data values.
+* *Manifest containers (`STMN`)* for repository package manifests.
+* *Package containers (`STCO`)* for compiled packages (`.co` and `.cafe`) loaded
+  into the Star virtual machine (<<starVM>>).
+
+All three formats share the same envelope header, section framing, string and
+label tables, and single-mode tagged data representation. Tables always precede
+payload sections so writing is two-pass (build tables, then emit sections) and
+reading is strictly one-pass. There is no fallback to the legacy text-based
+manifest or package formats.
+
+== Primitive Wire Encodings
+
+All multi-byte fixed-width integers and floating-point values are encoded in
+*little-endian* byte order.
+
+[cols="1,2,4",options="header"]
+|===
+|Type |Wire Size |Encoding
+
+|`u8`
+|1 byte
+|Unsigned 8-bit integer.
+
+|`u16`
+|2 bytes
+|Unsigned 16-bit integer, least-significant byte first.
+
+|`u64`
+|8 bytes
+|Unsigned 64-bit integer, least-significant byte first.
+
+|`f64`
+|8 bytes
+|IEEE-754 binary64 bit pattern stored as a little-endian `u64`. Preserves
+`-0.0`, `+Infinity`, `-Infinity`, subnormals, and `NaN` bit-for-bit.
+
+|`uleb128`
+|1 to 10 bytes
+|Unsigned LEB128 variable-length integer (up to 64 bits). Seven payload bits per
+byte, least-significant group first; bit 7 (`0x80`) is set on every byte except
+the last. For a 10-byte value (`shift == 63`), the final byte must be `0x00` or
+`0x01`.
+
+|`sleb128`
+|1 to 10 bytes
+|Signed two's-complement LEB128 variable-length integer (up to 64 bits). Bit 6
+(`0x40`) of the final byte is the sign bit and is sign-extended to 64 bits. For
+a 10-byte value (`shift == 63`), the final byte must be `0x00` (non-negative)
+or `0x7f` (negative).
+
+|`utf8`
+|`uleb128` + `len` bytes
+|Byte length `len: uleb128` followed immediately by `len` raw UTF-8 bytes with
+no trailing NUL byte. Strings used as identifiers must not contain embedded NUL
+(`0x00`) bytes and must fit within `1023` UTF-8 bytes (`MAX_SYMB_LEN - 1`).
+|===
+
+== Unified Container Envelope
+
+Every `STMS`, `STMN`, and `STCO` file begins with the same fixed-prefix header
+followed by `sectionCount` contiguous sections:
+
+[cols="2,2,4",options="header"]
+|===
+|Field |Type |Description
+
+|`magic`
+|`u8[4]`
+|Container identifier: `"STMS"` (`0x53 0x54 0x4D 0x53`) for messages, `"STMN"`
+(`0x53 0x54 0x4D 0x4E`) for manifests, or `"STCO"` (`0x53 0x54 0x43 0x4F`) for
+compiled packages.
+
+|`version`
+|`u16`
+|Format version number. Must be `1`.
+
+|`flags`
+|`u16`
+|Reserved feature flags; writers emit `0`, and v1 readers ignore this field.
+
+|`sectionCount`
+|`uleb128`
+|Number of sections that follow the header.
+|===
+
+Each section is framed identically:
+
+[source]
+----
+Section ::=
+  sectionId : u8
+  byteLen   : uleb128
+  payload   : u8[byteLen]
+----
+
+Unrecognized section IDs are skipped in `O(1)` by advancing past `byteLen`
+bytes.
+
+=== Section Identifiers
+
+Section IDs `1..15` are shared across all container types; IDs `16+` are
+domain-specific per container magic:
+
+[cols="1,2,2,4",options="header"]
+|===
+|ID |Name |Container |Purpose
+
+|`1`
+|`STRINGS`
+|All
+|Deduplicated UTF-8 string pool referenced by 0-based `strIdx`.
+
+|`2`
+|`LABELS`
+|All
+|Deduplicated `(nameStrIdx, arity, ctorIndex)` label table referenced by 0-based
+`lblIdx`.
+
+|`3`
+|`DATA`
+|`STMS`, `STMN`
+|Single encoded data value (root message value, or manifest package tree).
+
+|`4`
+|`VALUES`
+|`STCO`
+|Topological DAG table of encoded data values used as package constants.
+
+|`15`
+|`PKGINFO`
+|`STCO`
+|Package metadata (`opcodeSig`, `pkgNameStrIdx`, `pkgVerStrIdx`).
+
+|`16`
+|`SIGNATURES`
+|`STMN`
+|Out-of-line package interface signatures skipped in `O(1)` by the C runtime.
+
+|`16`
+|`IMPORTS`
+|`STCO`
+|Imported package `(nameStrIdx, verStrIdx)` pairs to load transitively.
+
+|`17`
+|`ESCAPES`
+|`STCO`
+|Distinct runtime escape function names referenced by bytecode.
+
+|`18`
+|`GLOBALS`
+|`STCO`
+|Distinct global variables paired with their 0-arity initializer label index.
+
+|`19`
+|`CODE`
+|`STCO`
+|Compiled method headers and structured SSA bytecode blocks (optional for
+code-less umbrella packages).
+
+|`20`
+|`DEBUG`
+|`STCO`
+|Optional debugging metadata skipped in `O(1)` by the standard loader.
+|===
+
+== Shared Table and Data Sections
+
+=== Section 1: `STRINGS`
+
+[source]
+----
+StringsSection ::=
+  count : uleb128
+  entry : utf8[count]
+----
+
+Strings are indexed from `0` and referenced throughout later sections by
+`strIdx: uleb128`.
+
+=== Section 2: `LABELS`
+
+[source]
+----
+LabelsSection ::=
+  count  : uleb128
+  labels : LabelEntry[count]
+
+LabelEntry ::=
+  nameStrIdx : uleb128
+  arity      : uleb128
+  ctorIndex  : sleb128
+----
+
+* `arity` is the non-negative arity of the label.
+* `ctorIndex` is the 0-based algebraic constructor index (`>= 0`) for
+  constructors declared by `struct` or `type` definitions, or `-1` otherwise.
+* Tuple labels of the form `()N` automatically receive constructor index `0` at
+  load time even when `ctorIndex == -1`.
+* If a label already exists with constructor index `-1` and a package supplies
+  `ctorIndex >= 0`, the VM upgrades it.
+
+=== Core Data Value Encoding (`DATA` and `VALUES`)
+
+Every Star data value uses one single-mode tag enum. Strings, labels, and
+enumerations always index the container's `STRINGS` and `LABELS` tables:
+
+[cols="1,2,3,4",options="header"]
+|===
+|Tag |Name |Payload |Meaning
+
+|`0`
+|`dtVoid`
+|_(none)_
+|The `void` value.
+
+|`1`
+|`dtInt`
+|`val: sleb128`
+|Signed 64-bit integer value.
+
+|`2`
+|`dtFlt`
+|`bits: f64`
+|IEEE-754 binary64 floating-point value (exact bits).
+
+|`3`
+|`dtChr`
+|`cp: uleb128`
+|Unicode code point (`0 +<=+ cp +<=+ 0x10ffff`).
+
+|`4`
+|`dtStr`
+|`strIdx: uleb128`
+|UTF-8 string referencing `STRINGS[strIdx]`.
+
+|`5`
+|`dtBig`
+|`strIdx: uleb128`
+|Arbitrary-precision integer parsed from decimal text `STRINGS[strIdx]`
+matching `++[+-]?[0-9]+++` (max `4096` bytes).
+
+|`6`
+|`dtLbl`
+|`lblIdx: uleb128`
+|Label value referencing `LABELS[lblIdx]`.
+
+|`7`
+|`dtEnum`
+|`strIdx: uleb128`
+|Zero-arity enumeration symbol named `STRINGS[strIdx]`.
+
+|`8`
+|`dtTuple`
+|`arity: uleb128`, `elem[arity]`
+|Tuple of `arity` values (avoids repeating `()N` entries in `LABELS`).
+
+|`9`
+|`dtTerm`
+|`lblIdx: uleb128`, `arg[arity]`
+|Structured term with label `LABELS[lblIdx]`; `arity` is taken from
+`LABELS[lblIdx].arity`.
+
+|`10`
+|`dtList`
+|`count: uleb128`, `elem[count]`
+|Cons list of `count` values in forward head-to-tail order.
+
+|`11`
+|`dtClos`
+|`lblIdx: uleb128`, `freeEnv`
+|Closure over method label `LABELS[lblIdx]` with free environment `freeEnv`.
+
+|`12`
+|`dtRef`
+|`valIdx: uleb128`
+|Forward-only reference to an earlier entry in `VALUES` (`valIdx < currentIdx`).
+Rejected when no `VALUES` table is active.
+|===
+
+=== Section 3: `DATA`
+
+Contains a single root encoded value (`DataValue`) decoded recursively in one
+pass. Used by `STMS` messages and by `STMN` manifests for package metadata.
+
+=== Section 4: `VALUES`
+
+Contains a flat topological DAG pool used by `STCO` for package constants:
+
+[source]
+----
+ValuesSection ::=
+  count  : uleb128
+  values : DataValue[count]
+----
+
+Writers intern child constants before parents and emit `dtRef` indices inside
+`dtTuple`, `dtTerm`, `dtList`, and `dtClos` entries. Every `dtRef` inside entry
+`i` must satisfy `valIdx < i`, guaranteeing acyclic single-pass loading.
+Floating-point constants are keyed by raw 64-bit IEEE-754 bits so `+0.0` and
+`-0.0` remain distinct.
+
+== Message Container (`STMS`)
+
+An `STMS` container serializes a single arbitrary Star data value:
+
+* `STRINGS` (ID `1`) -- required.
+* `LABELS` (ID `2`) -- required only if the value contains `dtLbl`, `dtTerm`,
+  or `dtClos`.
+* `DATA` (ID `3`) -- required root value.
+
+== Manifest Container (`STMN`)
+
+Repository `manifest` files use the `STMN` container. Package metadata is
+encoded as a standard `DATA` value, while large interface signatures remain in a
+separate trailing section so the C runtime skips them in `O(1)` via `fseek`:
+
+* `STRINGS` (ID `1`) -- required; stores package names, versions, resource
+  kinds, and resource paths (never signature text).
+* `LABELS` (ID `2`) -- optional (not needed for standard tuple/list metadata).
+* `DATA` (ID `3`) -- required package tree with shape:
++
+[source]
+----
+list[ (pkgName: str, list[ (version: str, list[ (kind: str, val: data) ]) ]) ]
+----
++
+Version strings may be `"*"` (default version) or concrete versions. The C
+runtime (`loadManifest`) loads `"source"` and `"code"` string entries and skips
+all other resource entries via `binSkipData`.
+* `SIGNATURES` (ID `16`) -- optional; emitted when at least one signature is
+  present:
++
+[source]
+----
+SignaturesSection ::=
+  sigCount   : uleb128
+  signatures : SigEntry[sigCount]
+
+SigEntry ::=
+  pkgNameStrIdx : uleb128
+  verStrIdx     : uleb128
+  sig           : utf8
+----
+
+== Package Container (`STCO`)
+
+An `STCO` container holds a compiled package in dependency order:
+
+* `STRINGS` (ID `1`) -- required.
+* `LABELS` (ID `2`) -- required.
+* `PKGINFO` (ID `15`) -- required; must appear after `STRINGS` and before
+  `IMPORTS` and `CODE`.
+* `IMPORTS` (ID `16`) -- imported packages; must precede `CODE`.
+* `ESCAPES` (ID `17`) -- runtime escape names; must precede `CODE`.
+* `GLOBALS` (ID `18`) -- global variable names and 0-arity initializer labels.
+* `VALUES` (ID `4`) -- constant pool DAG.
+* `CODE` (ID `19`) -- optional (omitted for code-less umbrella packages such as
+  `star`).
+* `DEBUG` (ID `20`) -- optional debugging metadata; skipped in `O(1)`.
+
+=== Section 15: `PKGINFO`
+
+[source]
+----
+PkgInfoSection ::=
+  opcodeSig     : u64
+  pkgNameStrIdx : uleb128
+  pkgVerStrIdx  : uleb128
+----
+
+* `opcodeSig` is the 64-bit `OPCODE_SIGNATURE` computed from `instructions.h`.
+* `pkgName` and `pkgVersion` must be non-empty, and `pkgVersion` must be a
+  concrete version string (wildcard `"*"` is rejected in `PKGINFO`).
+
+=== Section 16: `IMPORTS`
+
+[source]
+----
+ImportsSection ::=
+  count   : uleb128
+  imports : ImportEntry[count]
+
+ImportEntry ::=
+  pkgNameStrIdx : uleb128
+  pkgVerStrIdx  : uleb128
+----
+
+Import entries may specify `"*"` for the default version.
+
+=== Section 17: `ESCAPES`
+
+[source]
+----
+EscapesSection ::=
+  count   : uleb128
+  escapes : nameStrIdx:uleb128[count]
+----
+
+Each escape name is resolved once against the runtime escape registry.
+
+=== Section 18: `GLOBALS`
+
+[source]
+----
+GlobalsSection ::=
+  count   : uleb128
+  globals : GlobalEntry[count]
+
+GlobalEntry ::=
+  nameStrIdx : uleb128
+  initLblIdx : uleb128
+----
+
+`initLblIdx` must reference a label in `LABELS` with `arity == 0`.
+
+=== Section 19: `CODE`
+
+[source]
+----
+CodeSection ::=
+  methodCount : uleb128
+  methods     : Method[methodCount]
+
+Method ::=
+  lblIdx   : uleb128
+  policy   : u8
+  lclCount : uleb128
+  body     : Block
+
+Block ::=
+  insCount : uleb128
+  ins      : Instruction[insCount]
+
+Instruction ::=
+  opcode   : u8
+  operands : ...   (determined by opFormat(opcode))
+----
+
+* `policy`: `0` (`binPolicyHard`) rejects redeclaration; `1` (`binPolicySoft`)
+  skips if the method is already defined.
+* `body` must decode to at least one instruction (`pc > 0`).
+
+==== Instruction Operand Encodings
+
+[cols="1,3,5",options="header"]
+|===
+|Spec |Wire Encoding |Meaning & Load-Time Translation
+
+|`s`, `l`
+|`valIdx: uleb128`
+|Symbol (`s`) or literal (`l`) index into `VALUES`; translated to the VM global
+constant-pool index (1 VM word).
+
+|`v`, `o`, `p`
+|`slot: sleb128`
+|Input (`v`), output (`o`), or phi (`p`) slot (`>= 0` arguments, `< 0` locals;
+32-bit signed range).
+
+|`V`, `O`, `P`
+|`cnt: uleb128`, `slot: sleb128[cnt]`
+|Variable list (`1 + cnt` VM words); updates `stackHeight`.
+
+|`m`, `a`, `i`
+|`val: sleb128`
+|32-bit signed integer operand (1 VM word).
+
+|`g`
+|`glbIdx: uleb128`
+|Index into `GLOBALS` (1 VM word).
+
+|`e`
+|`escIdx: uleb128`
+|Index into `ESCAPES` (1 VM word).
+
+|`b`
+|`lvl: uleb128`
+|1-based enclosing `k`-block depth (`lvl >= 1`), translated to relative word
+offset `targetBlockBasePc - insBasePc`.
+
+|`k`
+|`Block`
+|Nested instruction block prefixed by its forward word length.
+|===
+
+[#stcoOpcodeTable]
+== Instruction Opcode Table
+
+[cols="1,2,2,1,2,2",options="header"]
+|===
+|Op |Mnemonic |Format |Op |Mnemonic |Format
+
+|`0` |`Halt` |`v` |`39` |`StNth` |`viv`
+|`1` |`Abort` |`lv` |`40` |`IAdd` |`ovv`
+|`2` |`Call` |`sV` |`41` |`ISub` |`ovv`
+|`3` |`OCall` |`vV` |`42` |`IMul` |`ovv`
+|`4` |`Escape` |`eoV` |`43` |`IDiv` |`vovv`
+|`5` |`EscapeX` |`evoV` |`44` |`IMod` |`vovv`
+|`6` |`TCall` |`sV` |`45` |`IAbs` |`ov`
+|`7` |`TOCall` |`vV` |`46` |`IEq` |`ovv`
+|`8` |`RSP` |`o` |`47` |`ILt` |`ovv`
+|`9` |`Entry` |`mm` |`48` |`IGe` |`ovv`
+|`10` |`Rtn` |_(none)_ |`49` |`CEq` |`ovv`
+|`11` |`Ret` |`v` |`50` |`CLt` |`ovv`
+|`12` |`Block` |`Pk` |`51` |`CGe` |`ovv`
+|`13` |`Break` |`b` |`52` |`BAnd` |`ovv`
+|`14` |`Result` |`bV` |`53` |`BOr` |`ovv`
+|`15` |`Cont` |`b` |`54` |`BXor` |`ovv`
+|`16` |`Try` |`vok` |`55` |`BLsl` |`ovv`
+|`17` |`PopTry` |`v` |`56` |`BLsr` |`ovv`
+|`18` |`Throw` |`vv` |`57` |`BAsr` |`ovv`
+|`19` |`ICase` |`vk` |`58` |`BNot` |`ov`
+|`20` |`Case` |`vk` |`59` |`FAdd` |`ovv`
+|`21` |`IxCase` |`vk` |`60` |`FSub` |`ovv`
+|`22` |`CLbl` |`sbv` |`61` |`FMul` |`ovv`
+|`23` |`CInt` |`lbv` |`62` |`FMAdd` |`ovvv`
+|`24` |`CChar` |`lbv` |`63` |`FDiv` |`vovv`
+|`25` |`CFlt` |`lbv` |`64` |`FMod` |`vovv`
+|`26` |`CLit` |`lbv` |`65` |`FAbs` |`ov`
+|`27` |`MC` |`ol` |`66` |`FEq` |`ovv`
+|`28` |`Mv` |`ov` |`67` |`FLt` |`ovv`
+|`29` |`LG` |`g` |`68` |`FGe` |`ovv`
+|`30` |`SG` |`gv` |`69` |`Alloc` |`soV`
+|`31` |`Sav` |`o` |`70` |`Closure` |`sov`
+|`32` |`LdSav` |`obv` |`71` |`Fiber` |`ov`
+|`33` |`TstSav` |`ov` |`72` |`Suspend` |`vv`
+|`34` |`StSav` |`ovv` |`73` |`Resume` |`vv`
+|`35` |`Cell` |`ov` |`74` |`Underflow` |_(none)_
+|`36` |`Get` |`ov` |`75` |`Line` |`l`
+|`37` |`Assign` |`vv` |`76` |`Bind` |`llv`
+|`38` |`Nth` |`oiv` |`77` |`dBug` |`l`
+|===
+
+== Validation Rules and Loader Limits
+
+* Magic bytes must match `"STMS"`, `"STMN"`, or `"STCO"`, and `version` must
+  equal `1`.
+* Duplicate known section IDs are rejected; unconsumed trailing bytes inside
+  known sections or after the final section in in-memory containers are
+  rejected.
+* Shared safety caps enforced by `binCodec` and the reference loaders:
+** Maximum section payload length (file-streamed `STMN`): `2^28` bytes.
+** Maximum count for `STRINGS`, `LABELS`, `VALUES`, and `dtList`: `2^24`
+   (`16,777,216`).
+** Maximum count for `ESCAPES`, `GLOBALS`, and `dtList` in `STCO`: `2^20`
+   (`1,048,576`).
+** Maximum label/tuple arity, locals per method, and local-list operand length:
+   `65536`.
+** Maximum `dtBig` decimal string length: `4096` bytes (`++[+-]?[0-9]+++`).
+** Maximum data and block nesting depth: `1024`.
+** Maximum decoded words per method: `2^24` (`16,777,216`).
+** Identifier strings must contain no embedded NUL bytes and fit in
+   `MAX_SYMB_LEN - 1` (`1023`) UTF-8 bytes (`MAXFILELEN - 1` for manifest
+   versions).
+* `STCO` `PKGINFO` requires a matching `OPCODE_SIGNATURE`, non-empty `pkgName`,
+  and concrete `pkgVersion` (not `"*"`).
+
+== Inspecting Containers with `stcodump`
+
+The standalone `stcodump` tool links `src/Infra/binCodec.c` directly (no VM
+runtime required) and decodes `STMS`, `STMN`, and `STCO` files:
+
+[source,sh]
+----
+stcodump [options] <file.co|file.cafe|manifest|message> ...
+----
+
+[cols="1,4",options="header"]
+|===
+|Option |Description
+
+|`-a`
+|Show header, all tables, and data or disassembled code.
+
+|`-H`
+|Show header and section size summary only.
+
+|`-t`
+|Show tables (`STRINGS`, `LABELS`, and domain tables/signatures).
+
+|`-c`
+|Show `DATA` (`STMS`/`STMN`) or disassembled `CODE` (`STCO`).
+
+|`-f <name>`
+|Filter `STCO` methods whose label name contains `<name>`.
+
+|`-n`
+|Annotate `STCO` operands with raw table indices.
+
+|`-h`
+|Print usage help.
+|===

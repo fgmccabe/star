@@ -7,8 +7,8 @@ star.compiler.term.repo{
   import star.repo.manifest.
   import star.uri.
   import star.resources.
-  import star.compiler.decode.
-  import star.compiler.encode.
+  import star.compiler.bindata.
+  import star.compiler.errors.
   import star.compiler.misc.
   import star.compiler.data.
 
@@ -95,6 +95,75 @@ star.compiler.term.repo{
   public addPackage:(termRepo,pkg,string) => termRepo.
   addPackage(Repo,Pkg,Text) => addToRepo(Repo,Pkg,"code",Text).
 
+  public addBinPackage:(termRepo,pkg,cons[integer]) => termRepo.
+  addBinPackage(.repo(Root,Man),.pkg(Pk,Vr),Bytes) => valof{
+    Fn = "#(Pk).#(Vr::string).co";
+    try{
+      FU = ? resolveUri(Root,Fn::uri);
+      if putBytesFile(getUriPath(FU),Bytes) then {
+	valis flushRepo(.repo(Root,addToManifest(Man,.pkg(Pk,Vr),"code",Fn)))
+      } else {
+	valis .repo(Root,Man)
+      }
+    } catch {
+      (_:exception) do {
+	reportError("cannot resolve #(Fn)",.none);
+	valis .repo(Root,Man)
+      }
+    }
+  }
+
+  putBytesFile:(string,cons[integer]) => boolean.
+  putBytesFile(Fn,Bytes) => valof{
+    try{
+      Ch = _openOutFile(Fn,pickEncoding(.rawEncoding));
+      try{
+	_outbytes(Ch,Bytes);
+	_close(Ch);
+	valis .true
+      } catch {
+	(Err:errorCode) do {
+	  try{ _close(Ch) } catch { (_:errorCode) do {} };
+	  reportError("cannot write binary package #(Fn) ($(Err))",.none);
+	  valis .false
+	}
+      }
+    } catch {
+      (Err:errorCode) do {
+	reportError("cannot open binary package #(Fn) ($(Err))",.none);
+	valis .false
+      }
+    }
+  }
+
+  readBytesFile:(string) => option[cons[integer]].
+  readBytesFile(Fn) => valof{
+    try{
+      Ch = _openInFile(Fn,pickEncoding(.rawEncoding));
+      Rev = ref ([]:cons[integer]);
+      try{
+	while .true do {
+	  B = _inbyte(Ch);
+	  Rev := [B,..Rev!];
+	};
+	valis .none
+      } catch {
+	(.eEOF) do {
+	  try{ _close(Ch) } catch { (_:errorCode) do {} };
+	  valis .some(reverse(Rev!))
+	}
+	| (_:errorCode) do {
+	  try{ _close(Ch) } catch { (_:errorCode) do {} };
+	  valis .none
+	}
+      }
+    } catch {
+      (_:errorCode) do {
+	valis .none
+      }
+    }
+  }
+
   public addSource:(termRepo,pkg,string) => termRepo.
   addSource(.repo(Root,Man),Pkg,Nm) => .repo(Root,addToManifest(Man,Pkg,"source",Nm)).
 
@@ -119,50 +188,152 @@ star.compiler.term.repo{
     disp(.repo(Root,Man)) => "file repo rooted at $(Root)\nmanifest:$(Man)".
   }
 
-  termManifest:(data)=>manifest.
-  termManifest(.term(_,Els)) => .man(foldRight(termEntry,[],Els)).
-
-  termEntry:(data,map[string,pEntry]) => map[string,pEntry].
-  termEntry(.term(_,[.strg(P),.term(_,Els)]),Map) =>
-    Map[P->.pEntry(P,foldRight(termVersion,[],Els))].
-
-  termVersion:(data,cons[(version,mInfo)])=>cons[(version,mInfo)].
-  termVersion(.term(_,[.strg(V),.term(_,Es)]),Vs) where Vr.=V::version =>
-    [(Vr,.mInfo(Vr,foldRight(termInfo,[],Es))),..Vs].
-
-  termInfo:(data,map[string,string])=>map[string,string].
-  termInfo(.term(Ky,[.strg(V)]),Is) => Is[Ky->V].
-
-  implementation coercion[data,manifest] => {
-    _coerce(T) => termManifest(T).
+  flushManifest(Url,Man){
+    Fn = getUriPath(Url);
+    Bytes = encodeBinManifest(Man);
+    _ = putBytesFile(Fn,Bytes);
   }
 
-  infoTerm:(mInfo)=>data.
-  infoTerm(.mInfo(_,Els)) => mkLst(ixRight((Ky,Vl,Mp)=>[mkCons(Ky,[.strg(Vl)]),..Mp],[],Els)).
-
-  versionTerm:(pEntry)=>data.
-  versionTerm(.pEntry(Pk,Vs)) => mkLst(
-	foldRight(((V,Is),Es)=>
-	[mkTpl([.strg(V::string),infoTerm(Is)]),..Es],[],Vs)).
-
-  manTerm:(manifest)=>data.
-  manTerm(.man(Ps))=>mkLst(ixRight((Pk,Vr,Ms)=>
-	[mkTpl([.strg(Pk),versionTerm(Vr)]),..Ms],[],Ps)).
-
-  implementation coercion[manifest,data] => {
-    _coerce(M)=>manTerm(M).
+  readManifest(Url) => valof{
+    Fn = getUriPath(Url);
+    if filePresent(Fn) then {
+      if Raw ?= readBytesFile(Fn) then {
+	try{
+	  valis .some(decodeBinManifest(Raw))
+	} catch {
+	  (.exception(M)) do {
+	    logMsg(.severe,"Cannot parse binary manifest: #(M)");
+	    valis .none
+	  }
+	}
+      }
+    };
+    valis .none
   }
 
-  flushManifest(Url,Man) do putResource(Url,(Man::data)::string).
+  -- STMN binary manifest format v1 using shared bindata container and DATA encoding.
+  encodeBinManifest:(manifest) => cons[integer].
+  encodeBinManifest(.man(Pkgs)) => valof{
+    Bt = newBinTables();
+    DataBuf = newBuf();
+    SigBody = newBuf();
+    SigCnt = ref 0;
 
-  readManifest(Url) where Txt ?= getResource(Url) => valof{
-    try{
-      M = (Txt::data)::manifest;
-      valis .some(M)
-    } catch {
-      (.exception(M)) do {
-	logMsg(.severe,"Cannot parse manifest: #(M)");
-	valis .none
-    }}}
-  readManifest(_) default => .none.
+    PkgTerms = ref ([]:cons[data]);
+    for (PkgNm -> .pEntry(_, Vers)) in Pkgs do {
+      PkgIdx = internStr(Bt, PkgNm);
+      VerTerms = ref ([]:cons[data]);
+      for (Ver, .mInfo(_, Info)) in Vers do {
+	VerStr = Ver::string;
+	VerIdx = internStr(Bt, VerStr);
+	Pairs = ref ([]:cons[data]);
+	for (K -> V) in Info do {
+	  if K == "signature" then {
+	    pushULeb(SigBody, PkgIdx);
+	    pushULeb(SigBody, VerIdx);
+	    pushUtf8(SigBody, V);
+	    SigCnt := SigCnt! + 1;
+	  } else {
+	    Pairs := [.term("()2", [.strg(K), .strg(V)]),..Pairs!];
+	  }
+	};
+	VerTerms := [.term("()2", [.strg(VerStr), .term("[]", reverse(Pairs!))]),..VerTerms!];
+      };
+      PkgTerms := [.term("()2", [.strg(PkgNm), .term("[]", reverse(VerTerms!))]),..PkgTerms!];
+    };
+
+    encodeDataVal(Bt, DataBuf, .term("[]", reverse(PkgTerms!)));
+    StrSec = emitStringsSec(Bt);
+
+    Out = newBuf();
+    SecCnt = (SigCnt! > 0) ?? 3 || 2;
+    pushHeader(Out, [0x53,0x54,0x4d,0x4e], 0, SecCnt);
+    wrapSection(Out, secStrings, StrSec);
+    wrapSection(Out, secData, DataBuf);
+    if SigCnt! > 0 then {
+      SigSec = newBuf();
+      pushULeb(SigSec, SigCnt!);
+      appendRev(reverse(SigBody.rev!), SigSec);
+      wrapSection(Out, secManSignatures, SigSec);
+    };
+    valis bufBytes(Out)
+  }
+
+  decodeBinManifest:raises exception |= (cons[integer]) => manifest.
+  decodeBinManifest(Bytes) => valof{
+    (_, SecCnt, In0) = rdHeader(Bytes, [0x53,0x54,0x4d,0x4e]);
+    Strs = ref ({}:map[integer,string]);
+    Lbls = ref ({}:map[integer,(integer,integer,integer)]);
+    PkgData = ref (.term("[]", []):data);
+    HasData = ref .false;
+    Sigs = ref ({}:map[(string,string),string]);
+    Cur = ref In0;
+    SIx = ref 0;
+
+    while SIx! < SecCnt do {
+      (SecId, R1) = rdU8(Cur!);
+      (SecLen, R2) = rdULeb(R1);
+      NextSec = rdSkipN(R2, SecLen);
+      if SecId == secStrings then {
+	Strs := rdStringsSec(R2);
+      } else if SecId == secLabels then {
+	Lbls := rdLabelsSec(R2);
+      } else if SecId == secData then {
+	(D, _) = rdDataVal(R2, Strs!, Lbls!);
+	PkgData := D;
+	HasData := .true;
+      } else if SecId == secManSignatures then {
+	(SCnt, P1) = rdULeb(R2);
+	PCur = ref P1;
+	Si = ref 0;
+	while Si! < SCnt do {
+	  (PIdx, Q1) = rdULeb(PCur!);
+	  (VIdx, Q2) = rdULeb(Q1);
+	  (Sig, Q3) = rdUtf8(Q2);
+	  PkgNm = strAt(Strs!, PIdx);
+	  VerStr = strAt(Strs!, VIdx);
+	  Sigs := (Sigs!)[(PkgNm, VerStr) -> Sig];
+	  PCur := Q3;
+	  Si := Si! + 1;
+	}
+      };
+      Cur := NextSec;
+      SIx := SIx! + 1;
+    };
+
+    if ~HasData! then
+      throw .exception("missing DATA section in STMN manifest");
+
+    Entries = ref ({}:map[string,pEntry]);
+    if .term("[]", RawPkgs) .= PkgData! then {
+      for PkgItem in RawPkgs do {
+	if .term(_, [.strg(PkgNm), .term("[]", RawVers)]) .= PkgItem then {
+	  Vers = ref ([]:cons[(version,mInfo)]);
+	  for VerItem in RawVers do {
+	    if .term(_, [.strg(VerStr), .term("[]", RawPairs)]) .= VerItem then {
+	      Ver = VerStr::version;
+	      Info = ref ({}:map[string,string]);
+	      for PairItem in RawPairs do {
+		if .term(_, [.strg(K), .strg(V)]) .= PairItem then {
+		  Info := (Info!)[K -> V];
+		}
+	      };
+	      if Sig ?= (Sigs!)[(PkgNm, VerStr)] then {
+		Info := (Info!)["signature" -> Sig];
+	      };
+	      Vers := [(Ver, .mInfo(Ver, Info!)),..Vers!];
+	    } else {
+	      throw .exception("malformed manifest version entry");
+	    }
+	  };
+	  Entries := (Entries!)[PkgNm -> .pEntry(PkgNm, reverse(Vers!))];
+	} else {
+	  throw .exception("malformed manifest package entry");
+	}
+      }
+    } else {
+      throw .exception("manifest DATA section must be a list");
+    };
+    valis .man(Entries!)
+  }
 }

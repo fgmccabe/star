@@ -9,6 +9,7 @@ star.compiler{
   import star.repo.
 
   import star.compiler.ast.
+  import star.compiler.bincode.
   import star.compiler.canon.
   import star.compiler.catalog.
   import star.compiler.checker.
@@ -173,13 +174,8 @@ star.compiler{
 		    mkTpl(PkgSpec.imports//(.pkgImp(_,_,IPkg))=>pkgTerm(IPkg)),
 		    mkTpl(PkgSpec.exports//((D)=>D::data))])::string;
 
-		Code = mkTpl([pkgTerm(CPkg),
-		    .intgr(opcodeHash),
-		    mkTpl(PkgSpec.imports//(.pkgImp(_,_,IPkg))=>pkgTerm(IPkg)),
-		    mkTpl([]),
-		    mkTpl(Decls//(Dc)=>(Dc::data)),
-		    mkTpl(Segs//assem)]);
-		Bytes = (.strg(Code::string)::string);
+		ImpPkgs = PkgSpec.imports//(.pkgImp(_,_,IPkg))=>IPkg;
+		BinBytes = encodeBinPkg(CPkg,opcodeHash,ImpPkgs,Segs//assem);
 
 		InlineBytes = (mkTpl(Inlined//((I)=>freezeDefn(I))))::string;
 
@@ -191,9 +187,11 @@ star.compiler{
 		    }
 		  };
 
-		  valis addSpec(PkgSpec,
-		    addSource(addLoweredSource(
-			addPackage(Repo,CPkg,Bytes),CPkg,InlineBytes),CPkg,SrcUri::string))
+		  Repo1 = addBinPackage(Repo,CPkg,BinBytes);
+		  if errorFree() then {
+		    valis addSpec(PkgSpec,
+		      addSource(addLoweredSource(Repo1,CPkg,InlineBytes),CPkg,SrcUri::string))
+		  }
 		}
 	      } else
 	      showMsg("no code generated");

@@ -52,13 +52,13 @@ locateVersion(man(Entries),pkg(Pkg,Vers),pkg(Pkg,Act),Sig,U,Fn) :-
 getVersion(defltVersion,V,Act,Sig,U,Fn) :- !, is_member((Act,Sig,U,Fn),V),!.
 getVersion(Vers,V,Vers,Sig,U,Fn) :- is_member((Vers,Sig,U,Fn),V),!.
 
-addCodePackage(repo(Root,Man),U,pkg(Pkg,Vers),Sig,Text,repo(Root,NM)) :-
+addCodePackage(repo(Root,Man),U,pkg(Pkg,Vers),Sig,Data,repo(Root,NM)) :-
   versionName(Vers,VNm),
   string_concat(".",VNm,H),
   string_concat(Pkg,H,Fn),
   string_concat(Fn,".cafe",GoFn),
   resolveFile(Root,GoFn,FileNm),
-  writeFile(FileNm,Text),!,
+  (Data = bytes(Bytes) -> writeBytes(FileNm,Bytes) ; writeFile(FileNm,Data)),!,
   addToManifest(Man,U,Pkg,Vers,Sig,fl(GoFn),NM),
   flushManifest(Root,NM).
 

@@ -7,6 +7,7 @@
 
 #include "term.h"
 #include "heap.h"
+#include "labels.h"
 #include "strings.h"
 
 typedef struct global_rec_ *globalPo;
@@ -16,11 +17,13 @@ globalPo C_GLOB(termPo t);
 globalPo globalVar(const char *nm);
 
 int32 globalVarNo(const char *nm);
+int32 declareGlobalVar(const char *nm, labelPo initLbl);
 
 globalPo findGlobalVar(int32 varNo);
 
 termPo getGlobal(globalPo v);
 char *globalVarName(globalPo v);
+labelPo globalInitLbl(globalPo v);
 termPo setGlobalVar(globalPo v, termPo e);
 logical glbIsSet(globalPo glb);
 

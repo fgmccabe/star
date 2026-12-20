@@ -16,6 +16,7 @@ typedef struct global_rec_ {
   integer hash;
   termPo content;               // Contents
   char *name;
+  labelPo initLbl;           // Initializer function label (arity 0)
 } GlobalRecord;
 
 #define GlobalCellCount CellCount(sizeof(GlobalRecord))

@@ -1,5 +1,5 @@
 :- module(resource,[locateResource/2,locateResource/3,openResource/2,putResource/2,
-      readFile/2,writeFile/2,readStdinput/1]).
+      readFile/2,readBytes/2,writeFile/2,writeBytes/2,readStdinput/1]).
 
 :- use_module(uri).
 
@@ -48,7 +48,24 @@ readFile(Fl,Chars) :-
   open(Fl,read,Stream),
   read_until_eof(Stream,Chars).
 
+readBytes(Fl,Bytes) :-
+  setup_call_cleanup(
+    open(Fl,read,Stream,[type(binary)]),
+    read_stream_to_codes(Stream,Bytes),
+    close(Stream)).
+
 writeFile(Fl,Chars) :-
   open(Fl,write,Stream),
   write(Stream,Chars),
   close(Stream).
+
+writeBytes(Fl,Bytes) :-
+  setup_call_cleanup(
+    open(Fl,write,Stream,[type(binary)]),
+    writeByteList(Bytes,Stream),
+    close(Stream)).
+
+writeByteList([],_).
+writeByteList([B|Bs],Stream) :-
+  put_byte(Stream,B),
+  writeByteList(Bs,Stream).

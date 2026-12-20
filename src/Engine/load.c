@@ -2,421 +2,84 @@
   Copyright (c) 2016, 2017, 2018. Francis G. McCabe
  */
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "pkgP.h"
-
 #include "engine.h"
-#include <globals.h>
-#include "signature.h"
-#include "decode.h"             /* pick up the term encoding definitions */
+#include "loadBinP.h"
 #include "manifest.h"
-#include "codeP.h"
-#include "labelsP.h"
-#include "tree.h"
-#include "verifyP.h"
 
 tracingLevel tracePkg = noTracing;
-
-static retCode decodePkgName(ioPo in, packagePo pkg, char* errorMsg, integer msgLen);
-
-static retCode decodeImportsSig(strBufferPo sigBuffer, char* errorMsg, long msgLen, pickupPkg pickup, void* cl);
-
-static retCode loadDefs(ioPo in, packagePo owner, char* errorMsg, long msgLen);
-
-static char stringSig[] = {strTrm, 0};
-static char* pkgSig = "n6o6\1()6\1";
 
 static retCode ldPackage(packagePo pkg, char* errorMsg, long msgSize, pickupPkg pickup, void* cl) {
   char codeName[MAXFILELEN];
   retCode ret = manifestResource(pkg, "code", codeName, NumberOf(codeName));
-
   if (ret != Ok) {
     strMsg(errorMsg, msgSize, "cannot determine code for %P%_", pkg);
     return Error;
   }
-  else {
-    char codeFlNm[MAXFILELEN];
-    strMsg(codeFlNm, NumberOf(codeFlNm), "%s/%s", repoDir, codeName);
 
-    ioPo file = openInFile(codeFlNm, utf8Encoding);
+  char codeFlNm[MAXFILELEN];
+  strMsg(codeFlNm, NumberOf(codeFlNm), "%s/%s", repoDir, codeName);
+
+  FILE *bf = fopen(codeFlNm, "rb");
+  if (bf == NULL) {
+    strMsg(errorMsg, msgSize, "package %P not found", pkg);
+    return Eof;
+  }
 
 #ifdef TRACEPKG
-    if (tracePkg >= generalTracing)
-      logMsg(logFile, "loading package %P from file %s", pkg, codeFlNm);
+  if (tracePkg >= generalTracing)
+    logMsg(logFile, "loading binary package %P from file %s", pkg, codeFlNm);
 #endif
 
-    if (file != NULL) {
-      if (fileStatus(file) == Ok) {
-        skipShellPreamble(O_FILE(file));
-
-        PackageRec lddPkg = {0};
-        strBufferPo sigBuffer = newStringBuffer();
-
-        if ((ret = isLookingAt(file, stringSig)) == Ok)
-          ret = decodeText(file, sigBuffer);
-        if (ret != Ok) {
-          closeIo(O_IO(sigBuffer));
-          strMsg(errorMsg, msgSize, "invalid package text %P\n", &lddPkg, pkg);
-        }
+  if (fseek(bf, 0, SEEK_END) == 0) {
+    long fSize = ftell(bf);
+    if (fSize >= 4 && fseek(bf, 0, SEEK_SET) == 0) {
+      uint8_t *buf = (uint8_t *)malloc((size_t)fSize);
+      if (buf != Null) {
+        size_t got = fread(buf, 1, (size_t)fSize, bf);
+        fclose(bf);
+        if (got == (size_t)fSize)
+          ret = loadBinaryPackage(buf, (size_t)fSize, pkg, errorMsg, msgSize, pickup, cl);
         else {
-          rewindStrBuffer(sigBuffer);
-          ioPo pkgIn = O_IO(sigBuffer);
-
-          if (isLookingAt(pkgIn, pkgSig) == Ok)
-            ret = decodePkgName(pkgIn, &lddPkg, errorMsg, msgSize);
-          else {
-            closeIo(O_IO(sigBuffer));
-            strMsg(errorMsg, msgSize, "invalid package signature %P\n", &lddPkg, pkg);
-            ret = Error;
-          }
-
-          if (ret == Ok && uniCmp(lddPkg.packageName, pkg->packageName) != same) {
-            closeIo(O_IO(sigBuffer));
-            strMsg(errorMsg, msgSize, "loaded package: %P not what was expected %P\n", &lddPkg, pkg);
-            return Error;
-          }
-
-          if (ret == Ok) {
-            integer opSig = -1;
-
-            ret = decodeInteger(O_IO(sigBuffer), &opSig);
-
-            if (ret != Ok || opSig != OPCODE_SIGNATURE) {
-              closeIo(O_IO(sigBuffer));
-              strMsg(errorMsg, msgSize, "package: %P has invalid instruction signature\n", pkg);
-              return Error;
-            }
-
-            if (pickup != Null)
-              ret = decodeImportsSig(sigBuffer, errorMsg, msgSize, pickup, cl);
-
-            if (ret == Ok)
-              ret = skipEncoded(O_IO(sigBuffer), errorMsg, msgSize); // Skip export declarations
-
-            if (ret == Ok)
-              ret = skipEncoded(O_IO(sigBuffer), errorMsg, msgSize); // Skip local declarations
-
-            if (ret == Ok) {
-              ret = loadDefs(O_IO(sigBuffer), &lddPkg, errorMsg, msgSize);
-              if (ret == Ok) {
-                packagePo loaded = markLoaded(lddPkg.packageName, lddPkg.version);
-                if (loaded == Null) {
-                  strMsg(errorMsg, msgSize, "package %P version conflict", &lddPkg);
-                  ret = Error;
-                } else if (lddPkg.jitBase != Null) {
-                  assert(loaded->jitBase == Null);
-                  loaded->jitBase = lddPkg.jitBase;
-                  loaded->jitSize = lddPkg.jitSize;
-                }
-              }
-            }
-          }
-          closeIo(O_IO(sigBuffer));
+          strMsg(errorMsg, msgSize, "could not read package %P", pkg);
+          ret = Error;
         }
+        free(buf);
+        if (ret != Ok)
+          logMsg(logFile, "package %P not loaded", pkg);
+        return ret;
       }
-
-      closeIo(file);
-
-      if (ret != Ok) {
-        logMsg(logFile, "package %P not loaded", pkg);
-      }
-      return ret;
-    }
-    else {
-      strMsg(errorMsg, msgSize, "package %P not found", pkg);
-      return Eof;
     }
   }
+  fclose(bf);
+  strMsg(errorMsg, msgSize, "could not read binary package %P", pkg);
+  return Error;
 }
 
 retCode loadPackage(packagePo p, char* errorMsg, long msgSize, void* cl) {
   char* version = loadedVersion(p->packageName);
-
   if (version != NULL) {
     if (!compatiblVersion(p->version, version)) {
       strMsg(errorMsg, msgSize,
-             "invalid version of package already loaded: %P,"
-             "version %s expected", p->version);
+             "invalid version of package already loaded: %P, version %s expected", p, version);
       return Error;
     }
-    else
-      return Ok; // already loaded correct version
+    return Ok;
   }
-  else
-    return ldPackage(p, errorMsg, msgSize, loadPackage, cl);
+  return ldPackage(p, errorMsg, msgSize, loadPackage, cl);
 }
 
 retCode installPackage(char* pkgText, long pkgTxtLen, char* errorMsg, long msgSize, pickupPkg pickup, void* cl) {
-  strBufferPo inBuff = newReadStringBuffer(pkgText, pkgTxtLen);
-
-  retCode ret;
-  PackageRec lddPkg = {0};
-  strBufferPo sigBuffer = newStringBuffer();
-
-  if ((ret = isLookingAt(O_IO(inBuff), "s")) == Ok)
-    ret = decodeText(O_IO(inBuff), sigBuffer);
-
-  if (ret == Ok) {
-    rewindStrBuffer(sigBuffer);
-
-    ioPo pkgIn = O_IO(sigBuffer);
-
-    if (isLookingAt(pkgIn, pkgSig) == Ok)
-      ret = decodePkgName(pkgIn, &lddPkg, errorMsg, msgSize);
-
-    if (ret == Ok) {
-      char* version = loadedVersion(lddPkg.packageName);
-      if (version != NULL) {
-        if (!compatiblVersion(lddPkg.version, version)) {
-          strMsg(errorMsg, msgSize, "invalid version of package already loaded: %P, version %s expected", &lddPkg,
-                 version);
-          ret = Error;
-        }
-#ifdef TRACEPKG
-        else if (tracePkg >= generalTracing)
-          logMsg(logFile, "package %P already installed", &lddPkg);
-#endif
-      } else {
-        ret = decodeImportsSig(sigBuffer, errorMsg, msgSize, pickup, cl);
-
-        if (ret == Ok)
-          ret = skipEncoded(pkgIn, errorMsg, msgSize); // Skip export declarations
-
-        if (ret == Ok)
-          ret = skipEncoded(pkgIn, errorMsg, msgSize); // Skip local declarations
-
-        if (ret == Ok) {
-          ret = loadDefs(pkgIn, &lddPkg, errorMsg, msgSize);
-          if (ret == Ok) {
-            packagePo loaded = markLoaded(lddPkg.packageName, lddPkg.version);
-            if (loaded == Null) {
-              strMsg(errorMsg, msgSize, "package %P version conflict", &lddPkg);
-              ret = Error;
-            } else if (lddPkg.jitBase != Null) {
-              assert(loaded->jitBase == Null);
-              loaded->jitBase = lddPkg.jitBase;
-              loaded->jitSize = lddPkg.jitSize;
-            }
-          }
-        }
-      }
-    }
+  if (pkgTxtLen < 4 || !isBinaryCodeMagic((const uint8_t *)pkgText, (size_t)pkgTxtLen)) {
+    strMsg(errorMsg, msgSize, "invalid binary package format");
+    return Error;
   }
-
-  closeIo(O_IO(inBuff));
-  closeIo(O_IO(sigBuffer));
-
 #ifdef TRACEPKG
   if (tracePkg >= generalTracing)
-    logMsg(logFile, "package %P installed", &lddPkg);
+    logMsg(logFile, "installing binary package (%ld bytes)", pkgTxtLen);
 #endif
-
-  if (ret == Eof)
-    return Ok;
-  else
-    return ret;
-}
-
-static retCode decodeImportsSig(strBufferPo sigBuffer, char* errorMsg, long msgLen, pickupPkg pickup, void* cl) {
-  rewindStrBuffer(sigBuffer);
-  ioPo in = O_IO(sigBuffer);
-
-  if (isLookingAt(in, pkgSig) == Ok) {
-    retCode ret = skipEncoded(in, errorMsg, msgLen); // The package name
-    if (ret != Ok)
-      return ret;
-    ret = skipEncoded(in, errorMsg, msgLen); // The opcode signature
-    if (ret != Ok)
-      return ret;
-
-    if (isLookingAt(in, "n") == Ok) {
-      integer len;
-      ret = decInt(in, &len);
-
-      // The imports are next in the signature
-      if (ret == Ok)
-        ret = skipEncoded(in, errorMsg, msgLen); // Move over the tuple constructor
-      integer ix = 0;
-      while (ix++ < len) {
-        PackageRec lddPkg = {0};
-
-        if (ret == Ok)
-          ret = decodePkgName(in, &lddPkg, errorMsg, msgLen);
-
-        if (ret == Ok)
-          ret = pickup(&lddPkg, errorMsg, msgLen, cl);
-        if (ret != Ok)
-          return ret;
-      }
-      return ret;
-    }
-    else {
-      strMsg(errorMsg, msgLen, "invalid package encoding");
-      return Error;
-    }
-  }
-  else {
-    strMsg(errorMsg, msgLen, "invalid package signature encoding");
-    return Error;
-  }
-}
-
-retCode decodePkgName(ioPo in, packagePo pkg, char* errorMsg, integer msgLen) {
-  pkg->jitBase = Null;
-  pkg->jitSize = 0;
-  if (isLookingAt(in, "n2o2\1pkg\1s") == Ok) {
-    strBufferPo pkgB = fixedStringBuffer(pkg->packageName, NumberOf(pkg->packageName));
-    strBufferPo vrB = fixedStringBuffer(pkg->version, NumberOf(pkg->version));
-
-    retCode ret = decodeText(O_IO(in), pkgB);
-
-    if (ret == Ok) {
-      if (isLookingAt(in, "e\1*\1") == Ok || isLookingAt(in, "o0\1*\1") == Ok)
-        outStr(O_IO(vrB), "*");
-      else if (isLookingAt(in, "s") == Ok) {
-        ret = decodeText(O_IO(in), vrB);
-      }
-      else {
-        strMsg(errorMsg, msgLen, "expecting a package name");
-        return Error;
-      }
-    }
-
-    outByte(O_IO(pkgB), 0);
-    outByte(O_IO(vrB), 0);
-
-    closeIo(O_IO(pkgB));
-    closeIo(O_IO(vrB));
-    return ret;
-  }
-  else {
-    strMsg(errorMsg, msgLen, "invalid package name encoding");
-    return Error;
-  }
-}
-
-static char* structPreamble = "n3o3\1struct\1";
-static char* consPreamble = "n3o3\1cons\1";
-static char* typePreamble = "n3o3\1type\1";
-static char* fieldPreamble = "n2o2\1()2\1";
-static char* codePreamble = "n7o7\1code\1";
-
-static retCode loadType(ioPo in, packagePo owner, char* errorMsg, long msgSize);
-static retCode loadCtor(ioPo in, packagePo owner, char* errorMsg, long msgSize);
-
-retCode loadDefs(ioPo in, packagePo owner, char* errorMsg, long msgLen) {
-  int32 count;
-  if (decodeTplCount(in, &count, errorMsg, msgLen) == Ok) {
-    retCode ret = Ok;
-#ifndef NOJIT
-    arrayPo pkgMethods = allocArray(sizeof(methodPo), 32, True);
-#else
-    arrayPo pkgMethods = Null;
-#endif
-
-    for (int32 ix = 0; ret == Ok && ix < count; ix++) {
-      if (isLookingAt(in, codePreamble) == Ok)
-        ret = loadCode(in, owner, pkgMethods, errorMsg, msgLen);
-      else if (isLookingAt(in, typePreamble) == Ok)
-        ret = loadType(in, owner, errorMsg, msgLen);
-      else if (isLookingAt(in, structPreamble) == Ok || isLookingAt(in, consPreamble) == Ok)
-        ret = loadCtor(in, owner, errorMsg, msgLen);
-      else {
-        strMsg(errorMsg, msgLen, "invalid code stream");
-        ret = Error;
-      }
-    }
-
-#ifndef NOJIT
-    if (ret == Ok && jitOnLoad && arrayCount(pkgMethods) > 0) {
-      ret = jitPackage(owner, pkgMethods, errorMsg, msgLen);
-    }
-    eraseArray(pkgMethods, Null, Null);
-#endif
-    return ret;
-  }
-  else
-    return Error;
-}
-
-// Decode a code segment.
-// Each segment consists of
-// a. The program name/arity being defined
-// b. An integer defining the constant id of the signature
-// b. A tuple of the instructions
-// c. A tuple of literals associated with the code segment
-// d. A tuple of variable specifications
-// All wrapped up as a tuple structure.
-
-// Each variable specification consists of
-// a. The pool constant for the variable name
-// c. The variable number
-// d. The block which defines its range
-
-retCode loadType(ioPo in, packagePo owner, char* errorMsg, long msgSize) {
-  char typeName[MAX_SYMB_LEN];
-  integer typeNameLen;
-
-  retCode ret = decodeName(in, typeName, NumberOf(typeName), &typeNameLen);
-
-#ifdef TRACEPKG
-  if (tracePkg >= detailedTracing)
-    logMsg(logFile, "loading type %S", &typeName, typeNameLen);
-#endif
-
-  if (ret == Ok)
-    ret = skipEncoded(in, errorMsg, msgSize); // Type rule signature
-  if (ret == Ok) {                            // Type index
-    int32 count;
-    ret = decodeTplCount(in, &count, errorMsg, msgSize);
-
-    if (ret == Ok) {
-      for (integer ix = 0; ret == Ok && ix < count; ix++) {
-        if (isLookingAt(in, fieldPreamble) == Ok) {
-          char lblName[MAX_SYMB_LEN];
-          int32 arity;
-
-          ret = decodeLbl(in, lblName, NumberOf(lblName), &arity, errorMsg, msgSize);
-          if (ret == Ok) {
-            int32 index;
-            ret = decodeI32(in, &index);
-            if (ret == Ok) {
-#ifdef TRACEPKG
-              if (tracePkg >= detailedTracing)
-                logMsg(logFile, "defining label %s/%d @ %d", &lblName, arity, index);
-#endif
-              declareLbl(lblName, arity, index);
-            }
-          }
-        }
-      }
-    }
-  }
-  return ret;
-}
-
-retCode loadCtor(ioPo in, packagePo owner, char* errorMsg, long msgSize) {
-  char lblName[MAX_SYMB_LEN];
-  int32 arity;
-
-  retCode ret = decodeLbl(in, lblName, NumberOf(lblName), &arity, errorMsg, msgSize);
-
-#ifdef TRACEPKG
-  if (tracePkg >= detailedTracing)
-    logMsg(logFile, "loading struct %s/%d", &lblName, arity);
-#endif
-
-  if (ret == Ok) {
-    ret = skipEncoded(in, errorMsg, msgSize);
-
-    if (ret == Ok) {
-      int32 index;
-      ret = decodeI32(in, &index);
-      if (ret == Ok) {
-        declareLbl(lblName, arity, index);
-      }
-    }
-  }
-
-  return ret;
+  return loadBinaryPackage((const uint8_t *)pkgText, (size_t)pkgTxtLen, Null, errorMsg, msgSize, pickup, cl);
 }

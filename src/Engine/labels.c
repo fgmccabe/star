@@ -85,6 +85,10 @@ void initLbls() {
 }
 
 labelPo declareLbl(const char* name, int32 arity, int32 constructorIndex) {
+  check(arity >= 0, "invalid label arity");
+  if (constructorIndex == -1 && isTplLabel(name))
+    constructorIndex = 0;
+
   LabelRecord Lbl = {.name = name, .arity = arity};
   labelPo lbl = hashGet(labelHashTable, &Lbl);
 
@@ -107,11 +111,6 @@ labelPo declareLbl(const char* name, int32 arity, int32 constructorIndex) {
     hashPut(labelHashTable, &lbl->lbl, lbl);
     return lbl;
   }
-
-  if (constructorIndex == -1 && isTplLabel(name))
-    constructorIndex = 0;
-
-  check(arity >= 0, "invalid label arity");
 
   if (constructorIndex != -1 && lbl->constructorIndex == -1) {
     lbl->constructorIndex = constructorIndex;

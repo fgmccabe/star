@@ -51,6 +51,7 @@ static void ssaOpType(ioPo out, char* mnem, int op, char* fmt);
 
 static void generateDisplay(hashPo vars);
 static void generateVerify(hashPo vars);
+static void genOpFmt(hashPo vars);
 
 int main(int argc, char** argv) {
   initLogfile("-");
@@ -122,6 +123,7 @@ int main(int argc, char** argv) {
     generateVerify(vars);
 
     genAsm(vars);
+    genOpFmt(vars);
 
     static char hashBuff[64];
     strMsg(hashBuff, NumberOf(hashBuff), "%ld", OPCODE_SIGNATURE);
@@ -566,4 +568,17 @@ static void generateVerify(hashPo vars) {
     integer showLen;
   char* verifyCode = getTextFromBuffer(showBuff, &showLen);
   hashPut(vars, "Valid", verifyCode);
+}
+
+static void genOpFmt(hashPo vars) {
+  strBufferPo fmtBuff = newStringBuffer();
+
+#undef instr
+#define instr(M, Fmt) outMsg(O_IO(fmtBuff), "  opFormat(%d) => \"%s\".\n", s##M, Fmt);
+
+#include "instructions.h"
+
+  integer fmtLen;
+  char* fmtCode = getTextFromBuffer(fmtBuff, &fmtLen);
+  hashPut(vars, "OpFormat", fmtCode);
 }

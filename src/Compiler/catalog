@@ -3,6 +3,8 @@
     "star.compiler.abstract" : "abstract.star",
     "star.compiler.asm" : "asm.star",
     "star.compiler.ast": "ast.star",
+    "star.compiler.bincode": "bincode.star",
+    "star.compiler.bindata": "bindata.star",
     "star.compiler.catalog": "catalog.star",
     "star.compiler": "driver.star",
     "star.compiler.canon": "canon.star",

@@ -2,70 +2,119 @@
 		    dispManifest/1,showManifest/3,
 		    writeManifest/2]).
 
+:- use_module(library(assoc)).
 :- use_module(uri).
 :- use_module(misc).
 :- use_module(resource).
-:- use_module(encode).
-:- use_module(decode).
+:- use_module(bindata).
+:- use_module(errors).
+
+% STMN binary manifest format v1 using shared bindata container and DATA encoding.
 
 readManifest(Path,Manifest) :-
-  readFile(Path,Chars),
-  phrase(decodeTerm(T),Chars),!,
-  termManifest(T,Manifest).
-
-termManifest(lst(Els),man(M)) :-
-  map(Els,manifest:termEntry,M).
-
-termEntry(ctpl(lbl("()2",2),[strg(P),lst(Es)]),entry(P,Vs)) :-
-  map(Es,manifest:termVersion,Vs).
-
-termVersion(ctpl(lbl("()2",2),[strg("*"),lst(Dtls)]),
-	    (defltVersion,Sig,SrcUri,fl(Code))) :- !,
-  findStrg("source",Dtls,Src),
-  findStrg("code",Dtls,Code),
-  findStrg("signature",Dtls,Sig),
-  parseURI(Src,SrcUri).
-
-termVersion(ctpl(lbl("()2",2),[strg(V),lst(Dtls)]),
-	    (ver(V),Sig,SrcUri,fl(Code))) :- !,
-  findStrg("source",Dtls,Src),
-  findStrg("code",Dtls,Code),
-  findStrg("signature",Dtls,Sig),
-  parseURI(Src,SrcUri).
-
-findStrg(Nm,[ctpl(lbl(Nm,1),[strg(Vl)])|_],Vl) :- !.
-findStrg(Nm,[_|Es],Vl) :-
-  findStrg(Nm,Es,Vl).
-
-manifestTerm(man(M),lst(Els)) :-
-  map(M,manifest:entryTerm,Els).
-
-entryTerm(entry(P,Vs),ctpl(lbl("()2",2),[strg(P),lst(Es)])) :-
-  map(Vs,manifest:versionTerm,Es).
-
-versionTerm((defltVersion,Sig,SrcUri,fl(Code)),
-	    ctpl(lbl("()2",2),[strg("*"),
-			       lst([SrcTerm,CodeTerm,SigTerm])])) :-
-  showUri(SrcUri,U,[]),
-  string_chars(C,U),
-  mkDetail("source",C,SrcTerm),
-  mkDetail("code",Code,CodeTerm),
-  mkDetail("signature",Sig,SigTerm).
-versionTerm((ver(V),Sig,SrcUri,fl(Code)),
-	    ctpl(lbl("()2",2),[strg(V),
-			       lst([SrcTerm,CodeTerm,SigTerm])])) :-
-  showUri(SrcUri,U,[]),
-  string_chars(C,U),
-  mkDetail("source",C,SrcTerm),
-  mkDetail("code",Code,CodeTerm),
-  mkDetail("signature",Sig,SigTerm).
-
-mkDetail(Nm,Vl,ctpl(lbl(Nm,1),[strg(Vl)])).
+  readBytes(Path,Bytes),
+  decodeBinManifest(Bytes,Manifest).
 
 writeManifest(Fn,M) :-
-  manifestTerm(M,Term),
-  encode(Term,Text),
-  writeFile(Fn,Text).
+  encodeBinManifest(M,Bytes),
+  writeBytes(Fn,Bytes).
+
+encodeBinManifest(man(Entries),Bytes) :-
+  initBinTables(Bt0),
+  buildManData(Entries,PkgData,0,SigCnt,SigBody,[],Bt0,Bt1),
+  encDataVal(PkgData,DataBytes,[],Bt1,Bt2),
+  emitStringsSec(Bt2,StrBytes),
+  secStrings(SecStr),
+  secData(SecData),
+  secManSignatures(SecSig),
+  wrapSection(SecStr,StrBytes,SecBytes,B1),
+  (SigCnt > 0 ->
+    encULeb(SigCnt,S3,SigBody),
+    wrapSection(SecData,DataBytes,B1,B2),
+    wrapSection(SecSig,S3,B2,[]),
+    SecCount = 3
+  ; wrapSection(SecData,DataBytes,B1,[]),
+    SecCount = 2
+  ),
+  encHeader([0'S,0'T,0'M,0'N],0,SecCount,Bytes,SecBytes).
+
+buildManData([],lst([]),SC,SC,SO,SO,Bt,Bt) :- !.
+buildManData(Entries,lst(PkgTerms),SC0,SC,SO,SOx,Bt0,Bt) :-
+  buildManEntries(Entries,PkgTerms,SC0,SC,SO,SOx,Bt0,Bt).
+
+buildManEntries([],[],SC,SC,SO,SO,Bt,Bt).
+buildManEntries([entry(Pkg,Vers)|Es],[tpl([strg(Pkg),lst(VerTerms)])|Rest],SC0,SC,SO,SOx,Bt0,Bt) :-
+  internStr(Pkg,PkgIdx,Bt0,Bt1),
+  buildManVersions(Vers,PkgIdx,VerTerms,SC0,SC1,SO,SO1,Bt1,Bt2),
+  buildManEntries(Es,Rest,SC1,SC,SO1,SOx,Bt2,Bt).
+
+buildManVersions([],_,[],SC,SC,SO,SO,Bt,Bt).
+buildManVersions([(Ver,Sig,SrcUri,fl(Code))|Vs],PkgIdx,
+                 [tpl([strg(VerStr),lst([tpl([strg("source"),strg(SrcStr)]),
+                                         tpl([strg("code"),strg(Code)])])])|Rest],
+                 SC0,SC,SO,SOx,Bt0,Bt) :-
+  manVerStr(Ver,VerStr),
+  showUri(SrcUri,UChrs,[]),
+  string_chars(SrcStr,UChrs),
+  internStr(VerStr,VerIdx,Bt0,Bt1),
+  encULeb(PkgIdx,SO,SO1),
+  encULeb(VerIdx,SO1,SO2),
+  encUtf8(Sig,SO2,SO3),
+  SC1 is SC0 + 1,
+  buildManVersions(Vs,PkgIdx,Rest,SC1,SC,SO3,SOx,Bt1,Bt).
+
+manVerStr(defltVersion,"*") :- !.
+manVerStr(ver(V),V).
+
+decodeBinManifest(Bytes,man(Entries)) :-
+  decHeader(Bytes,[0'S,0'T,0'M,0'N],_Flags,SecCnt,Rest),
+  decSections(SecCnt,Rest,Secs),
+  secStrings(SecStr),
+  secLabels(SecLbl),
+  secData(SecData),
+  secManSignatures(SecSig),
+  member(SecStr-StrPayload,Secs),
+  decStringsSec(StrPayload,Strs),
+  (member(SecLbl-LblPayload,Secs) -> decLabelsSec(LblPayload,Lbls) ; empty_assoc(Lbls)),
+  member(SecData-DataPayload,Secs),
+  decDataVal(DataPayload,Strs,Lbls,lst(RawPkgs),[]),
+  (member(SecSig-SigPayload,Secs) -> decManSigs(SigPayload,Strs,Sigs) ; empty_assoc(Sigs)),
+  buildDecodedEntries(RawPkgs,Sigs,Entries).
+
+decManSigs(Payload,Strs,SigMap) :-
+  decULeb(Cnt,Payload,R0),
+  empty_assoc(E),
+  decManSigLoop(Cnt,R0,Strs,E,SigMap).
+
+decManSigLoop(0,_,_,Map,Map) :- !.
+decManSigLoop(N,R0,Strs,Map0,Map) :-
+  decULeb(PIdx,R0,R1),
+  decULeb(VIdx,R1,R2),
+  decUtf8(Sig,R2,R3),
+  get_assoc(PIdx,Strs,PkgNm),
+  get_assoc(VIdx,Strs,VerNm),
+  put_assoc(PkgNm-VerNm,Map0,Sig,Map1),
+  N1 is N - 1,
+  decManSigLoop(N1,R3,Strs,Map1,Map).
+
+buildDecodedEntries([],_,[]).
+buildDecodedEntries([tpl([strg(Pkg),lst(Vers)])|Ps],Sigs,[entry(Pkg,VList)|Es]) :-
+  buildDecodedVersions(Vers,Pkg,Sigs,VList),
+  buildDecodedEntries(Ps,Sigs,Es).
+
+buildDecodedVersions([],_,_,[]).
+buildDecodedVersions([tpl([strg(VerStr),lst(Pairs)])|Vs],Pkg,Sigs,[(Ver,Sig,SrcUri,fl(Code))|Rest]) :-
+  (VerStr == "*" -> Ver = defltVersion ; Ver = ver(VerStr)),
+  findDecodedPair("source",Pairs,Src),
+  findDecodedPair("code",Pairs,Code),
+  (get_assoc(Pkg-VerStr,Sigs,Sig) -> true ; Sig = ""),
+  parseURI(Src,SrcUri),
+  buildDecodedVersions(Vs,Pkg,Sigs,Rest).
+
+findDecodedPair(Key,[tpl([strg(K),strg(V)])|Rs],Val) :-
+  (K == Key -> Val = V ; findDecodedPair(Key,Rs,Val)).
+findDecodedPair(Key,[_|Rs],Val) :-
+  findDecodedPair(Key,Rs,Val).
 
 dispManifest(M) :-
   showManifest(M,Chrs,[]),
@@ -113,4 +162,3 @@ showV(defltVersion,O,Ox) :-
 
 showFileName(fl(Nm),O,Ox) :-
   appStr(Nm,O,Ox).
-
