@@ -820,8 +820,8 @@ star.compiler.normalize{
     };
 
     if ~present(Up,(T) => (.cVar(_,VV).=T ?? VV==Vr::cV || .false)) &&
-	.cTerm(FLc,FOp,Ix,FArgs) .= Fr then{
-      Fr1 = .cTerm(FLc,FOp,Ix,FArgs[Ix->Up]);
+	.cTerm(FLc,FOp,CtorIx,FArgs) .= Fr then{
+      Fr1 = .cTerm(FLc,FOp,CtorIx,FArgs[Ix->Up]);
       if traceNormalize! then
 	showMsg("fixed up free term $(Fr1)");
       valis computeFixups(Fx,Lc,Vr,Fr1,Bnd)

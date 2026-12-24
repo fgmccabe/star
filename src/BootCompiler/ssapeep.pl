@@ -327,20 +327,6 @@ peep([iResult(Lb,Vrs)|_],Lbls,[iResult(LLb,Vrs)]) :-
 %%   peep([I1/*,iMv(Src,Tgt)*/|Ins],Lbls,Inx).
 peep([iMv(Int,Src),iMv(Tgt,Int)|Ins],Lbls,Inx) :-
   peep([iMv(Int,Src),iMv(Tgt,Src)|Ins],Lbls,Inx). % The extra var may now be removed
-peep([iFMul(T,A,B),iFAdd(R,T,C)|Ins],Lbls,[iFMul(T,A,B)|Inx]) :-!,
-  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
-peep([iFMul(T,A,B),iFAdd(R,C,T)|Ins],Lbls,[iFMul(T,A,B)|Inx]) :-!,
-  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
-peep([iFMul(T,A,B),iMC(C,L),iFAdd(R,T,C)|Ins],Lbls,[iFMul(T,A,B),iMC(C,L)|Inx]) :-
-  C\=A, C\=B, C\=T,!,
-  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
-peep([iFMul(T,A,B),iMC(C,L),iFAdd(R,C,T)|Ins],Lbls,[iFMul(T,A,B),iMC(C,L)|Inx]) :-
-  C\=A, C\=B, C\=T,!,
-  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
-peep([iFMul(T,A,B),iLine(Lc),iFAdd(R,T,C)|Ins],Lbls,[iFMul(T,A,B),iLine(Lc)|Inx]) :-!,
-  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
-peep([iFMul(T,A,B),iLine(Lc),iFAdd(R,C,T)|Ins],Lbls,[iFMul(T,A,B),iLine(Lc)|Inx]) :-!,
-  peep([iFMAdd(R,A,B,C)|Ins],Lbls,Inx).
 peep([iCall(Lb,Args),iRSP(Rslt),iRet(Rslt)|_],_Lbls,[iTCall(Lb,Args)]).
 peep([iOCall(Vr,Args),iRSP(Rslt),iRet(Rslt)|_],_Lbls,[iTOCall(Vr,Args)]).
 peep([iCont(Lb)|_],_Lbls,[iCont(Lb)]) :-!.

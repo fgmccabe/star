@@ -10,6 +10,7 @@ star.compiler{
 
   import star.compiler.ast.
   import star.compiler.bincode.
+  import star.compiler.bindata.
   import star.compiler.canon.
   import star.compiler.catalog.
   import star.compiler.checker.
@@ -20,14 +21,12 @@ star.compiler{
   import star.compiler.errors.
   import star.compiler.gencode.
   import star.compiler.impawt.
-  import star.compiler.inline.
   import star.compiler.macro.
   import star.compiler.meta.
   import star.compiler.misc.
   import star.compiler.opts.
   import star.compiler.parser.
   import star.compiler.location.
-  import star.compiler.package.merge.
   import star.compiler.ssa.
   import star.compiler.term.repo.
   import star.compiler.types.
@@ -61,8 +60,6 @@ star.compiler{
 	      noCodeOption,
 	      showCodegenOption,
 	      traceCodegenOption,
-	      optimizeLvlOption,
-	      traceInlineOption,
 	      genDebugOption,
 	      genWasmOption,
 	      traceWasmOption
@@ -143,24 +140,12 @@ star.compiler{
 
 	    if traceNormalize! then
 	      showMsg("normalized code #(dispCrProg(N))");
-
-	    Inlined = valof{
-	      if optimization! ==.inlining /* && mainDefined(AllDecls) */ then{
-		(Imported,Merged) = mergePkgs(
-		  PkgSpec.imports//(.pkgImp(_,_,IPkg))=>IPkg,
-		  .some(pkgLoc(P)),Repo,[P],[]);
-		if traceInline! then
-		  showMsg("$(size(Merged)) definitions for inlining");
-		valis simplifyDefs(Merged,N)
-	      } else
-	      valis N};
 	    if showNormalize! then{
-	      showMsg("normalized code #(dispCrProg(Inlined))");
+	      showMsg("normalized code #(dispCrProg(N))");
 	    };
-	    if .base .= optimization! then
-	      validProg(Inlined,AllDecls);
+	    validProg(N,AllDecls);
 	    if errorFree() && ~normalizeOnly! then{
-	      Segs = compProg(P,Inlined,AllDecls);
+	      Segs = compProg(P,N,AllDecls);
 
 	      if showCode! then{
 		showMsg("Generated code:");
@@ -177,12 +162,16 @@ star.compiler{
 		ImpPkgs = PkgSpec.imports//(.pkgImp(_,_,IPkg))=>IPkg;
 		BinBytes = encodeBinPkg(CPkg,opcodeHash,ImpPkgs,Segs//assem);
 
-		InlineBytes = (mkTpl(Inlined//((I)=>freezeDefn(I))))::string;
+		TermBytes = encodeMessage(.term("module",[
+		    pkgTerm(CPkg),
+		    mkTpl(ImpPkgs//pkgTerm),
+		    mkTpl(AllDecls//((D)=>D::data)),
+		    mkTpl(N//freezeDefn)]));
 
 		if errorFree() then{
 		  if showCode! then{
 		    showMsg("Generated core code:");
-		    for Df in Inlined do{
+		    for Df in N do{
 		      showMsg("$(Df)");
 		    }
 		  };
@@ -190,7 +179,7 @@ star.compiler{
 		  Repo1 = addBinPackage(Repo,CPkg,BinBytes);
 		  if errorFree() then {
 		    valis addSpec(PkgSpec,
-		      addSource(addLoweredSource(Repo1,CPkg,InlineBytes),CPkg,SrcUri::string))
+		      addSource(addBinLowered(Repo1,CPkg,TermBytes),CPkg,SrcUri::string))
 		  }
 		}
 	      } else

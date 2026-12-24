@@ -55,16 +55,21 @@ star.compiler.opts{
   public compilerOptions ::=
     compilerOptions{
       repo:uri.
+      inRepo:option[uri].
+      outRepo:option[uri].
       cwd:uri.
       graph:option[uri].
       doStdin:boolean.
       wasm:option[uri].
     }.
 
-  public defltOptions(WI,RI) =>compilerOptions{repo=RI.
-    cwd=WI.
+  public defltOptions(WI,RI) => compilerOptions{
+    repo = RI.
+    inRepo = .none.
+    outRepo = .none.
+    cwd = WI.
     graph = .none.
-    doStdin=.false.
+    doStdin = .false.
     wasm = .none.
   }
 
@@ -305,6 +310,16 @@ star.compiler.opts{
     }
   }
 
+  public inRepoOption:cmdOption[compilerOptions].
+  inRepoOption = cmdOption{
+    shortForm = "-I".
+    alternatives = [].
+    usage = "-I dir -- directory of input repository".
+    validator = .some(isDir).
+    setOption(R,Opts) where RU ?= parseUri(R) && NR?=resolveUri(Opts.cwd,RU) =>
+      (Opts.inRepo=.some(NR)).
+  }
+
   public repoOption:cmdOption[compilerOptions].
   repoOption = cmdOption{
     shortForm = "-R".
@@ -312,7 +327,7 @@ star.compiler.opts{
     usage = "-R dir -- directory of repository".
     validator = .some(isDir).
     setOption(R,Opts) where RU ?= parseUri(R) && NR?=resolveUri(Opts.cwd,RU) =>
-      (Opts.repo=NR).
+      ((Opts.repo=NR).outRepo=.some(NR)).
   }
 
   public wdOption:cmdOption[compilerOptions].

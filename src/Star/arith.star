@@ -184,6 +184,9 @@ star.arith{
     X**Y => _flt_pwr(X,Y)
   }
 
+  public fma:(float,float,float)=>float.
+  fma(A,B,C) => _flt_fma(A,B,C).
+
   public sqrt:(float)=>float throws exception.
   sqrt(X) => (try
     _sqrt(X)

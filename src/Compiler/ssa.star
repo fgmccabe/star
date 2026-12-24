@@ -108,7 +108,7 @@ star.compiler.ssa{
   assem(Df) => case Df in {
     | .func(Nm,H,Sig,LSpecs,Ins) => valof{
       funSig = .strg(Sig::string);
-      (Lt0,_) = findLit([],.symb(Nm));
+      (Lt0,_) = findLit(([], [], 0),.symb(Nm));
       (Lt1,tpIx) = findLit(Lt0,funSig);
       (Ags,Lcs) = findEntryInstruction(Ins);
       LclMap = declareArgs(Ags,declareLocals(Lcs,{}));
@@ -152,16 +152,16 @@ star.compiler.ssa{
   lblLevel ~> option[assemLbl].
 
   private assemBlock:(multi[insOp],multi[data],integer,
-                      cons[lblLevel],map[data,integer],map[string,integer]) =>
-                                        (multi[data],integer,map[data,integer]).
+                      cons[lblLevel],litPool,map[string,integer]) =>
+                                        (multi[data],integer,litPool).
   assemBlock([],Code,Pc,Lbls,Lts,_Lcx) => (Code,Pc,Lts).
   assemBlock([I,..Ins],SoFar,Pc,Lbs,Lts,Lcx) => valof{
     (Code,Pc1,Lt0) = mnem(I,Pc,Lbs,Lts,Lcx);
     valis assemBlock(Ins,SoFar++Code,Pc1,Lbs,Lt0,Lcx)
   }
 
-  private mnem:(insOp,integer,cons[lblLevel],map[data,integer],map[string,integer]) =>
-    (multi[data],integer,map[data,integer]).
+  private mnem:(insOp,integer,cons[lblLevel],litPool,map[string,integer]) =>
+    (multi[data],integer,litPool).
   mnem(.iLbl(Lb,I),Pc,Lbls,Lts,Lcs) => mnem(I,Pc,[.some(Lb),..Lbls],Lts,Lcs).
   mnem(.iHalt(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(0),findLocal(V0,Lcs)],Pc+2,Lt0).
   mnem(.iAbort(V0, V1), Pc,Lbls,Lt0,Lcs) => valof {
@@ -304,9 +304,43 @@ star.compiler.ssa{
     valis ([],Pc,Lts)
   }.
 
-  findLit:(map[data,integer],data) => (map[data,integer],integer).
-  findLit(Lts,T) where O ?= Lts[T] => (Lts,O).
-  findLit(Lts,T) where O .= size(Lts) => (Lts[T->O],O).
+  litKey ::= .lkData(data) | .lkFlt(integer) | .lkTerm(string,cons[litKey]) | .lkClos(termLbl,litKey).
+  litPool ~> (map[litKey,integer],cons[data],integer).
+
+  implementation equality[litKey] => {
+    .lkData(A) == .lkData(B) => A == B.
+    .lkFlt(A) == .lkFlt(B) => A == B.
+    .lkTerm(O1,A1) == .lkTerm(O2,A2) => O1 == O2 && eqLitKeys(A1,A2).
+    .lkClos(L1,E1) == .lkClos(L2,E2) => L1 == L2 && E1 == E2.
+    _ == _ default => .false
+  }
+
+  eqLitKeys:(cons[litKey],cons[litKey]) => boolean.
+  eqLitKeys([],[]) => .true.
+  eqLitKeys([A,..As],[B,..Bs]) => A == B && eqLitKeys(As,Bs).
+  eqLitKeys(_,_) default => .false.
+
+  implementation hashable[litKey] => {
+    hash(.lkData(D)) => hash(D)*37 + 1.
+    hash(.lkFlt(B)) => B*37 + 2.
+    hash(.lkTerm(O,As)) => foldLeft((K,H)=>H*37+hash(K),hash(O)*37+3,As).
+    hash(.lkClos(L,E)) => hash(L)*37 + hash(E)*13 + 4.
+  }
+
+  litKeyOf:(data) => litKey.
+  litKeyOf(.flot(F)) => .lkFlt(_float_bits(F)).
+  litKeyOf(.term(Op,As)) => .lkTerm(Op,As//litKeyOf).
+  litKeyOf(.clos(Lb,Env,_)) => .lkClos(Lb,litKeyOf(Env)).
+  litKeyOf(D) default => .lkData(D).
+
+  findLit:(litPool,data) => (litPool,integer).
+  findLit((Mp,Rev,Cnt),T) => valof{
+    K = litKeyOf(T);
+    if O ?= Mp[K] then
+      valis ((Mp,Rev,Cnt),O)
+    else
+      valis ((Mp[K->Cnt],[T,..Rev],Cnt+1),Cnt)
+  }.
 
   findLocal:(string,map[string,integer])=> data.
   findLocal(Nm,Lcs) => .intgr(try ? Lcs[Nm] catch { (_:exception) => valof{
@@ -327,8 +361,8 @@ star.compiler.ssa{
     findLvl([.none,..Ls],Lvl) => findLvl(Ls,Lvl+1).
   .} in findLvl(Lbs,0).
 
-  litTbl:(map[data,integer]) => data.
-  litTbl(Lts) => mkTpl(sort(Lts::cons[(data,integer)],((T1,Ix1), (T2,Ix2)) => Ix1<Ix2)//fst).
+  litTbl:(litPool) => data.
+  litTbl((_,Rev,_)) => mkTpl(reverse(Rev)).
 
   showMap:(string,cons[(string,data)])=>string.
   showMap(_,[]) => "".

@@ -5,6 +5,7 @@ star.compiler.impawt{
   import star.repo.
 
   import star.compiler.term.repo.
+  import star.compiler.bindata.
   import star.compiler.canon.
   import star.compiler.decode.
   import star.compiler.encode.
@@ -67,7 +68,7 @@ star.compiler.impawt{
     }
   }
 
-  pickupPkg:(data) => option[pkg].
+  public pickupPkg:(data) => option[pkg].
   pickupPkg(.term("pkg",[.strg(Nm),V])) where Ver?=pickupVersion(V) =>
     .some(.pkg(Nm,Ver)).
   pickupPkg(_) default => .none.
@@ -99,7 +100,7 @@ star.compiler.impawt{
     }
   .} in pickupImps(Trms,[]).
 
-  pickupDeclarations:(cons[data],option[locn])=>cons[decl].
+  public pickupDeclarations:(cons[data],option[locn])=>cons[decl].
   pickupDeclarations([],_Lc) => [].
   pickupDeclarations([T,..Ts],Lc) => (
     D ?= pickupDeclaration(T,Lc) ??
@@ -146,12 +147,24 @@ star.compiler.impawt{
 
   decodeIndexMap(Els) => foldLeft((.term(_,[.symb(Lbl),.intgr(Ix)]),Mp) => Mp[Lbl->Ix],[],Els).
 
-  public importLowered:(pkg,termRepo) => option[cons[cDefn]].
-  importLowered(Pkg,R) => valof{
+  thawDefnList:raises exception |= (cons[data]) => cons[cDefn].
+  thawDefnList([]) => [].
+  thawDefnList([D,..Ds]) => [thawDefn(D),..thawDefnList(Ds)].
+
+  pickupPkgs:(cons[data]) => option[cons[pkg]].
+  pickupPkgs([]) => .some([]).
+  pickupPkgs([P,..Ps]) where Pk ?= pickupPkg(P) && Rest ?= pickupPkgs(Ps) => .some([Pk,..Rest]).
+  pickupPkgs(_) default => .none.
+
+  public importLoweredModule:(pkg,termRepo) => option[(pkg,cons[pkg],cons[decl],cons[cDefn])].
+  importLoweredModule(Pkg,R) => valof{
     try{
-      if Txt ?= packageLowered(R,Pkg) then{
-	if .term(_,Dta) .= Txt::data then{
-	  valis .some((Dta//(D)=>thawDefn(D)))
+      if Bytes ?= packageBinLowered(R,Pkg) then{
+	D = decodeMessage(Bytes);
+	if .term("module",[PkT,.term(_,ImpT),.term(_,DclT),.term(_,DefT)]) .= D &&
+	    Pk ?= pickupPkg(PkT) && compatiblePkg(Pkg,Pk) &&
+	    Imps ?= pickupPkgs(ImpT) then{
+	  valis .some((Pk,Imps,pickupDeclarations(DclT,.none),thawDefnList(DefT)))
 	}
       }
     } catch {
@@ -159,4 +172,8 @@ star.compiler.impawt{
     };
     valis .none
   }
+
+  public importLowered:(pkg,termRepo) => option[cons[cDefn]].
+  importLowered(Pkg,R) where (_,_,_,Defs) ?= importLoweredModule(Pkg,R) => .some(Defs).
+  importLowered(_,_) default => .none.
 }

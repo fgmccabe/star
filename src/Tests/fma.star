@@ -2,10 +2,13 @@ test.fma{
   import star.
   import star.assert.
 
-  -- Test _flt_fma intrinsic/escape, FMAdd instruction, and a*b+c fusion
+  -- Test fma / _flt_fma (single rounding) and strict IEEE-754 unfused a*b+c
 
   directFma:(float,float,float)=>float.
   directFma(A,B,C) => _flt_fma(A,B,C).
+
+  libFma:(float,float,float)=>float.
+  libFma(A,B,C) => fma(A,B,C).
 
   mulAdd:(float,float,float)=>float.
   mulAdd(A,B,C) => _flt_plus(_flt_times(A,B), C).
@@ -35,11 +38,13 @@ test.fma{
     F = directFma(0.1, 10.0, -1.0);
     assert ~_flt_eq(F, 0.0);
     assert _flt_eq(_flt_fma(0.1, 10.0, -1.0), F);
+    assert _flt_eq(libFma(0.1, 10.0, -1.0), F);
+    assert _flt_eq(fma(2.0, 3.0, 4.0), 10.0);
 
-    -- Peephole-fused _flt_times + _flt_plus (including with constant addend) match FMA
-    assert _flt_eq(mulAdd(0.1, 10.0, -1.0), F);
-    assert _flt_eq(addMul(0.1, 10.0, -1.0), F);
-    assert _flt_eq(mulAddConst(0.1, 10.0), F);
+    -- Separate _flt_times + _flt_plus stay strictly unfused (double rounding)
+    assert _flt_eq(mulAdd(0.1, 10.0, -1.0), 0.0);
+    assert _flt_eq(addMul(0.1, 10.0, -1.0), 0.0);
+    assert _flt_eq(mulAddConst(0.1, 10.0), 0.0);
 
     -- Separate let-bound product stays unfused
     (P, S) = bothUsed(0.1, 10.0, -1.0);

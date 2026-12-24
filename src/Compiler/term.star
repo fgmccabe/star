@@ -1730,9 +1730,13 @@ star.compiler.term{
 
   thawLoc(L:data) => L::option[locn].
 
-  thawCases:all e ~~ (data,(data)=>e) => cons[cCase[e]].
-  thawCases(.term(_,Args),T) => (Args//(.term(_,[Lc,P,E]))=>
-      (thawLoc(Lc),(try thwTrm(P) catch { (_:exception) => unreachable}),(try T(E) catch { (_:exception) => unreachable}))).
+  thawCases:all e ~~ raises exception |= (data,(data)=>e) => cons[cCase[e]].
+  thawCases(.term(_,Args),T) => thawCaseList(Args,T).
+
+  thawCaseList:all e ~~ raises exception |= (cons[data],(data)=>e) => cons[cCase[e]].
+  thawCaseList([],_) => [].
+  thawCaseList([.term(_,[Lc,P,E]),..Rest],T) =>
+    [(thawLoc(Lc),thwTrm(P),T(E)),..thawCaseList(Rest,T)].
 
   thawAct:raises exception |= (data) => aAction.
   thawAct(A) => case A in {

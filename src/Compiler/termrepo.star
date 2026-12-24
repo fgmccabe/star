@@ -170,11 +170,38 @@ star.compiler.term.repo{
   public addLoweredSource:(termRepo,pkg,string) => termRepo.
   addLoweredSource(Repo,Pkg,Text) => addToRepo(Repo,Pkg,"term",Text).
 
+  public addBinLowered:(termRepo,pkg,cons[integer]) => termRepo.
+  addBinLowered(.repo(Root,Man),.pkg(Pk,Vr),Bytes) => valof{
+    Fn = "#(Pk).#(Vr::string).term";
+    try{
+      FU = ? resolveUri(Root,Fn::uri);
+      if putBytesFile(getUriPath(FU),Bytes) then {
+	valis flushRepo(.repo(Root,addToManifest(Man,.pkg(Pk,Vr),"term",Fn)))
+      } else {
+	valis .repo(Root,Man)
+      }
+    } catch {
+      (_:exception) do {
+	reportError("cannot resolve #(Fn)",.none);
+	valis .repo(Root,Man)
+      }
+    }
+  }
+
   public packageLowered:(termRepo,pkg) => option[string].
   packageLowered(.repo(Root,Man),Pkg) => valof{
     if U?=locateInManifest(Man,Pkg,"term") && CU ?= parseUri(U) &&
 	LoweredFile ?= resolveUri(Root,CU) then{
 	  valis getResource(LoweredFile)
+	} else
+    valis .none
+  }
+
+  public packageBinLowered:(termRepo,pkg) => option[cons[integer]].
+  packageBinLowered(.repo(Root,Man),Pkg) => valof{
+    if U?=locateInManifest(Man,Pkg,"term") && CU ?= parseUri(U) &&
+	LoweredFile ?= resolveUri(Root,CU) then{
+	  valis readBytesFile(getUriPath(LoweredFile))
 	} else
     valis .none
   }

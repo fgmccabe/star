@@ -2,6 +2,7 @@ star.compiler.bindata{
   import star.
   import star.compiler.data.
   import star.compiler.errors.
+  import star.compiler.ltipe.
 
   -- Shared container and data codec for STMS/STMN/STCO v1.
 
@@ -550,6 +551,11 @@ star.compiler.bindata{
       (Cnt, R1) = rdULeb(In1);
       (Els, Rest) = rdDataList(R1, Cnt, Strs, Lbls);
       valis (.term("[]", Els), Rest)
+    } else if Tag == dtClos then {
+      (LIdx, R1) = rdULeb(In1);
+      Lbl = lblAt(Lbls, Strs, LIdx);
+      (Env, Rest) = rdDataVal(R1, Strs, Lbls);
+      valis (.clos(Lbl, Env, .vdTipe), Rest)
     } else {
       throw .exception("unsupported binary data tag $(Tag)")
     }

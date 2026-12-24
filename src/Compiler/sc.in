@@ -1,2 +1,124 @@
 #!/bin/bash
-@INSTALLED_STAR@ @STAR_COMPILER_FLAGS@ -r @INSTALLED_STAR_REPO@ star.compiler $*
+set -e
+
+STAR="@INSTALLED_STAR@"
+STAR_FLAGS=(@STAR_COMPILER_FLAGS@)
+STAR_REPO="@INSTALLED_STAR_REPO@"
+
+SC_ARGS=()
+OPT_ARGS=()
+PKGS=()
+REPO=""
+WD=""
+OPT_LVL=""
+RUN_OPT=0
+SKIP_OPT=0
+
+set_opt_lvl() {
+  OPT_LVL="$1"
+  case "$OPT_LVL" in
+    inline) RUN_OPT=1 ;;
+    base|0|1|none) RUN_OPT=0 ;;
+    *)
+      echo "Invalid optimization level: $OPT_LVL" >&2
+      exit 1
+      ;;
+  esac
+}
+
+ensure_trailing_slash() {
+  local p="$1"
+  [[ -n "$p" && "$p" != */ ]] && p="${p}/"
+  printf '%s' "$p"
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --)
+      shift
+      while [[ $# -gt 0 ]]; do
+        SC_ARGS+=("$1")
+        PKGS+=("$1")
+        shift
+      done
+      ;;
+    -O|--optimize)
+      [[ $# -lt 2 ]] && { echo "Missing argument for $1" >&2; exit 1; }
+      set_opt_lvl "$2"
+      shift 2
+      ;;
+    -O*)
+      set_opt_lvl "${1#-O}"
+      shift
+      ;;
+    --optimize=*)
+      set_opt_lvl "${1#--optimize=}"
+      shift
+      ;;
+    -tO)
+      OPT_ARGS+=("$1")
+      shift
+      ;;
+    -R)
+      [[ $# -lt 2 ]] && { echo "Missing argument for $1" >&2; exit 1; }
+      REPO="$2"
+      SC_ARGS+=("$1" "$2")
+      shift 2
+      ;;
+    -R*)
+      REPO="${1#-R}"
+      SC_ARGS+=("$1")
+      shift
+      ;;
+    -W)
+      [[ $# -lt 2 ]] && { echo "Missing argument for $1" >&2; exit 1; }
+      WD="$2"
+      SC_ARGS+=("$1" "$2")
+      shift 2
+      ;;
+    -W*)
+      WD="${1#-W}"
+      SC_ARGS+=("$1")
+      shift
+      ;;
+    -G|--genGraph|-w)
+      [[ $# -lt 2 ]] && { echo "Missing argument for $1" >&2; exit 1; }
+      SC_ARGS+=("$1" "$2")
+      shift 2
+      ;;
+    -c|--type-check-only|-m|--macro-only|-n|--normalize-only|-x|--no-codegen)
+      SKIP_OPT=1
+      SC_ARGS+=("$1")
+      shift
+      ;;
+    -di|-dn)
+      OPT_ARGS+=("$1")
+      SC_ARGS+=("$1")
+      shift
+      ;;
+    -*)
+      SC_ARGS+=("$1")
+      shift
+      ;;
+    *)
+      SC_ARGS+=("$1")
+      PKGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
+"$STAR" "${STAR_FLAGS[@]}" -r "$STAR_REPO" star.compiler "${SC_ARGS[@]}"
+
+if [[ "$RUN_OPT" -eq 1 && "$SKIP_OPT" -eq 0 && ${#PKGS[@]} -gt 0 ]]; then
+  SO_ARGS=()
+  if [[ -n "$WD" ]]; then
+    SO_ARGS+=(-W "$(ensure_trailing_slash "$WD")")
+  fi
+  if [[ -n "$REPO" ]]; then
+    RDIR="$(ensure_trailing_slash "$REPO")"
+    SO_ARGS+=(-I "$RDIR" -R "$RDIR")
+  fi
+  SO_ARGS+=(-O "$OPT_LVL" "${OPT_ARGS[@]}" "${PKGS[@]}")
+  exec "$STAR" "${STAR_FLAGS[@]}" -r "$STAR_REPO" star.opt "${SO_ARGS[@]}"
+fi
