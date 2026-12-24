@@ -337,11 +337,13 @@ benefits: it certainly enables some very elegant programming
 techniques.
 
 [aside]
+****
 The modern name for lazy evaluation in functional programming
 languages is _normal order evaluation_. This evaluation order
 amounts to evaluating all expressions in a strictly left-to-right
 order. Surprisingly, this amounts to a form of lazy evaluation because
 the function is evaluated before its arguments.
+****
 
 Essentially for the reasons noted above, Star does not use lazy
 evaluation; however, as we shall see, there are features that allow us
@@ -398,8 +400,10 @@ values' of the bound variable. For example, this function type should
 be read as denoting functions that:
 
 [aside]
+****
 for any possible type -- ``x`` -- the function takes two such
 ``x``'s and returns a ``boolean``.
+****
 
 Star also supports _existentially_ quantified types -- these
 are useful for denoting the types of modules and/or abstract data
@@ -413,8 +417,10 @@ denotes the type of a record with a field -- ``f1`` -- which has a
 type. The analogous reading for this type expression would be:
 
 [aside]
+****
 there is a type -- ``x`` -- such that the record has a field --
 called ``f1`` -- of this type.
+****
 
 As may be guessed, this is kind of obscure: ``f1`` has a type, but
 we don't know much else about it!
@@ -626,9 +632,11 @@ denotes the tree in:
 image::stree.png[pdfwidth="50%"]
 
 [aside]
+****
 One of the hallmarks of languages like Star is that _every_
 value has a legal syntax: it is possible to construct an expression
 that denotes a literal value of any type.
+****
 
 Just as we can define ``sTree`` values, so we can also define
 functions over ``sTree``s. For example, the ``check`` function
@@ -742,9 +750,11 @@ manipulation of the closure structure: the only thing that you can
 _do_ with a closure structure is to use it as a function.
 
 [aside]
+****
 In the world of programming languages, there is a lot of confusion
 about closures. Sometimes you will see a closure referring to a
 function that captures one or more free variables.
+****
 
 === Let binding
 
@@ -861,8 +871,10 @@ constructs types from other types. Type constructors are even
 bijections -- one-to-one functions from types to types.
 
 [aside]
+****
 Unlike constructor functions though, type functions play no part in
 the run-time evaluation of programs.
+****
 
 The identifier ``t`` in the type definition for ``tree`` denotes
 a _type variable_. Again, similarly to regular variables and
@@ -1065,8 +1077,10 @@ definitions of ``check`` and ``count`` -- all the recursion is
 encapsulated within the ``tVisit`` function.
 
 [aside]
+****
 One of the unofficial mantras of functional programming is _hide
 the recursion_.
+****
 
 The reason we want to hide recursions that this allows the designer of
 functions to focus on _what_ is being computed rather than
@@ -1162,9 +1176,11 @@ This type annotation has three type variables: the types ``c`` and
 signature. What the signature means is
 
 [aside]
+****
 Given the visitor contract, the ``visit`` function is from the
 collection type ``c``, a function argument and an initial state and
 returns a new accumulation state.
+****
 
 It is worth comparing the type of ``visit`` with the type of
 ``tVisit``:
@@ -1708,11 +1724,13 @@ that the type system can use to verify the program.
 So, the precise rule for type inference is:
 
 [aside]
+****
 If the type of a variable is known from context, then use that
 type to verify the type of any value the variable may be
 bound to. Otherwise, use type inference on the value to infer a type
 for the variable but do not attempt to generalize it by adding
 quantifiers to the inferred type.
+****
 
 We are only able to scratch the surface of the type system here. It is
 certainly true that -- like many modern functional languages -- Star's

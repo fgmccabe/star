@@ -1,0 +1,404 @@
+[appendix]
+[#compilingAndRunning]
+= Compiling and Running Star Programs
+
+This appendix describes how to compile, optimize, inspect, and execute Star
+programs using the command-line tools provided with the Star language system:
+
+* `sc` -- the Star compiler (`star.compiler`).
+* `so` -- the standalone Star optimizer (`star.opt`).
+* `star` -- the Star virtual machine and runtime engine (<<starVM>>).
+* `stcodump` -- the standalone inspector for binary container files
+  (<<stcoCodeFormat>>).
+
+NOTE: A Prolog-based bootstrap compiler, `sbc`, also exists in the source tree
+to build the self-hosted compiler during a fresh build of Star. It does not
+implement the full language and is not intended for general program
+development.
+
+== Workflow Overview
+
+Star separates source discovery from compiled artifacts using two concepts:
+
+* A _catalog_ maps logical package names to source file URIs (see the Source
+  Catalogs appendix).
+* A _repository_ directory stores compiled package binaries (`.co`), lowered
+  intermediate bundles (`.term`), and a binary `manifest` (<<stcoCodeFormat>>).
+
+A typical workflow runs in three stages:
+
+. Compile a package (and any out-of-date dependencies) with `sc` into a
+  repository directory.
+. Optionally optimize the compiled package with `so` -- either directly or by
+  passing `-O inline` to `sc`, which chains `so` automatically.
+. Execute the package with `star`.
+
+== Preparing a Catalog and Repository
+
+A minimal `catalog` file in the project directory maps your package name to
+its source file and points `default` at the standard library catalog:
+
+[source,json]
+----
+{
+  "content": {
+    "example.hello": "hello.star"
+  },
+  "version": "1.0.0",
+  "default": "/path/to/star/src/Star/catalog"
+}
+----
+
+Create a directory to hold compiled output (commonly `.star-repo` at the
+project root):
+
+[source,bash]
+----
+mkdir -p .star-repo
+----
+
+IMPORTANT: When passing `-R` (or `-W` or `-I`) to `sc` or `so`, include a
+trailing slash (for example, `-R .star-repo/`). URI resolution treats a path
+without a trailing slash as a file path and resolves outputs into the parent
+directory. The `sc` wrapper normalizes the trailing slash when forwarding
+`-R` and `-W` to `so`, but `star.compiler` itself still requires the trailing
+slash.
+
+=== Default Repository Resolution
+
+When `-r` is omitted, the `star` engine locates the repository using the
+following search order:
+
+. The directory named by the `STAR_DIR` environment variable, if set.
+. The current working directory and each parent directory in turn, stopping at
+  the first directory containing a `.star-repo` subdirectory.
+. The compiled-in installation repository directory (`STARDIR`).
+
+== Compiling with `sc`
+
+The `sc` wrapper invokes `star.compiler` using the installed `star` engine and
+standard compiler repository. Its general form is:
+
+[source,bash]
+----
+sc [options] <pkg[:version]> ...
+----
+
+Each package argument identifies a package name from the catalog, optionally
+qualified with a version (for example, `example.hello` or
+`example.hello:1.0.0`). For each package, `sc` checks its dependency graph and
+recompiles any package whose repository entry is missing or stale.
+
+For every compiled package, `sc` writes:
+
+* `<pkg>.<ver>.co` -- the `STCO` bytecode package container.
+* `<pkg>.<ver>.term` -- the `STMS` lowered core representation used by `so` and
+  for cross-package inlining.
+* Updates to the repository `manifest` (`STMN` container).
+
+=== Automatic Optimizer Chaining
+
+When `-O inline` (or `--optimize inline`) is passed to `sc`, the wrapper
+strips optimizer-only flags (`-O`, `--optimize`, and `-tO`) before invoking
+`star.compiler`, and then automatically invokes `star.opt` on the requested
+package arguments after compilation succeeds.
+
+* Passing `-O base`, `-O 0`, `-O 1`, `-O none`, or omitting `-O` skips
+  `star.opt`.
+* Passing any no-codegen flag (`-c`, `-m`, `-n`, `-x`) also skips `star.opt`.
+* `-tO`, `-di`, and `-dn` are forwarded to `star.opt` when it runs.
+* `-W` and `-R` are forwarded to `star.opt` (with `-I` and `-R` both set to
+  the repository directory, normalized with a trailing slash).
+
+=== `sc` Options
+
+[cols="2,4",options="header"]
+|===
+|Option |Description
+
+|`-R <dir>`
+|Directory of the output (and import) repository. Include a trailing `/`.
+
+|`-W <dir>`
+|Working directory containing the `catalog` file. Include a trailing `/`.
+
+|`-f`
+|Force recompilation of the named packages even if up to date.
+
+|`-O <lvl>`, `--optimize <lvl>`
+|Optimization level handled by the `sc` wrapper: `inline` chains `star.opt`
+after compilation; `base`, `0`, `1`, and `none` compile without running
+`star.opt`.
+
+|`-tO`
+|Trace optimization and inlining (forwarded to `star.opt` when `-O inline` is
+active).
+
+|`-c`, `--type-check-only`
+|Stop after type checking; do not generate code.
+
+|`-m`, `--macro-only`
+|Stop after macro expansion.
+
+|`-n`, `--normalize-only`
+|Stop after normalization; do not generate bytecode.
+
+|`-x`, `--no-codegen`
+|Run the pipeline without writing package files to the repository.
+
+|`-g`, `--debug`
+|Generate debug information.
+
+|`-G <uri>`, `--genGraph <uri>`
+|Write a Graphviz DOT dependency graph for each package to `<uri>`.
+
+|`-N3`
+|Enable N3 output mode.
+
+|`-w <file>`
+|Generate WebAssembly output into `<file>`.
+
+|`--stdin`
+|Set the stdin compilation mode flag.
+
+|`-tD`, `-tm`, `-tc`, `-tr`, `-tn`, `-ti`, `-tw`
+|Trace dependencies, macros, type checking, resolution, normalization, code
+generation, or WebAssembly generation.
+
+|`-da`, `-dm`, `-dc`, `-dn`, `-di`
+|Display the AST, macro-expanded package, type-checked definitions, normalized
+core IR, or generated code (`-dn` and `-di` are also forwarded to `star.opt`
+when it runs).
+|===
+
+== Optimizing with `so` (`star.opt`)
+
+The `so` wrapper invokes the standalone optimizer `star.opt` directly:
+
+[source,bash]
+----
+so [options] <pkg[:version]> ...
+----
+
+`so` reads lowered `.term` bundles from the input repository (`-I`), runs the
+bounded fixed-point optimization pipeline (inlining, specialization, ref-cell
+promotion, tuple unboxing, CSE/LICM, and dead-code elimination), validates the
+result, and writes optimized `.co` files to the output repository (`-R`).
+
+NOTE: `so` never overwrites the unoptimized `.term` bundles, so you can re-run
+it with different flags without recompiling from source. When `-I` and `-R`
+point to different directories, ensure the dependency `.co` files and
+`manifest` are also present in the output repository before running `star`
+against it.
+
+=== `so` Options
+
+[cols="2,4",options="header"]
+|===
+|Option |Description
+
+|`-I <dir>`
+|Input repository containing lowered `.term` bundles (defaults to the engine
+repository). Include a trailing `/`.
+
+|`-R <dir>`
+|Output repository for optimized `.co` bundles (defaults to `-I`). Include a
+trailing `/`.
+
+|`-W <dir>`
+|Working directory used to resolve relative repository URIs. Include a
+trailing `/`.
+
+|`-O <lvl>`, `--optimize <lvl>`
+|Optimization level (`inline` enables optimization; `base`, `0`, `1` leave
+definitions unoptimized). `star.opt` defaults to `inline`.
+
+|`-tO`
+|Trace inlining and optimization decisions.
+
+|`-dn`
+|Display the optimized core IR.
+
+|`-tn`
+|Trace normalization passes.
+
+|`-di`
+|Display the generated bytecode segments.
+|===
+
+== Running Programs with `star`
+
+The `star` executable loads a compiled package and its transitive dependencies
+from a repository and invokes its entry point:
+
+[source,bash]
+----
+star [engine-options] <pkg[:version]> [program-args ...]
+----
+
+Arguments after the package name are passed to the program's entry point.
+
+=== Entry Points
+
+When you pass a package name (either positionally or with `-b`), `star` sets
+the entry point to `<pkg>@_main`. If your package defines a `main` procedure
+(without an explicit `_main`), the compiler synthesizes a ``_main`` wrapper
+with type `(cons[string]) => integer` that converts command-line arguments to
+``main``'s parameter types, returns `0` on success, and logs an error and
+returns `1` if argument matching fails.
+
+If loading the package or any dependency fails, `star` logs the error and
+exits with status `99`.
+
+=== Common `star` Options
+
+[cols="2,4",options="header"]
+|===
+|Option |Description
+
+|`-r`, `--repository <path>`
+|Repository directory containing compiled `.co` packages and `manifest`.
+
+|`-b`, `--main-pkg <pkg>`
+|Select the main package explicitly (alternative to the positional package
+name).
+
+|`-m`, `--main <entry>`
+|Override the entry point symbol (defaults to `<pkg>@_main`).
+
+|`-j`, `--jit`
+|Enable JIT compilation on package load (when built with JIT support).
+
+|`-w`, `--set-wd <dir>`
+|Set the program's working directory.
+
+|`-W`, `--set-root-cap <dir>`
+|Set the root capability directory (defaults to `/`).
+
+|`-h`, `--heap <size>`
+|Initial heap size (for example, `-h2g`).
+
+|`-H`, `--max-heap <size>`
+|Maximum heap size.
+
+|`-s`, `--min-stack <size>`
+|Minimum coroutine stack size (for example, `-s1m`).
+
+|`-S`, `--dflt-stack <size>`
+|Default coroutine stack size.
+
+|`-R`, `--stack-region <size>`
+|Stack region size.
+
+|`-l`, `--max-labels <size>`
+|Maximum number of labels.
+
+|`-V`, `--verify`
+|Toggle bytecode verification on load.
+
+|`-L`, `--logFile <path>`
+|Write engine log output to `<path>` (default `-`).
+
+|`-p`, `--print-depth <depth>`
+|Maximum print depth for diagnostic display (for example, `-p1`).
+
+|`-d`, `--debug <flags>`
+|Enable engine debugging or tracing flags (such as `d` single-step, `D`
+instruction trace, `g` interactive symbolic debug, `G` symbolic trace, `v`
+verify trace, `s` stats, `F` show file names, `C` toggle colors; some flags
+require corresponding build-time options).
+
+|`-g`, `--symbol-debug`
+|Enable interactive symbolic debugging.
+
+|`-G`, `--debugger-port <port>`
+|Listen for a remote symbolic debugger on `<port>`.
+
+|`-t`, `--enable-timers`
+|Enable internal timing measurements.
+
+|`-J`, `--jit-map <path>`
+|Write a JIT symbol map to `<path>` (when built with JIT support).
+
+|`-C`, `--call-counts <path>`
+|Dump call counts to `<path>` on exit.
+
+|`-v`, `--version`
+|Print the Star engine version.
+|===
+
+== Inspecting Binary Artifacts with `stcodump`
+
+The `stcodump` tool decodes and prints `STCO` (`.co`/`.cafe`), `STMN`
+(`manifest`), and `STMS` (`.term` and data message) binary containers
+(<<stcoCodeFormat>>):
+
+[source,bash]
+----
+stcodump [options] <file.co|file.cafe|manifest|file.term> ...
+----
+
+[cols="2,4",options="header"]
+|===
+|Option |Description
+
+|`-a`
+|Show all sections (header, tables, and data or code).
+
+|`-H`
+|Show header and section summary only.
+
+|`-t`
+|Show tables (strings, labels, imports, escapes, globals, values, signatures).
+
+|`-c`
+|Show disassembled code or decoded data payload.
+
+|`-f <name>`
+|Filter output to methods whose name contains `<name>`.
+
+|`-n`
+|Show raw table indices alongside resolved operands.
+
+|`-h`
+|Show usage help.
+|===
+
+== End-to-End Example
+
+Given `hello.star`:
+
+[source,star]
+----
+example.hello{
+  import star.
+
+  main:(){}.
+  main(){
+    showMsg("Hello, Star!");
+  }
+}
+----
+
+With the `catalog` shown earlier in the same directory:
+
+[source,bash]
+----
+mkdir -p .star-repo
+
+# Compile without optimization
+sc -R .star-repo/ example.hello
+star -r .star-repo example.hello
+
+# Compile and optimize in one step (sc chains star.opt)
+sc -R .star-repo/ -O inline example.hello
+star -r .star-repo example.hello
+
+# Or run the optimizer separately from an existing repository
+so -I .star-repo/ -R .star-repo/ example.hello
+star -r .star-repo example.hello
+
+# Inspect the generated package container
+stcodump -H .star-repo/example.hello.1.0.0.co
+stcodump -c -f main .star-repo/example.hello.1.0.0.co
+----

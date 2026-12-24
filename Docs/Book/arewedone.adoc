@@ -9,8 +9,9 @@ The truth is, of course, that we are only able to scratch the surface
 of many of the topics we cover. So, the question is what next?
 
 If you want to go deeper into Star itself then the natural source is the
-language definition, which can be obtained at <<Star Reference>>, covers the
-language and its standard library.
+language definition: the
+https://github.com/fgmccabe/star/tree/main/Docs/Reference[Star Reference Manual]
+covers the language and its standard library.
 
 Finally, dear reader, I would like to thank you for staying the
 course. I would like to recommend that you check out Star with

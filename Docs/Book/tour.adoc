@@ -134,7 +134,9 @@ cannot coerce "fred" to integer
 ----
 
 [aside]
+****
 You will also get an error if you don't give the right number of arguments.
+****
 
 == Texture
 
@@ -838,8 +840,8 @@ while short, this code too has some of the same drawbacks as the for iteration.
 The type expression `cons[integer]` refers to the standard type of
 `cons` lists. Similarly, `.nil` refers to the empty list and
 `.cons(E,L)` refers to the list obtained by prepending `E` to the list
-`L`. We will explore this in more detail in <<Functional
-Programming>>.
+`L`. We will explore this in more detail in
+<<Functional Programming>>.
 
 Even if it is more declarative, there is still a lot of extra detail
 and architectural commitments here --- like the commitment to `cons`
@@ -910,7 +912,9 @@ a parallel algorithm for the computation should it be more optimal.
 The query expression is also very close to the natural specification:
 
 [aside]
+****
 Add up the numbers in L
+****
 
 Query expressions --- which are similar to but also more expressive
 than LINQ --- can be used to encapsulate a wide range of such

@@ -108,9 +108,11 @@ an implementation of the ``stream`` and the ``sequence``
 contracts for the actual type being concatenated.
 
 [aside]
+****
 There are two contracts here: the ``stream`` contract is used when
 decomposing sequences and the ``sequence`` contract is used when
 building them.
+****
 
 === The ``stream`` and ``sequence`` contracts
 
@@ -377,10 +379,12 @@ but, perhaps the most important is that it tends to lead to fewer programming
 errors by applications programmers.
 
 [aside]
+****
 It should also be stressed that the ``indexed`` contract allows and
 encourages persistence but does not _enforce_ it. It is quite
 possible to implement indexing for data structures that are not
 persistent.
+****
 
 ===  The index notation
 
@@ -1023,8 +1027,10 @@ cascade(F,K) => (X)=>F(X) && ~divides(K,X).
 ----
 
 [aside]
+****
 This is a truly higher-order function: it takes a function as argument
 and returns another function.
+****
 
 Given ``cascade``, we can reformulate the ``sieve`` function
 itself as a ``foldRight`` -- at each new prime step we '`accumulate`'
