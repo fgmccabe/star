@@ -463,9 +463,28 @@ ValueReturn run(enginePo P) {
       assert(SP<=ARGS);
       continue;
     }
-    case sCont: {
-      PC += operand(1);
-      PC += operand(1) + 3; // Move to start of actual instructions
+    case sLoop: {
+      int32 arity = operand(1);
+      for (int32 ix = 0; ix < arity; ix++) {
+        varble(operand(2 + ix)) = varble(operand(arity + 3 + ix));
+      }
+      PC += 2 * arity + 4;
+      continue;
+    }
+    case sLoopCont: {
+      ssaInsPo tgtPc = PC + operand(1);
+      int32 arity = operand(2);
+      assert(tgtPc->op.op == sLoop && tgtOp(tgtPc, 1) == arity);
+      if (arity > 0) {
+        termPo tmp[arity];
+        for (int32 ix = 0; ix < arity; ix++) {
+          tmp[ix] = varble(operand(3 + ix));
+        }
+        for (int32 ix = 0; ix < arity; ix++) {
+          varble(tgtOp(tgtPc, 2 + ix)) = tmp[ix];
+        }
+      }
+      PC = tgtPc + 2 * arity + 4;
       continue;
     }
     case sICase: {

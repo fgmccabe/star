@@ -34,7 +34,8 @@ star.compiler.ssa{
     | .iBlock(cons[varNm], multi[insOp])
     | .iBreak(assemLbl)
     | .iResult(assemLbl, cons[varNm])
-    | .iCont(assemLbl)
+    | .iLoop(cons[varNm], cons[varNm], multi[insOp])
+    | .iLoopCont(assemLbl, cons[varNm])
     | .iTry(varNm, varNm, multi[insOp])
     | .iPopTry(varNm)
     | .iThrow(varNm, varNm)
@@ -151,6 +152,8 @@ star.compiler.ssa{
 
   lblLevel ~> option[assemLbl].
 
+  litPool ~> (map[data,integer],cons[data],integer).
+
   private assemBlock:(multi[insOp],multi[data],integer,
                       cons[lblLevel],litPool,map[string,integer]) =>
                                         (multi[data],integer,litPool).
@@ -190,113 +193,117 @@ star.compiler.ssa{
   }
   mnem(.iBreak(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(13),.intgr(findLevel(Lbls,V0))],Pc+2,Lt0).
   mnem(.iResult(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(14),.intgr(findLevel(Lbls,V0)),mkTpl(findLocals(V1,Lcs))],Pc+3,Lt0).
-  mnem(.iCont(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(15),.intgr(findLevel(Lbls,V0))],Pc+2,Lt0).
+  mnem(.iLoop(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
+    (A1, _, Lt1) = assemBlock(V2,[],Pc+1,[.none,..Lbls],Lt0,Lcs);
+    valis ([.intgr(15),mkTpl(findLocals(V0,Lcs)),mkTpl(findLocals(V1,Lcs)),mkTpl(A1::cons[data])],Pc+4,Lt1);
+  }
+  mnem(.iLoopCont(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(16),.intgr(findLevel(Lbls,V0)),mkTpl(findLocals(V1,Lcs))],Pc+3,Lt0).
   mnem(.iTry(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
     (A1, _, Lt1) = assemBlock(V2,[],Pc+1,[.none,..Lbls],Lt0,Lcs);
-    valis ([.intgr(16),findLocal(V0,Lcs),findLocal(V1,Lcs),mkTpl(A1::cons[data])],Pc+4,Lt1);
+    valis ([.intgr(17),findLocal(V0,Lcs),findLocal(V1,Lcs),mkTpl(A1::cons[data])],Pc+4,Lt1);
   }
-  mnem(.iPopTry(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(17),findLocal(V0,Lcs)],Pc+2,Lt0).
-  mnem(.iThrow(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(18),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iPopTry(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(18),findLocal(V0,Lcs)],Pc+2,Lt0).
+  mnem(.iThrow(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(19),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
   mnem(.iICase(V0, V1), Pc,Lbls,Lt0,Lcs) => valof {
-    (A1, _, Lt1) = assemBlock(V1,[],Pc+1,[.none,..Lbls],Lt0,Lcs);
-    valis ([.intgr(19),findLocal(V0,Lcs),mkTpl(A1::cons[data])],Pc+3,Lt1);
-  }
-  mnem(.iCase(V0, V1), Pc,Lbls,Lt0,Lcs) => valof {
     (A1, _, Lt1) = assemBlock(V1,[],Pc+1,[.none,..Lbls],Lt0,Lcs);
     valis ([.intgr(20),findLocal(V0,Lcs),mkTpl(A1::cons[data])],Pc+3,Lt1);
   }
-  mnem(.iIxCase(V0, V1), Pc,Lbls,Lt0,Lcs) => valof {
+  mnem(.iCase(V0, V1), Pc,Lbls,Lt0,Lcs) => valof {
     (A1, _, Lt1) = assemBlock(V1,[],Pc+1,[.none,..Lbls],Lt0,Lcs);
     valis ([.intgr(21),findLocal(V0,Lcs),mkTpl(A1::cons[data])],Pc+3,Lt1);
   }
+  mnem(.iIxCase(V0, V1), Pc,Lbls,Lt0,Lcs) => valof {
+    (A1, _, Lt1) = assemBlock(V1,[],Pc+1,[.none,..Lbls],Lt0,Lcs);
+    valis ([.intgr(22),findLocal(V0,Lcs),mkTpl(A1::cons[data])],Pc+3,Lt1);
+  }
   mnem(.iCLbl(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,.symb(V0));
-    valis ([.intgr(22),.intgr(L1),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt1);
+    valis ([.intgr(23),.intgr(L1),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt1);
   }
   mnem(.iCInt(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V0);
-    valis ([.intgr(23),.intgr(L1),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt1);
+    valis ([.intgr(24),.intgr(L1),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt1);
   }
   mnem(.iCChar(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V0);
-    valis ([.intgr(24),.intgr(L1),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt1);
+    valis ([.intgr(25),.intgr(L1),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt1);
   }
   mnem(.iCFlt(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V0);
-    valis ([.intgr(25),.intgr(L1),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt1);
+    valis ([.intgr(26),.intgr(L1),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt1);
   }
   mnem(.iCLit(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V0);
-    valis ([.intgr(26),.intgr(L1),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt1);
+    valis ([.intgr(27),.intgr(L1),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt1);
   }
   mnem(.iMC(V0, V1), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V1);
-    valis ([.intgr(27),findLocal(V0,Lcs),.intgr(L1)],Pc+3,Lt1);
+    valis ([.intgr(28),findLocal(V0,Lcs),.intgr(L1)],Pc+3,Lt1);
   }
-  mnem(.iMv(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(28),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iLG(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(29),.strg(V0)],Pc+2,Lt0).
-  mnem(.iSG(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(30),.strg(V0),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iSav(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(31),findLocal(V0,Lcs)],Pc+2,Lt0).
-  mnem(.iLdSav(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(32),findLocal(V0,Lcs),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iTstSav(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(33),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iStSav(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(34),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iCell(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(35),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iGet(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(36),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iAssign(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(37),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iNth(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(38),findLocal(V0,Lcs),.intgr(V1),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iStNth(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(39),findLocal(V0,Lcs),.intgr(V1),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iIAdd(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(40),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iISub(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(41),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iIMul(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(42),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iIDiv(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(43),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs),findLocal(V3,Lcs)],Pc+5,Lt0).
-  mnem(.iIMod(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(44),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs),findLocal(V3,Lcs)],Pc+5,Lt0).
-  mnem(.iIAbs(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(45),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iIEq(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(46),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iILt(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(47),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iIGe(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(48),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iCEq(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(49),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iCLt(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(50),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iCGe(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(51),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iBAnd(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(52),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iBOr(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(53),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iBXor(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(54),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iBLsl(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(55),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iBLsr(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(56),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iBAsr(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(57),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iBNot(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(58),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iFAdd(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(59),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iFSub(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(60),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iFMul(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(61),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iFMAdd(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(62),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs),findLocal(V3,Lcs)],Pc+5,Lt0).
-  mnem(.iFDiv(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(63),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs),findLocal(V3,Lcs)],Pc+5,Lt0).
-  mnem(.iFMod(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(64),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs),findLocal(V3,Lcs)],Pc+5,Lt0).
-  mnem(.iFAbs(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(65),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iFEq(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(66),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iFLt(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(67),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
-  mnem(.iFGe(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(68),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iMv(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(29),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iLG(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(30),.strg(V0)],Pc+2,Lt0).
+  mnem(.iSG(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(31),.strg(V0),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iSav(V0), Pc,Lbls,Lt0,Lcs) => ([.intgr(32),findLocal(V0,Lcs)],Pc+2,Lt0).
+  mnem(.iLdSav(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(33),findLocal(V0,Lcs),.intgr(findLevel(Lbls,V1)),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iTstSav(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(34),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iStSav(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(35),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iCell(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(36),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iGet(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(37),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iAssign(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(38),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iNth(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(39),findLocal(V0,Lcs),.intgr(V1),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iStNth(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(40),findLocal(V0,Lcs),.intgr(V1),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iIAdd(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(41),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iISub(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(42),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iIMul(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(43),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iIDiv(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(44),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs),findLocal(V3,Lcs)],Pc+5,Lt0).
+  mnem(.iIMod(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(45),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs),findLocal(V3,Lcs)],Pc+5,Lt0).
+  mnem(.iIAbs(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(46),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iIEq(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(47),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iILt(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(48),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iIGe(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(49),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iCEq(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(50),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iCLt(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(51),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iCGe(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(52),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iBAnd(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(53),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iBOr(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(54),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iBXor(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(55),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iBLsl(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(56),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iBLsr(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(57),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iBAsr(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(58),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iBNot(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(59),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iFAdd(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(60),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iFSub(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(61),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iFMul(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(62),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iFMAdd(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(63),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs),findLocal(V3,Lcs)],Pc+5,Lt0).
+  mnem(.iFDiv(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(64),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs),findLocal(V3,Lcs)],Pc+5,Lt0).
+  mnem(.iFMod(V0, V1, V2, V3), Pc,Lbls,Lt0,Lcs) => ([.intgr(65),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs),findLocal(V3,Lcs)],Pc+5,Lt0).
+  mnem(.iFAbs(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(66),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iFEq(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(67),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iFLt(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(68),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
+  mnem(.iFGe(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => ([.intgr(69),findLocal(V0,Lcs),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt0).
   mnem(.iAlloc(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,.symb(V0));
-    valis ([.intgr(69),.intgr(L1),findLocal(V1,Lcs),mkTpl(findLocals(V2,Lcs))],Pc+4,Lt1);
+    valis ([.intgr(70),.intgr(L1),findLocal(V1,Lcs),mkTpl(findLocals(V2,Lcs))],Pc+4,Lt1);
   }
   mnem(.iClosure(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,.symb(V0));
-    valis ([.intgr(70),.intgr(L1),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt1);
+    valis ([.intgr(71),.intgr(L1),findLocal(V1,Lcs),findLocal(V2,Lcs)],Pc+4,Lt1);
   }
-  mnem(.iFiber(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(71),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iSuspend(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(72),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iResume(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(73),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
-  mnem(.iUnderflow, Pc,Lbls,Lt0,Lcs) => ([.intgr(74)],Pc+1,Lt0).
+  mnem(.iFiber(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(72),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iSuspend(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(73),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iResume(V0, V1), Pc,Lbls,Lt0,Lcs) => ([.intgr(74),findLocal(V0,Lcs),findLocal(V1,Lcs)],Pc+3,Lt0).
+  mnem(.iUnderflow, Pc,Lbls,Lt0,Lcs) => ([.intgr(75)],Pc+1,Lt0).
   mnem(.iLine(V0), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V0);
-    valis ([.intgr(75),.intgr(L1)],Pc+2,Lt1);
+    valis ([.intgr(76),.intgr(L1)],Pc+2,Lt1);
   }
   mnem(.iBind(V0, V1, V2), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V0);(Lt2, L2) = findLit(Lt1,V1);
-    valis ([.intgr(76),.intgr(L1),.intgr(L2),findLocal(V2,Lcs)],Pc+4,Lt2);
+    valis ([.intgr(77),.intgr(L1),.intgr(L2),findLocal(V2,Lcs)],Pc+4,Lt2);
   }
   mnem(.iDBug(V0), Pc,Lbls,Lt0,Lcs) => valof {
     (Lt1, L1) = findLit(Lt0,V0);
-    valis ([.intgr(77),.intgr(L1)],Pc+2,Lt1);
+    valis ([.intgr(78),.intgr(L1)],Pc+2,Lt1);
   }
 
   mnem(I,Pc,Lbls,Lts,Lcs) => valof{
@@ -304,43 +311,9 @@ star.compiler.ssa{
     valis ([],Pc,Lts)
   }.
 
-  litKey ::= .lkData(data) | .lkFlt(integer) | .lkTerm(string,cons[litKey]) | .lkClos(termLbl,litKey).
-  litPool ~> (map[litKey,integer],cons[data],integer).
-
-  implementation equality[litKey] => {
-    .lkData(A) == .lkData(B) => A == B.
-    .lkFlt(A) == .lkFlt(B) => A == B.
-    .lkTerm(O1,A1) == .lkTerm(O2,A2) => O1 == O2 && eqLitKeys(A1,A2).
-    .lkClos(L1,E1) == .lkClos(L2,E2) => L1 == L2 && E1 == E2.
-    _ == _ default => .false
-  }
-
-  eqLitKeys:(cons[litKey],cons[litKey]) => boolean.
-  eqLitKeys([],[]) => .true.
-  eqLitKeys([A,..As],[B,..Bs]) => A == B && eqLitKeys(As,Bs).
-  eqLitKeys(_,_) default => .false.
-
-  implementation hashable[litKey] => {
-    hash(.lkData(D)) => hash(D)*37 + 1.
-    hash(.lkFlt(B)) => B*37 + 2.
-    hash(.lkTerm(O,As)) => foldLeft((K,H)=>H*37+hash(K),hash(O)*37+3,As).
-    hash(.lkClos(L,E)) => hash(L)*37 + hash(E)*13 + 4.
-  }
-
-  litKeyOf:(data) => litKey.
-  litKeyOf(.flot(F)) => .lkFlt(_float_bits(F)).
-  litKeyOf(.term(Op,As)) => .lkTerm(Op,As//litKeyOf).
-  litKeyOf(.clos(Lb,Env,_)) => .lkClos(Lb,litKeyOf(Env)).
-  litKeyOf(D) default => .lkData(D).
-
   findLit:(litPool,data) => (litPool,integer).
-  findLit((Mp,Rev,Cnt),T) => valof{
-    K = litKeyOf(T);
-    if O ?= Mp[K] then
-      valis ((Mp,Rev,Cnt),O)
-    else
-      valis ((Mp[K->Cnt],[T,..Rev],Cnt+1),Cnt)
-  }.
+  findLit((Mp,Rev,Cnt),T) where O ?= Mp[T] => ((Mp,Rev,Cnt),O).
+  findLit((Mp,Rev,Cnt),T) default => ((Mp[T->Cnt],[T,..Rev],Cnt+1),Cnt).
 
   findLocal:(string,map[string,integer])=> data.
   findLocal(Nm,Lcs) => .intgr(try ? Lcs[Nm] catch { (_:exception) => valof{
@@ -465,9 +438,14 @@ star.compiler.ssa{
     Pc1 = Pc0+1+1+size(V1)+1;
     valis ("#(showPc(Pc0,Sps))Result #(V0), #(showLocals(V1))",Pc1)
   }
-  showIns(.iCont(V0), Pc0, Sps) => valof{
-    Pc1 = Pc0+1+1;
-    valis ("#(showPc(Pc0,Sps))Cont #(V0)",Pc1)
+  showIns(.iLoop(V0, V1, V2), Pc0, Sps) => valof{
+    (InsTxt,Pc1) = showBlock(V2,Pc0+1+size(V0)+1+size(V1)+1+1,Sps+2);
+    Pc2 = Pc1;
+    valis ("#(showPc(Pc0,Sps))Loop #(showLocals(V0)), #(showLocals(V1)), #(InsTxt)",Pc2)
+  }
+  showIns(.iLoopCont(V0, V1), Pc0, Sps) => valof{
+    Pc1 = Pc0+1+1+size(V1)+1;
+    valis ("#(showPc(Pc0,Sps))LoopCont #(V0), #(showLocals(V1))",Pc1)
   }
   showIns(.iTry(V0, V1, V2), Pc0, Sps) => valof{
     (InsTxt,Pc1) = showBlock(V2,Pc0+1+1+1+1,Sps+2);
@@ -849,9 +827,24 @@ star.compiler.ssa{
   if ~ {? Vv in V1 *> varInited(Lcls0,Vv) ?} then     throw .exception("Var $(V1) in 'Result' not inited");
     valis Lcls0
   }
-  validIns(.iCont(V0), Lcls0, Lbls) => valof{
+  validIns(.iLoop(V0, V1, V2), Lcls0, Lbls) => valof{
+    if size(V0) ~= size(V1) then
+      throw .exception("Arity mismatch in 'Loop'");
+    if ~ {? Vv in V1 *> varInited(Lcls0,Vv) ?} then
+      throw .exception("Var $(V1) in 'Loop' not inited");
+    Lcls1 := Lcls0;
+    for V in V0 do {
+      if varInited(Lcls1!,V) then
+        throw .exception("Phi var #(V) in 'Loop' already inited");
+      Lcls1 := (Lcls1!)[V->.inited]
+    };
+    _ = validBlock(V2,Lcls1!,Lbls);
+    valis Lcls1!
+  }
+  validIns(.iLoopCont(V0, V1), Lcls0, Lbls) => valof{
  if ~ V0 .<. Lbls then
    throw .exception("Label #(V0) not in scope");
+  if ~ {? Vv in V1 *> varInited(Lcls0,Vv) ?} then     throw .exception("Var $(V1) in 'LoopCont' not inited");
     valis Lcls0
   }
   validIns(.iTry(V0, V1, V2), Lcls0, Lbls) => valof{
@@ -1393,38 +1386,38 @@ star.compiler.ssa{
   opFormat(12) => "Pk".
   opFormat(13) => "b".
   opFormat(14) => "bV".
-  opFormat(15) => "b".
-  opFormat(16) => "vok".
-  opFormat(17) => "v".
-  opFormat(18) => "vv".
-  opFormat(19) => "vk".
+  opFormat(15) => "PVk".
+  opFormat(16) => "bV".
+  opFormat(17) => "vok".
+  opFormat(18) => "v".
+  opFormat(19) => "vv".
   opFormat(20) => "vk".
   opFormat(21) => "vk".
-  opFormat(22) => "sbv".
-  opFormat(23) => "lbv".
+  opFormat(22) => "vk".
+  opFormat(23) => "sbv".
   opFormat(24) => "lbv".
   opFormat(25) => "lbv".
   opFormat(26) => "lbv".
-  opFormat(27) => "ol".
-  opFormat(28) => "ov".
-  opFormat(29) => "g".
-  opFormat(30) => "gv".
-  opFormat(31) => "o".
-  opFormat(32) => "obv".
-  opFormat(33) => "ov".
-  opFormat(34) => "ovv".
-  opFormat(35) => "ov".
+  opFormat(27) => "lbv".
+  opFormat(28) => "ol".
+  opFormat(29) => "ov".
+  opFormat(30) => "g".
+  opFormat(31) => "gv".
+  opFormat(32) => "o".
+  opFormat(33) => "obv".
+  opFormat(34) => "ov".
+  opFormat(35) => "ovv".
   opFormat(36) => "ov".
-  opFormat(37) => "vv".
-  opFormat(38) => "oiv".
-  opFormat(39) => "viv".
-  opFormat(40) => "ovv".
+  opFormat(37) => "ov".
+  opFormat(38) => "vv".
+  opFormat(39) => "oiv".
+  opFormat(40) => "viv".
   opFormat(41) => "ovv".
   opFormat(42) => "ovv".
-  opFormat(43) => "vovv".
+  opFormat(43) => "ovv".
   opFormat(44) => "vovv".
-  opFormat(45) => "ov".
-  opFormat(46) => "ovv".
+  opFormat(45) => "vovv".
+  opFormat(46) => "ov".
   opFormat(47) => "ovv".
   opFormat(48) => "ovv".
   opFormat(49) => "ovv".
@@ -1436,31 +1429,32 @@ star.compiler.ssa{
   opFormat(55) => "ovv".
   opFormat(56) => "ovv".
   opFormat(57) => "ovv".
-  opFormat(58) => "ov".
-  opFormat(59) => "ovv".
+  opFormat(58) => "ovv".
+  opFormat(59) => "ov".
   opFormat(60) => "ovv".
   opFormat(61) => "ovv".
-  opFormat(62) => "ovvv".
-  opFormat(63) => "vovv".
+  opFormat(62) => "ovv".
+  opFormat(63) => "ovvv".
   opFormat(64) => "vovv".
-  opFormat(65) => "ov".
-  opFormat(66) => "ovv".
+  opFormat(65) => "vovv".
+  opFormat(66) => "ov".
   opFormat(67) => "ovv".
   opFormat(68) => "ovv".
-  opFormat(69) => "soV".
-  opFormat(70) => "sov".
-  opFormat(71) => "ov".
-  opFormat(72) => "vv".
+  opFormat(69) => "ovv".
+  opFormat(70) => "soV".
+  opFormat(71) => "sov".
+  opFormat(72) => "ov".
   opFormat(73) => "vv".
-  opFormat(74) => "".
-  opFormat(75) => "l".
-  opFormat(76) => "llv".
-  opFormat(77) => "l".
+  opFormat(74) => "vv".
+  opFormat(75) => "".
+  opFormat(76) => "l".
+  opFormat(77) => "llv".
+  opFormat(78) => "l".
 
   opFormat(Op) => valof{
     reportTrap("Unknown opcode $(Op)");
     valis ""
   }.
 
-  public opcodeHash = 742229180509187566.
+  public opcodeHash = 75457079293509723.
 }

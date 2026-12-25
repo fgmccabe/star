@@ -56,7 +56,10 @@ vrRead(Vr,iHalt(Vr)).
 vrRead(Vr,iAbort(_,Vr)).
 vrRead(Vr,iRet(Vr)).
 
-vrRead(Vr,iLoop(I)) :- varRead(Vr,I).
+vrRead(Vr,iLoop(Ps,_,_)) :- is_member(Vr,Ps).
+vrRead(Vr,iLoop(_,Vs,_)) :- is_member(Vr,Vs).
+vrRead(Vr,iLoop(_,_,I)) :- varRead(Vr,I).
+vrRead(Vr,iLoopCont(_,As)) :- is_member(Vr,As).
 vrRead(Vr,iBlock(Vrs,_)) :- is_member(Vr,Vrs).
 vrRead(Vr,iBlock(_,I)) :- varRead(Vr,I).
 vrRead(Vr,iResult(_,Vrs)) :- is_member(Vr,Vrs).
@@ -235,7 +238,7 @@ vrWrite(Vr,iAlloc(_,Vr,_)).
 vrWrite(Vr,iClosure(_,Vr,_)).
 
 dropVar(_,[],[]).
-dropVar(Vr,[iLoop(In)|Is],[iLoop(Inx)|Isx]) :-
+dropVar(Vr,[iLoop(Ps,Vs,In)|Is],[iLoop(Ps,Vs,Inx)|Isx]) :-
   dropVar(Vr,In,Inx),
   dropVar(Vr,Is,Isx).
 dropVar(Vr,[iBlock(Vx,VI)|Is],[iBlock(Vx,VnI)|Isx]) :-
@@ -260,7 +263,7 @@ dropVar(Vr,[I|Is],[I|Isx]) :-
 
 dropUnreachable([],[]) :-!.
 dropUnreachable([iBreak(Lvl)|_],[iBreak(Lvl)]) :-!.
-dropUnreachable([iCont(Lvl)|_],[iCont(Lvl)]) :-!.
+dropUnreachable([iLoopCont(Lvl,As)|_],[iLoopCont(Lvl,As)]) :-!.
 dropUnreachable([iResult(Lbl,Vrs)|_],[iResult(Lbl,Vrs)]) :-!.
 dropUnreachable([iRtn|_],[iRtn]) :-!.
 dropUnreachable([iRet(Vr)|_],[iRet(Vr)]) :-!.
@@ -286,7 +289,10 @@ peep([iLbl(Lb,iBlock(Vrs,IB))|Is],Lbls, Ins) :-!,
    Ins=[iLbl(Lb,iBlock(Vrs,IB0))|Is0];
    concat(IB0,Is0,Is1),
    peepCode(Is1,Lbls,Ins)).
-peep([iLoop(IB)|Is],Lbls, [iLoop(IBs)|Ins]) :-!,
+peep([iLbl(Lb,iLoop(Ps,Vs,IB))|Is],Lbls, [iLbl(Lb,iLoop(Ps,Vs,IBs))|Ins]) :-!,
+  peepCode(IB,[(Lb,Is)|Lbls],IBs),
+  peep(Is,Lbls,Ins).
+peep([iLoop(Ps,Vs,IB)|Is],Lbls, [iLoop(Ps,Vs,IBs)|Ins]) :-!,
   peepCode(IB,Lbls,IBs),
   peep(Is,Lbls, Ins).
 peep([iBlock(Vrs,IB)|Is],Lbls, [iBlock(Vrs,IBs)|Ins]) :-!,
@@ -329,7 +335,7 @@ peep([iMv(Int,Src),iMv(Tgt,Int)|Ins],Lbls,Inx) :-
   peep([iMv(Int,Src),iMv(Tgt,Src)|Ins],Lbls,Inx). % The extra var may now be removed
 peep([iCall(Lb,Args),iRSP(Rslt),iRet(Rslt)|_],_Lbls,[iTCall(Lb,Args)]).
 peep([iOCall(Vr,Args),iRSP(Rslt),iRet(Rslt)|_],_Lbls,[iTOCall(Vr,Args)]).
-peep([iCont(Lb)|_],_Lbls,[iCont(Lb)]) :-!.
+peep([iLoopCont(Lb,As)|_],_Lbls,[iLoopCont(Lb,As)]) :-!.
 peep([iRet(L)|_],_Lbls,[iRet(L)]) :-!.
 peep([iThrow(Tk,V)|_],_Lbls,[iThrow(Tk,V)]) :-!.
 peep([iCase(Vr,Cs)|_],_Lbls,[iCase(Vr,Cs)]).
@@ -339,7 +345,7 @@ peep([iAbort(Lt,Vr)|_],_Lbls,[iAbort(Lt,Vr)]).
 peep([I|Is],Lbls, [I|Ins]) :- peep(Is,Lbls, Ins).
 
 lblReferenced(Lb,[iBreak(Lb)|_]).
-lblReferenced(Lb,[iCont(Lb)|_]).
+lblReferenced(Lb,[iLoopCont(Lb,_)|_]).
 lblReferenced(Lb,[iResult(Lb,_)|_]).
 lblReferenced(Lb,[iIf(Lb,_)|_]).
 lblReferenced(Lb,[iIfNot(Lb,_)|_]).
@@ -353,7 +359,7 @@ lblReferenced(Lb,[iTry(_,_,I)|_]) :-
   lblReferenced(Lb,I).
 lblReferenced(Lb,[iLbl(_,I)|_]) :-
   lblReferenced(Lb,[I]).
-lblReferenced(Lb,[iLoop(I)|_]) :-
+lblReferenced(Lb,[iLoop(_,_,I)|_]) :-
   lblReferenced(Lb,I).
 lblReferenced(Lb,[iBlock(_,I)|_]) :-
   lblReferenced(Lb,I).

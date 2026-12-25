@@ -542,6 +542,24 @@ void validIns(asmInfoPo info, char* mnem, ssaOp op, char* fmt) {
   }
   outMsg(info->outFl, ", Lcls%d, Lbls) => valof{\n", info->vNo);
 
+  if (op == sLoop) {
+    outMsg(info->outFl,
+           "    if size(V0) ~= size(V1) then\n"
+           "      throw .exception(\"Arity mismatch in 'Loop'\");\n"
+           "    if ~ {? Vv in V1 *> varInited(Lcls0,Vv) ?} then\n"
+           "      throw .exception(\"Var $(V1) in 'Loop' not inited\");\n"
+           "    Lcls1 := Lcls0;\n"
+           "    for V in V0 do {\n"
+           "      if varInited(Lcls1!,V) then\n"
+           "        throw .exception(\"Phi var #(V) in 'Loop' already inited\");\n"
+           "      Lcls1 := (Lcls1!)[V->.inited]\n"
+           "    };\n"
+           "    _ = validBlock(V2,Lcls1!,Lbls);\n"
+           "    valis Lcls1!\n"
+           "  }\n");
+    return;
+  }
+
   genArgValidation(info, fmt, mnem, arity);
 
   integer auxLen;

@@ -32,6 +32,7 @@ typedef struct var_description_
 typedef struct block_scope_
 {
   int32 start;
+  int32 bodyStart;
   int32 end;
   ssaOp kind;
   scopePo parent;

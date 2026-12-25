@@ -463,7 +463,7 @@ star.compiler.checker{
       (Lc,_,IsDeflt,Arg,Cnd,R) ?= isProcedure(St) ??
         .some((Lc,IsDeflt,Arg,Cnd,R)) ||
         .none);
-    if .some((Lc,IsDeflt,Arg,Cnd,R)) .= CaseArm then{
+    if (Lc,IsDeflt,Arg,Cnd,R) ?= CaseArm then{
       Rl = processCaseRule(Lc,Arg,Cnd,R,GTp,ResltTp,Outer,Path);
       if IsDeflt then{
 	if DRl ?= Deflt then{

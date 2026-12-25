@@ -114,288 +114,294 @@ mnem([iResult(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(14), intgr(L0), LL1|Cd],Cdx
   findLevel(Lbls,V0,L0),
   findLocals(V1,LsMap,LL1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iCont(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(15), intgr(L0)|Cd],Cdx) :-
+mnem([iLoop(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(15), LL0, LL1, B2|Cd],Cdx) :-
+  findLocals(V0,LsMap,LL0),
+  findLocals(V1,LsMap,LL1),
+  assemBlock(V2,none,Lbls,Lt0,Lt1,LsMap,B2),
+  mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
+mnem([iLoopCont(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(16), intgr(L0), LL1|Cd],Cdx) :-
   findLevel(Lbls,V0,L0),
+  findLocals(V1,LsMap,LL1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iTry(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(16), Off0, Off1, B2|Cd],Cdx) :-
+mnem([iTry(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(17), Off0, Off1, B2|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   assemBlock(V2,none,Lbls,Lt0,Lt1,LsMap,B2),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iPopTry(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(17), Off0|Cd],Cdx) :-
+mnem([iPopTry(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(18), Off0|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iThrow(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(18), Off0, Off1|Cd],Cdx) :-
+mnem([iThrow(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(19), Off0, Off1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iICase(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(19), Off0, B1|Cd],Cdx) :-
+mnem([iICase(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(20), Off0, B1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   assemBlock(V1,none,Lbls,Lt0,Lt1,LsMap,B1),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iCase(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(20), Off0, B1|Cd],Cdx) :-
+mnem([iCase(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(21), Off0, B1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   assemBlock(V1,none,Lbls,Lt0,Lt1,LsMap,B1),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iIxCase(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(21), Off0, B1|Cd],Cdx) :-
+mnem([iIxCase(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(22), Off0, B1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   assemBlock(V1,none,Lbls,Lt0,Lt1,LsMap,B1),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iCLbl(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(22),intgr(L0), intgr(L1), Off2|Cd],Cdx) :-
+mnem([iCLbl(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(23),intgr(L0), intgr(L1), Off2|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   findLevel(Lbls,V1,L1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iCInt(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(23),intgr(L0), intgr(L1), Off2|Cd],Cdx) :-
+mnem([iCInt(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(24),intgr(L0), intgr(L1), Off2|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   findLevel(Lbls,V1,L1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iCChar(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(24),intgr(L0), intgr(L1), Off2|Cd],Cdx) :-
+mnem([iCChar(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(25),intgr(L0), intgr(L1), Off2|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   findLevel(Lbls,V1,L1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iCFlt(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(25),intgr(L0), intgr(L1), Off2|Cd],Cdx) :-
+mnem([iCFlt(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(26),intgr(L0), intgr(L1), Off2|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   findLevel(Lbls,V1,L1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iCLit(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(26),intgr(L0), intgr(L1), Off2|Cd],Cdx) :-
+mnem([iCLit(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(27),intgr(L0), intgr(L1), Off2|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   findLevel(Lbls,V1,L1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iMC(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(27), Off0,intgr(L1)|Cd],Cdx) :-
+mnem([iMC(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(28), Off0,intgr(L1)|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLit(Lt0,V1,L1,Lt1),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iMv(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(28), Off0, Off1|Cd],Cdx) :-
+mnem([iMv(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(29), Off0, Off1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iLG(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(29), strg(V0)|Cd],Cdx) :-
+mnem([iLG(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(30), strg(V0)|Cd],Cdx) :-
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iSG(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(30), strg(V0), Off1|Cd],Cdx) :-
+mnem([iSG(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(31), strg(V0), Off1|Cd],Cdx) :-
   findLocal(V1,LsMap,Off1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iSav(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(31), Off0|Cd],Cdx) :-
+mnem([iSav(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(32), Off0|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iLdSav(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(32), Off0, intgr(L1), Off2|Cd],Cdx) :-
+mnem([iLdSav(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(33), Off0, intgr(L1), Off2|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLevel(Lbls,V1,L1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iTstSav(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(33), Off0, Off1|Cd],Cdx) :-
+mnem([iTstSav(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(34), Off0, Off1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iStSav(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(34), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iCell(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(35), Off0, Off1|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iGet(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(36), Off0, Off1|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iAssign(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(37), Off0, Off1|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iNth(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(38), Off0, intgr(V1), Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iStNth(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(39), Off0, intgr(V1), Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iIAdd(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(40), Off0, Off1, Off2|Cd],Cdx) :-
+mnem([iStSav(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(35), Off0, Off1, Off2|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iISub(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(41), Off0, Off1, Off2|Cd],Cdx) :-
+mnem([iCell(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(36), Off0, Off1|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iGet(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(37), Off0, Off1|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iAssign(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(38), Off0, Off1|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iNth(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(39), Off0, intgr(V1), Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iStNth(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(40), Off0, intgr(V1), Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iIAdd(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(41), Off0, Off1, Off2|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iIMul(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(42), Off0, Off1, Off2|Cd],Cdx) :-
+mnem([iISub(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(42), Off0, Off1, Off2|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iIDiv(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(43), Off0, Off1, Off2, Off3|Cd],Cdx) :-
+mnem([iIMul(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(43), Off0, Off1, Off2|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
-  findLocal(V3,LsMap,Off3),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iIMod(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(44), Off0, Off1, Off2, Off3|Cd],Cdx) :-
+mnem([iIDiv(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(44), Off0, Off1, Off2, Off3|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   findLocal(V3,LsMap,Off3),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iIAbs(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(45), Off0, Off1|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iIEq(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(46), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iILt(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(47), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iIGe(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(48), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iCEq(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(49), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iCLt(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(50), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iCGe(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(51), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iBAnd(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(52), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iBOr(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(53), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iBXor(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(54), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iBLsl(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(55), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iBLsr(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(56), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iBAsr(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(57), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iBNot(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(58), Off0, Off1|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iFAdd(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(59), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iFSub(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(60), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iFMul(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(61), Off0, Off1, Off2|Cd],Cdx) :-
-  findLocal(V0,LsMap,Off0),
-  findLocal(V1,LsMap,Off1),
-  findLocal(V2,LsMap,Off2),
-  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iFMAdd(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(62), Off0, Off1, Off2, Off3|Cd],Cdx) :-
+mnem([iIMod(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(45), Off0, Off1, Off2, Off3|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   findLocal(V3,LsMap,Off3),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iFDiv(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(63), Off0, Off1, Off2, Off3|Cd],Cdx) :-
+mnem([iIAbs(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(46), Off0, Off1|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iIEq(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(47), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iILt(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(48), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iIGe(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(49), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iCEq(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(50), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iCLt(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(51), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iCGe(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(52), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iBAnd(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(53), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iBOr(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(54), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iBXor(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(55), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iBLsl(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(56), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iBLsr(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(57), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iBAsr(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(58), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iBNot(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(59), Off0, Off1|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iFAdd(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(60), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iFSub(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(61), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iFMul(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(62), Off0, Off1, Off2|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iFMAdd(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(63), Off0, Off1, Off2, Off3|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   findLocal(V3,LsMap,Off3),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iFMod(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(64), Off0, Off1, Off2, Off3|Cd],Cdx) :-
+mnem([iFDiv(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(64), Off0, Off1, Off2, Off3|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   findLocal(V3,LsMap,Off3),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iFAbs(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(65), Off0, Off1|Cd],Cdx) :-
+mnem([iFMod(V0, V1, V2, V3)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(65), Off0, Off1, Off2, Off3|Cd],Cdx) :-
+  findLocal(V0,LsMap,Off0),
+  findLocal(V1,LsMap,Off1),
+  findLocal(V2,LsMap,Off2),
+  findLocal(V3,LsMap,Off3),
+  mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
+mnem([iFAbs(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(66), Off0, Off1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iFEq(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(66), Off0, Off1, Off2|Cd],Cdx) :-
+mnem([iFEq(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(67), Off0, Off1, Off2|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iFLt(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(67), Off0, Off1, Off2|Cd],Cdx) :-
+mnem([iFLt(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(68), Off0, Off1, Off2|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iFGe(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(68), Off0, Off1, Off2|Cd],Cdx) :-
+mnem([iFGe(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(69), Off0, Off1, Off2|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iAlloc(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(69),intgr(L0), Off1, LL2|Cd],Cdx) :-
+mnem([iAlloc(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(70),intgr(L0), Off1, LL2|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   findLocal(V1,LsMap,Off1),
   findLocals(V2,LsMap,LL2),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iClosure(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(70),intgr(L0), Off1, Off2|Cd],Cdx) :-
+mnem([iClosure(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(71),intgr(L0), Off1, Off2|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   findLocal(V1,LsMap,Off1),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iFiber(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(71), Off0, Off1|Cd],Cdx) :-
+mnem([iFiber(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(72), Off0, Off1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iSuspend(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(72), Off0, Off1|Cd],Cdx) :-
+mnem([iSuspend(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(73), Off0, Off1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iResume(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(73), Off0, Off1|Cd],Cdx) :-
+mnem([iResume(V0, V1)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(74), Off0, Off1|Cd],Cdx) :-
   findLocal(V0,LsMap,Off0),
   findLocal(V1,LsMap,Off1),
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iUnderflow|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(74)|Cd],Cdx) :-
+mnem([iUnderflow|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(75)|Cd],Cdx) :-
   mnem(Ins,Lbls,Lt0,Ltx,LsMap,Cd,Cdx).
-mnem([iLine(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(75),intgr(L0)|Cd],Cdx) :-
+mnem([iLine(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(76),intgr(L0)|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
-mnem([iBind(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(76),intgr(L0),intgr(L1), Off2|Cd],Cdx) :-
+mnem([iBind(V0, V1, V2)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(77),intgr(L0),intgr(L1), Off2|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   findLit(Lt1,V1,L1,Lt2),
   findLocal(V2,LsMap,Off2),
   mnem(Ins,Lbls,Lt2,Ltx,LsMap,Cd,Cdx).
-mnem([iDBug(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(77),intgr(L0)|Cd],Cdx) :-
+mnem([iDBug(V0)|Ins],Lbls,Lt0,Ltx,LsMap,[intgr(78),intgr(L0)|Cd],Cdx) :-
   findLit(Lt0,V0,L0,Lt1),
   mnem(Ins,Lbls,Lt1,Ltx,LsMap,Cd,Cdx).
 
@@ -581,7 +587,15 @@ showMnem(iBreak(V0),Pc,sq([PcDx,ss(": "),ss("Break"),ss(" "),ss(V0)])) :- !,
 showMnem(iResult(V0, V1),Pc,sq([PcDx,ss(": "),ss("Result"),ss(" "),ss(V0),ss(" "),VV1])) :- !,
   showCallArgs(V1,VV1),
   showPc(Pc,PcDx).
-showMnem(iCont(V0),Pc,sq([PcDx,ss(": "),ss("Cont"),ss(" "),ss(V0)])) :- !,
+showMnem(iLoop(V0, V1, V2),Pc,sq([PcDx,ss(": "),ss("Loop"),ss(" "),VV0,ss(" "),VV1,ss(" "),sq([nl(Dp),iv(nl(Dp),SS2)])])) :- !,
+  showCallArgs(V0,VV0),
+  showCallArgs(V1,VV1),
+  blockPc(Pc,SPc),
+  pcSpace(SPc,Dp),
+  showMnems(V2,SPc,SS2),
+  showPc(Pc,PcDx).
+showMnem(iLoopCont(V0, V1),Pc,sq([PcDx,ss(": "),ss("LoopCont"),ss(" "),ss(V0),ss(" "),VV1])) :- !,
+  showCallArgs(V1,VV1),
   showPc(Pc,PcDx).
 showMnem(iTry(V0, V1, V2),Pc,sq([PcDx,ss(": "),ss("Try"),ss(" "),ss(V0),ss(" "),ss(V1),ss(" "),sq([nl(Dp),iv(nl(Dp),SS2)])])) :- !,
   blockPc(Pc,SPc),
@@ -740,7 +754,7 @@ shLs([],_,[]) :-!.
 shLs([L|Ls],Sep,[Sep,ss(L)|LLs]) :-
   shLs(Ls,ss(", "),LLs).
 
-ssaHash(742229180509187566).
+ssaHash(75457079293509723).
 
 opFormat(0, "v").
 opFormat(1, "lv").
@@ -757,38 +771,38 @@ opFormat(11, "v").
 opFormat(12, "Pk").
 opFormat(13, "b").
 opFormat(14, "bV").
-opFormat(15, "b").
-opFormat(16, "vok").
-opFormat(17, "v").
-opFormat(18, "vv").
-opFormat(19, "vk").
+opFormat(15, "PVk").
+opFormat(16, "bV").
+opFormat(17, "vok").
+opFormat(18, "v").
+opFormat(19, "vv").
 opFormat(20, "vk").
 opFormat(21, "vk").
-opFormat(22, "sbv").
-opFormat(23, "lbv").
+opFormat(22, "vk").
+opFormat(23, "sbv").
 opFormat(24, "lbv").
 opFormat(25, "lbv").
 opFormat(26, "lbv").
-opFormat(27, "ol").
-opFormat(28, "ov").
-opFormat(29, "g").
-opFormat(30, "gv").
-opFormat(31, "o").
-opFormat(32, "obv").
-opFormat(33, "ov").
-opFormat(34, "ovv").
-opFormat(35, "ov").
+opFormat(27, "lbv").
+opFormat(28, "ol").
+opFormat(29, "ov").
+opFormat(30, "g").
+opFormat(31, "gv").
+opFormat(32, "o").
+opFormat(33, "obv").
+opFormat(34, "ov").
+opFormat(35, "ovv").
 opFormat(36, "ov").
-opFormat(37, "vv").
-opFormat(38, "oiv").
-opFormat(39, "viv").
-opFormat(40, "ovv").
+opFormat(37, "ov").
+opFormat(38, "vv").
+opFormat(39, "oiv").
+opFormat(40, "viv").
 opFormat(41, "ovv").
 opFormat(42, "ovv").
-opFormat(43, "vovv").
+opFormat(43, "ovv").
 opFormat(44, "vovv").
-opFormat(45, "ov").
-opFormat(46, "ovv").
+opFormat(45, "vovv").
+opFormat(46, "ov").
 opFormat(47, "ovv").
 opFormat(48, "ovv").
 opFormat(49, "ovv").
@@ -800,26 +814,27 @@ opFormat(54, "ovv").
 opFormat(55, "ovv").
 opFormat(56, "ovv").
 opFormat(57, "ovv").
-opFormat(58, "ov").
-opFormat(59, "ovv").
+opFormat(58, "ovv").
+opFormat(59, "ov").
 opFormat(60, "ovv").
 opFormat(61, "ovv").
-opFormat(62, "ovvv").
-opFormat(63, "vovv").
+opFormat(62, "ovv").
+opFormat(63, "ovvv").
 opFormat(64, "vovv").
-opFormat(65, "ov").
-opFormat(66, "ovv").
+opFormat(65, "vovv").
+opFormat(66, "ov").
 opFormat(67, "ovv").
 opFormat(68, "ovv").
-opFormat(69, "soV").
-opFormat(70, "sov").
-opFormat(71, "ov").
-opFormat(72, "vv").
+opFormat(69, "ovv").
+opFormat(70, "soV").
+opFormat(71, "sov").
+opFormat(72, "ov").
 opFormat(73, "vv").
-opFormat(74, "").
-opFormat(75, "l").
-opFormat(76, "llv").
-opFormat(77, "l").
+opFormat(74, "vv").
+opFormat(75, "").
+opFormat(76, "l").
+opFormat(77, "llv").
+opFormat(78, "l").
 
 
 bumpPc([Pc|Rest],[Pc1|Rest]) :- Pc1 is Pc+1.

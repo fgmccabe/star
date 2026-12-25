@@ -10,7 +10,8 @@
     "test.bench.hanoi": "hanoi.star",
     "test.bench.nbody": "nbody.star",
     "test.bench.sieve": "sieve.star",
-    "test.bench.test": "test.star"
+    "test.bench.test": "test.star",
+    "test.bench.whileloop": "whilebench.star"
   },
   "version": "1.0.0",
   "default": "../catalog"

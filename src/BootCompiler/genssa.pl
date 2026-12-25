@@ -257,11 +257,11 @@ compAction(unpack(Lc,T,Cases,Deflt),OLc,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-!,
   chLine(Opts,OLc,Lc,C,C0),!,
   compIndexed(T,Lc,genssa:wrapAction,Cases,Deflt,genssa:compActX,Brks,Tks,Opts,L,Lx,D,Dx,C0,Cx).
 compAction(whle(Lc,G,B),OLc,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-!,
-  chLine(Opts,OLc,Lc,C,[iLbl(Done,iBlock([],[iLbl(Lp,iBlock([],LC))]))|Cx]),!,
+  chLine(Opts,OLc,Lc,C,[iLbl(Done,iBlock([],[iLbl(Lp,iLoop([],[],LC))]))|Cx]),!,
   genLbl(L,Lp,L1),
   genLbl(L1,Done,L2),
   compCond(G,Lc,Done,Brks,Tks,normal,Opts,L2,L3,D,D1,LC,LC1),
-  compAction(B,Lc,Brks,Tks,Opts,L3,Lx,D1,Dx,LC1,[iCont(Lp)]).
+  compAction(B,Lc,Brks,Tks,Opts,L3,Lx,D1,Dx,LC1,[iLoopCont(Lp,[])]).
 compAction(ltt(Lc,idnt(Nm,Tp),Val,Act),OLc,Brks,Tks,Opts,L,Lx,D,Dx,C,Cx) :-!,
   chLine(Opts,OLc,Lc,C,C1),
   defineLclVar(Lc,Nm,Tp,Opts,D,D1),

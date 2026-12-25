@@ -13,7 +13,8 @@ star.compiler.peephole{
 
   public peepOptimize:(codeSegment)=>codeSegment.
   peepOptimize(.func(Lbl,Pol,Tp,LcMap,Ins)) => valof{
-    (LcMp1,Ins1) = findUnusedVars(LcMap,peepCode(Ins,[]));
+    Ins0 = copyProp(peepCode(Ins,[]),([]:map[varNm,varNm]));
+    (LcMp1,Ins1) = findUnusedVars(LcMap,Ins0);
     (LcMp2,Ins2) = findUnusedVars(LcMp1,peepCode(Ins1,[]));
     valis .func(Lbl,Pol,Tp,LcMp2,adjustEntry(Ins2,LcMp2//fst))
   }
@@ -51,6 +52,8 @@ star.compiler.peephole{
 
   vrRead(Vr,.iBlock(As,Is)) => Vr.<.As || varRead(Vr,Is).
   vrRead(Vr,.iResult(_,As)) => Vr .<. As.
+  vrRead(Vr,.iLoop(Ps,Is,BI)) => Vr.<.Ps || Vr.<.Is || varRead(Vr,BI).
+  vrRead(Vr,.iLoopCont(_,As)) => Vr .<. As.
   vrRead(Vr,.iFiber(_,V)) => V==Vr.
   vrRead(Vr,.iSuspend(T,E)) => T==Vr || E==Vr.
   vrRead(Vr,.iResume(T,E)) => T==Vr || E==Vr.
@@ -181,6 +184,7 @@ star.compiler.peephole{
 
   dropVar(Vr,[]) => [].
   dropVar(Vr,[.iBlock(Vs,BI),..Is]) => [.iBlock(Vs,dropVar(Vr,BI)),..dropVar(Vr,Is)].
+  dropVar(Vr,[.iLoop(Ps,Vs,BI),..Is]) => [.iLoop(Ps,Vs,dropVar(Vr,BI)),..dropVar(Vr,Is)].
   dropVar(Vr,[.iTry(E,Tk,BI),..Is]) => [.iTry(E,Tk,dropVar(Vr,BI)),..dropVar(Vr,Is)].
   dropVar(Vr,[.iLbl(Lb,I),..Is]) => valof{
     Ix = dropVar(Vr,[I]);
@@ -199,7 +203,7 @@ star.compiler.peephole{
   dropUnreachable([]) => [].
   dropUnreachable([.iBreak(Lvl),.._]) => [.iBreak(Lvl)].
   dropUnreachable([.iResult(Lbl,Vrs),.._]) => [.iResult(Lbl,Vrs)].
-  dropUnreachable([.iCont(Lvl),.._]) => [.iCont(Lvl)].
+  dropUnreachable([.iLoopCont(Lvl,As),.._]) => [.iLoopCont(Lvl,As)].
   dropUnreachable([.iRtn,.._]) => [.iRtn].
   dropUnreachable([.iRet(V),.._]) => [.iRet(V)].
   dropUnreachable([.iThrow(K,V),.._]) => [.iThrow(K,V)].
@@ -218,9 +222,12 @@ star.compiler.peephole{
   peep([.iLine(Lc),.iLine(_),..Ins],Lbls) => peep([.iLine(Lc),..Ins],Lbls).
   peep([.iMv(D,S),.iRet(D),.._],_) => [.iRet(S)].
   peep([.iBlock(L,Is),..Ins],Lbls) => [.iBlock(L,peepCode(Is,Lbls)),..peep(Ins,Lbls)].
+  peep([.iLoop(Ps,Vs,Is),..Ins],Lbls) => [.iLoop(Ps,Vs,peepCode(Is,Lbls)),..peep(Ins,Lbls)].
   peep([.iTry(E,Tk,Is),..Ins],Lbls) => [.iTry(E,Tk,peepCode(Is,Lbls)),..peep(Ins,Lbls)].
+  peep([.iLbl(Lb,.iLoop(Ps,Vs,Is)),..Ins],Lbls) =>
+    [.iLbl(Lb,.iLoop(Ps,Vs,peepCode(Is,[(Lb,[]),..Lbls]))),..peep(Ins,Lbls)].
   peep([.iLbl(Lb,.iBlock(Vs,Is)),..Ins],Lbls) => valof{
-    Is0 = peepCode(Is,[(Lb,Is),..Lbls]);
+    Is0 = peepCode(Is,[(Lb,Ins),..Lbls]);
     if lblReferenced(Lb,Is0) then
       valis [.iLbl(Lb,.iBlock(Vs,Is0)),..peep(Ins,Lbls)]
     else{
@@ -240,10 +247,10 @@ star.compiler.peephole{
   peep([.iBreak(Lb),.._],Lbls) =>
     [.iBreak(resolveLbl(Lb,Lbls))].
   peep([.iResult(Lb,Vs),.._],Lbls) => [.iResult(resolveLbl(Lb,Lbls),Vs)].
+  peep([.iLoopCont(Lb,As),.._],_Lbls) => [.iLoopCont(Lb,As)].
   peep([.iLdSav(D,Lb,S),..Ins],Lbls) =>
     [.iLdSav(D,resolveLbl(Lb,Lbls),S),..peep(Ins,Lbls)].
   peep([.iMv(I,S),.iMv(T,I),..Ins],Lbls) => peep([.iMv(I,S),.iMv(T,S),..Ins],Lbls).
-  peep([.iCont(Lb),.._],_Lbls) => [.iCont(Lb)].
   peep([.iRtn,.._],_Lbls) => [.iRtn].
   peep([.iRet(Vr),.._],_Lbls) => [.iRet(Vr)].
   peep([.iThrow(K,Vr),.._],_Lbls) => [.iThrow(K,Vr)].
@@ -257,7 +264,7 @@ star.compiler.peephole{
 
   lblReferenced(_,[]) => .false.
   lblReferenced(Lb,[.iBreak(Lb),.._]) => .true.
-  lblReferenced(Lb,[.iCont(Lb),.._]) => .true.
+  lblReferenced(Lb,[.iLoopCont(Lb,_),.._]) => .true.
   lblReferenced(Lb,[.iResult(Lb,_),.._]) => .true.
   lblReferenced(Lb,[.iCInt(_,Lb,_),.._]) => .true.
   lblReferenced(Lb,[.iCChar(_,Lb,_),.._]) => .true.
@@ -268,6 +275,8 @@ star.compiler.peephole{
   lblReferenced(Lb,[.iLbl(_,I),..Ins]) =>
     lblReferenced(Lb,[I]) || lblReferenced(Lb,Ins).
   lblReferenced(Lb,[.iBlock(_,I),..Ins]) =>
+    lblReferenced(Lb,I) || lblReferenced(Lb,Ins).
+  lblReferenced(Lb,[.iLoop(_,_,I),..Ins]) =>
     lblReferenced(Lb,I) || lblReferenced(Lb,Ins).
   lblReferenced(Lb,[.iTry(_,_,I),..Ins]) =>
     lblReferenced(Lb,I) || lblReferenced(Lb,Ins).
@@ -285,6 +294,109 @@ star.compiler.peephole{
     resolveLbl(Lbx,Lbls).
   resolveLbl(Lb,[(Lb,_),.._]) => Lb.
   resolveLbl(Lb,[_,..Lbls]) => resolveLbl(Lb,Lbls).
+
+  -- Forward SSA copy propagation for .iMv(D, S); leaves dead .iMv for findUnusedVars.
+  resolveCopy:(map[varNm,varNm],varNm) => varNm.
+  resolveCopy(Mp,V) where S ?= Mp[V] => resolveCopy(Mp,S).
+  resolveCopy(_,V) default => V.
+
+  resolveCopies:(map[varNm,varNm],cons[varNm]) => cons[varNm].
+  resolveCopies(_,[]) => [].
+  resolveCopies(Mp,[V,..Vs]) => [resolveCopy(Mp,V),..resolveCopies(Mp,Vs)].
+
+  copyProp:(multi[insOp],map[varNm,varNm]) => multi[insOp].
+  copyProp([],_) => [].
+  copyProp([.iMv(D,S),..Ins],Mp) => valof{
+    RS = resolveCopy(Mp,S);
+    NMp = (D == RS ?? Mp || Mp[D->RS]);
+    valis [.iMv(D,RS),..copyProp(Ins,NMp)]
+  }
+  copyProp([.iLbl(Lb,I),..Ins],Mp) => valof{
+    if [I1] .= copyProp([I],Mp) then
+      valis [.iLbl(Lb,I1),..copyProp(Ins,Mp)]
+    else
+      valis [.iLbl(Lb,I),..copyProp(Ins,Mp)]
+  }
+  copyProp([.iBlock(Ps,BI),..Ins],Mp) =>
+    [.iBlock(Ps,copyProp(BI,Mp)),..copyProp(Ins,Mp)].
+  copyProp([.iLoop(Ps,Is,BI),..Ins],Mp) =>
+    [.iLoop(Ps,resolveCopies(Mp,Is),copyProp(BI,Mp)),..copyProp(Ins,Mp)].
+  copyProp([.iTry(E,Tk,BI),..Ins],Mp) =>
+    [.iTry(E,Tk,copyProp(BI,Mp)),..copyProp(Ins,Mp)].
+  copyProp([.iCase(V,BI),..Ins],Mp) =>
+    [.iCase(resolveCopy(Mp,V),copyProp(BI,Mp)),..copyProp(Ins,Mp)].
+  copyProp([.iICase(V,BI),..Ins],Mp) =>
+    [.iICase(resolveCopy(Mp,V),copyProp(BI,Mp)),..copyProp(Ins,Mp)].
+  copyProp([.iIxCase(V,BI),..Ins],Mp) =>
+    [.iIxCase(resolveCopy(Mp,V),copyProp(BI,Mp)),..copyProp(Ins,Mp)].
+  copyProp([I,..Ins],Mp) => [rwCopyIns(I,Mp),..copyProp(Ins,Mp)].
+
+  rwCopyIns:(insOp,map[varNm,varNm]) => insOp.
+  rwCopyIns(I,Mp) => case I in {
+    | .iCall(Lb,As) => .iCall(Lb,resolveCopies(Mp,As))
+    | .iTCall(Lb,As) => .iTCall(Lb,resolveCopies(Mp,As))
+    | .iOCall(O,As) => .iOCall(resolveCopy(Mp,O),resolveCopies(Mp,As))
+    | .iTOCall(O,As) => .iTOCall(resolveCopy(Mp,O),resolveCopies(Mp,As))
+    | .iEscape(E,D,As) => .iEscape(E,D,resolveCopies(Mp,As))
+    | .iEscapeX(E,K,D,As) => .iEscapeX(E,resolveCopy(Mp,K),D,resolveCopies(Mp,As))
+    | .iHalt(V) => .iHalt(resolveCopy(Mp,V))
+    | .iAbort(L,V) => .iAbort(L,resolveCopy(Mp,V))
+    | .iRet(V) => .iRet(resolveCopy(Mp,V))
+    | .iThrow(K,V) => .iThrow(resolveCopy(Mp,K),resolveCopy(Mp,V))
+    | .iPopTry(K) => .iPopTry(resolveCopy(Mp,K))
+    | .iResult(Lb,As) => .iResult(Lb,resolveCopies(Mp,As))
+    | .iLoopCont(Lb,As) => .iLoopCont(Lb,resolveCopies(Mp,As))
+    | .iFiber(D,V) => .iFiber(D,resolveCopy(Mp,V))
+    | .iSuspend(T,E) => .iSuspend(resolveCopy(Mp,T),resolveCopy(Mp,E))
+    | .iResume(T,E) => .iResume(resolveCopy(Mp,T),resolveCopy(Mp,E))
+    | .iBind(N,L,V) => .iBind(N,L,resolveCopy(Mp,V))
+    | .iSG(G,V) => .iSG(G,resolveCopy(Mp,V))
+    | .iLdSav(D,Lb,V) => .iLdSav(D,Lb,resolveCopy(Mp,V))
+    | .iTstSav(D,V) => .iTstSav(D,resolveCopy(Mp,V))
+    | .iStSav(D,S,V) => .iStSav(D,resolveCopy(Mp,S),resolveCopy(Mp,V))
+    | .iCell(D,V) => .iCell(D,resolveCopy(Mp,V))
+    | .iGet(D,V) => .iGet(D,resolveCopy(Mp,V))
+    | .iAssign(T,V) => .iAssign(resolveCopy(Mp,T),resolveCopy(Mp,V))
+    | .iCLbl(S,Lb,V) => .iCLbl(S,Lb,resolveCopy(Mp,V))
+    | .iCChar(S,Lb,V) => .iCChar(S,Lb,resolveCopy(Mp,V))
+    | .iCInt(S,Lb,V) => .iCInt(S,Lb,resolveCopy(Mp,V))
+    | .iCFlt(S,Lb,V) => .iCFlt(S,Lb,resolveCopy(Mp,V))
+    | .iCLit(S,Lb,V) => .iCLit(S,Lb,resolveCopy(Mp,V))
+    | .iNth(D,Ix,V) => .iNth(D,Ix,resolveCopy(Mp,V))
+    | .iStNth(T,Ix,V) => .iStNth(resolveCopy(Mp,T),Ix,resolveCopy(Mp,V))
+    | .iIAbs(D,L) => .iIAbs(D,resolveCopy(Mp,L))
+    | .iIAdd(D,L,R) => .iIAdd(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iISub(D,L,R) => .iISub(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iIMul(D,L,R) => .iIMul(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iIDiv(K,D,L,R) => .iIDiv(resolveCopy(Mp,K),D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iIMod(K,D,L,R) => .iIMod(resolveCopy(Mp,K),D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iFAbs(D,L) => .iFAbs(D,resolveCopy(Mp,L))
+    | .iFAdd(D,L,R) => .iFAdd(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iFSub(D,L,R) => .iFSub(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iFMul(D,L,R) => .iFMul(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iFMAdd(D,A,B,C) => .iFMAdd(D,resolveCopy(Mp,A),resolveCopy(Mp,B),resolveCopy(Mp,C))
+    | .iFDiv(K,D,L,R) => .iFDiv(resolveCopy(Mp,K),D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iFMod(K,D,L,R) => .iFMod(resolveCopy(Mp,K),D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iIEq(D,L,R) => .iIEq(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iILt(D,L,R) => .iILt(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iIGe(D,L,R) => .iIGe(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iCEq(D,L,R) => .iCEq(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iCLt(D,L,R) => .iCLt(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iCGe(D,L,R) => .iCGe(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iFEq(D,L,R) => .iFEq(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iFLt(D,L,R) => .iFLt(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iFGe(D,L,R) => .iFGe(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iBNot(D,L) => .iBNot(D,resolveCopy(Mp,L))
+    | .iBAnd(D,L,R) => .iBAnd(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iBOr(D,L,R) => .iBOr(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iBXor(D,L,R) => .iBXor(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iBLsl(D,L,R) => .iBLsl(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iBAsr(D,L,R) => .iBAsr(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iBLsr(D,L,R) => .iBLsr(D,resolveCopy(Mp,L),resolveCopy(Mp,R))
+    | .iAlloc(Lb,D,As) => .iAlloc(Lb,D,resolveCopies(Mp,As))
+    | .iClosure(Lb,D,F) => .iClosure(Lb,D,resolveCopy(Mp,F))
+    | _ default => I
+  }
 
   adjustEntry([.iEntry(As,Ls),..Ins],Lsx) => [.iEntry(As,Lsx),..Ins].
   adjustEntry([Op,..Ins],Cnt) => [Op,..adjustEntry(Ins,Cnt)].

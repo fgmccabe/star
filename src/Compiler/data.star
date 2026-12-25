@@ -60,7 +60,7 @@ star.compiler.data{
     hsh(D) => case D in {
       | .intgr(X) => X
       | .bigi(X) => hash(X)
-      | .flot(X) => hash(X)
+      | .flot(X) => hash(_float_bits(X))
       | .chr(C) => hash(C)
       | .strg(S) => hash(S)
       | .symb(S) => hash(S)
@@ -88,7 +88,7 @@ star.compiler.data{
     eq(D1,D2) => case D1 in {
       | .intgr(X) => .intgr(Y).=D2 && X==Y
       | .bigi(X) => .bigi(Y).=D2 && X==Y
-      | .flot(X) => .flot(Y).=D2 && X==Y
+      | .flot(X) => .flot(Y).=D2 && _float_bits(X)==_float_bits(Y)
       | .chr(X) => .chr(Y).=D2 && X==Y
       | .strg(X) => .strg(Y).=D2 && X==Y
       | .symb(X) => .symb(Y).=D2 && X==Y

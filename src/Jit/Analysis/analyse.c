@@ -167,9 +167,9 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       int32 arity = operand(1);
       int32 blockLen = operand(arity+2);
       int32 nextPc = pc + blockLen;
-      varDescPo phiVars[arity];
+      varDescPo phiVars[arity > 0 ? arity : 1];
       ScopeBlock block = {
-        .start = pc, .end = nextPc, .parent = scope, .kind = sBlock, .phiCnt = arity, .phiVars = phiVars
+        .start = pc, .bodyStart = pc + arity + 3, .end = nextPc, .parent = scope, .kind = sBlock, .phiCnt = arity, .phiVars = phiVars
       };
 
       for (int32 px = 0; px < arity; px++) {
@@ -188,10 +188,38 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       pc += 2;
       continue;
     }
-    case sCont: {
-      int32 nextPc = pc + 2;
+    case sLoop: {
+      int32 arity = operand(1);
+      int32 blockLen = operand(2 * arity + 3);
+      int32 nextPc = pc + blockLen;
+      int32 bodyStart = pc + 2 * arity + 4;
+      varDescPo phiVars[arity > 0 ? arity : 1];
+
+      // Keep init vars live through sLoop without pinning them across the loop body.
+      for (int32 ax = 0; ret == Ok && ax < arity; ax++)
+        ret = recordVariableUse(analysis, scope, operand(arity + 3 + ax), pc + 1);
+
+      ScopeBlock block = {
+        .start = pc, .bodyStart = bodyStart, .end = nextPc, .parent = scope, .kind = sLoop, .phiCnt = arity, .phiVars = phiVars
+      };
+
+      for (int32 px = 0; px < arity; px++) {
+        phiVars[px] = newPhiVar(analysis, operand(2 + px), &block);
+      }
+
+      ret = analyseBlock(analysis, &block, code, bodyStart, nextPc);
+      markLoopVariables(analysis, &block);
+      pc = nextPc;
+      continue;
+    }
+    case sLoopCont: {
+      int32 arity = operand(2);
+      int32 nextPc = pc + arity + 3;
       scopePo tgtScope = checkScope(scope, pc + operand(1));
-      assert(tgtScope->phiCnt==0);
+      assert(tgtScope != Null && tgtScope->kind == sLoop && tgtScope->phiCnt == arity);
+
+      for (int32 ax = 0; ret == Ok && ax < arity; ax++)
+        ret = recordVariableUse(analysis, scope, operand(3 + ax), nextPc);
 
       markLoopVariables(analysis, tgtScope);
       pc = nextPc;
@@ -219,7 +247,15 @@ static retCode analyseBlock(analysisPo analysis, scopePo scope, ssaInsPo code, i
       pc = nextPc;
       continue;
     }
-    case sCase:
+    case sCase: {
+      int32 caseLimit = operand(2);
+      int32 nextPc = pc + caseLimit;
+      setPreSafePoint(analysis, pc);
+      ret = recordVariableUse(analysis, scope, operand(1), nextPc);
+      analyseBlock(analysis, scope, code, pc + 3, nextPc);
+      pc = nextPc;
+      continue;
+    }
     case sICase: {
       int32 caseLimit = operand(2);
       int32 nextPc = pc + caseLimit;

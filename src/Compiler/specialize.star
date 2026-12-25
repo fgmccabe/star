@@ -571,8 +571,8 @@ star.compiler.specialize{
   isRecVarying(Nm,Ix,Def) => valof{
     Vary = ref .false;
     case Def in {
-      | .fnDef(_,_,_,Ps,B) do if .some(P) .= Ps[Ix] then scanRecVaryExp(B,Nm,Ix,vName(P),Vary)
-      | .prDef(_,_,_,Ps,A) do if .some(P) .= Ps[Ix] then scanRecVaryAct(A,Nm,Ix,vName(P),Vary)
+      | .fnDef(_,_,_,Ps,B) do if P ?= Ps[Ix] then scanRecVaryExp(B,Nm,Ix,vName(P),Vary)
+      | .prDef(_,_,_,Ps,A) do if P ?= Ps[Ix] then scanRecVaryAct(A,Nm,Ix,vName(P),Vary)
       | _ do {}
     };
     valis Vary!
@@ -583,7 +583,7 @@ star.compiler.specialize{
     if Vary! then valis ();
     case E in {
       | .cCall(_,CNm,Args,_) do {
-        if CNm == Nm && .some(Arg) .= Args[Ix] &&
+        if CNm == Nm && Arg ?= Args[Ix] &&
             ~(.cVar(_,.cV(VN,_)).=Arg && VN == PNm) then
           Vary := .true;
         for A in Args do scanRecVaryExp(A,Nm,Ix,PNm,Vary)

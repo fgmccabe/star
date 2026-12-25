@@ -278,7 +278,7 @@ star.compiler.term{
     onInt(_,_,N1)=>(X2)=>(.cInt(_,N2).=X2 && N1==N2).
     onChar(_,_,C1)=>(X2)=>(.cChar(_,C2).=X2 && C1==C2).
     onBig(_,_,N1)=>(X2)=>(.cBig(_,N2).=X2 && N1==N2).
-    onFlt(_,_,D1)=>(X2)=>(.cFlt(_,D2).=X2 && D1==D2).
+    onFlt(_,_,D1)=>(X2)=>(.cFlt(_,D2).=X2 && _float_bits(D1)==_float_bits(D2)).
     onString(_,_,S1)=>(X2)=>(.cString(_,S2).=X2 && S1==S2).
     onSv(_,_,_)=>(X2)=>(.cSv(_,_).=X2).
     onTerm(_,_,S1,Ix,ArgCmps)=>(X2)=>(.cTerm(_,S2,Ix,A2).=X2 && S1==S2 && eqsWith(ArgCmps,A2)).
@@ -1241,40 +1241,45 @@ star.compiler.term{
     D = dfVars(Defs,dclVrs(Decls,[]));
 
     for Df in Defs do{
-      case Df in {
-	| .fnDef(Lc,Nm,Tp,Args,Val) do {
-	  D1 = foldLeft(((V,DD)=>DD\+V),D,Args);
-	  if ~validE(Val,D1) then{
-	    reportError("$(Df) not valid",Lc)
-	  }
-	}
-	| .prDef(Lc,Nm,Tp,Args,Act) do {
-	  D1 = foldLeft(((V,DD)=>DD\+V),D,Args);
-	  if ~validA(Act,D1) then{
-	    reportError("$(Df) not valid",Lc)
-	  }
-	}
-	| .glDef(Lc,Nm,Tp,Val) do {
-	  if ~validE(Val,D) then{
-	    reportError("$(Df) not valid",Lc)
-	  }
-	}
-	| _ do {}
+      if ~defnInScope(Df,D,.true) then{
+	reportError("$(Df) not valid",locOfDef(Df))
       }
     };
     valis ()
   }
 
-  validE:(cExp,set[cV]) => boolean.
-  validE(Exp,Vrs) => case Exp in {
-    | .cVoid(Lc) => .true
+  public filterInScope:(cons[cDefn],cons[decl],cons[cDefn]) => cons[cDefn].
+  filterInScope(Defs,Decls,Merged) => valof{
+    Allowed = dfVars(Defs,dclVrs(Decls,[]));
+    valis (Merged ^/ ((Df) => defnInScope(Df,Allowed,.false)))
+  }
+
+  locOfDef:(cDefn)=>option[locn].
+  locOfDef(.fnDef(Lc,_,_,_,_)) => Lc.
+  locOfDef(.prDef(Lc,_,_,_,_)) => Lc.
+  locOfDef(.glDef(Lc,_,_,_)) => Lc.
+  locOfDef(.tpDef(Lc,_,_,_)) => Lc.
+  locOfDef(.lblDef(Lc,_,_,_)) => Lc.
+
+  defnInScope:(cDefn,set[cV],boolean) => boolean.
+  defnInScope(.fnDef(_,_,_,Args,Val),D,Err) =>
+    validE(Val,foldLeft(((V,DD)=>DD\+V),D,Args),Err).
+  defnInScope(.prDef(_,_,_,Args,Act),D,Err) =>
+    validA(Act,foldLeft(((V,DD)=>DD\+V),D,Args),Err).
+  defnInScope(.glDef(_,_,_,Val),D,Err) =>
+    validE(Val,D,Err).
+  defnInScope(_,_,_) default => .true.
+
+  validE:(cExp,set[cV],boolean) => boolean.
+  validE(Exp,Vrs,Err) => case Exp in {
+    | .cVoid(_) => .true
     | .cUnrch(_,_) => .true
     | .cAnon(Lc,_) => valof{
-      reportError("anons not allowed in expressions",Lc);
+      if Err then reportError("anons not allowed in expressions",Lc);
       valis .false
     }
     | .cVar(Lc,V) =>  V .<. Vrs ?? .true || valof{
-      reportError("variable $(V) not in scope",Lc);
+      if Err then reportError("variable $(V) not in scope",Lc);
       valis .false
     }
     | .cInt(_,_) => .true
@@ -1282,53 +1287,53 @@ star.compiler.term{
     | .cChar(_,_) => .true
     | .cString(_,_) => .true
     | .cFlt(_,_) => .true
-    | .cTerm(_,_,_,Args) => {? E in Args *> validE(E,Vrs) ?}
-    | .cNth(_,R,_,_) => validE(R,Vrs)
-    | .cSetNth(_,R,_,V) => validE(R,Vrs) && validE(V,Vrs)
-    | .cClos(_,_,_,F,_) => validE(F,Vrs)
+    | .cTerm(_,_,_,Args) => {? E in Args *> validE(E,Vrs,Err) ?}
+    | .cNth(_,R,_,_) => validE(R,Vrs,Err)
+    | .cSetNth(_,R,_,V) => validE(R,Vrs,Err) && validE(V,Vrs,Err)
+    | .cClos(_,_,_,F,_) => validE(F,Vrs,Err)
     | .cSv(_,_) => .true
-    | .cSvSet(_,E,V) => validE(E,Vrs) && validE(V,Vrs)
-    | .cCel(_,E,_) => validE(E,Vrs)
-    | .cGet(_,E,_) => validE(E,Vrs)
-    | .cCall(_,_,Args,_) => {? E in Args *> validE(E,Vrs) ?}
-    | .cOCall(_,Op,Args,_) => validE(Op,Vrs) && {? E in Args *> validE(E,Vrs) ?}
-    | .cECall(_,_,Args,_) => {? E in Args *> validE(E,Vrs) ?}
-    | .cXECall(_,_,Args,_,Tk) => {? E in Args *> validE(E,Vrs) ?} && validE(Tk,Vrs)
-    | .cThrw(_,Tk,E,_) => validE(Tk,Vrs) && validE(E,Vrs)
-    | .cSeq(_,L,R) => validE(L,Vrs) && validE(R,Vrs)
+    | .cSvSet(_,E,V) => validE(E,Vrs,Err) && validE(V,Vrs,Err)
+    | .cCel(_,E,_) => validE(E,Vrs,Err)
+    | .cGet(_,E,_) => validE(E,Vrs,Err)
+    | .cCall(_,_,Args,_) => {? E in Args *> validE(E,Vrs,Err) ?}
+    | .cOCall(_,Op,Args,_) => validE(Op,Vrs,Err) && {? E in Args *> validE(E,Vrs,Err) ?}
+    | .cECall(_,_,Args,_) => {? E in Args *> validE(E,Vrs,Err) ?}
+    | .cXECall(_,_,Args,_,Tk) => {? E in Args *> validE(E,Vrs,Err) ?} && validE(Tk,Vrs,Err)
+    | .cThrw(_,Tk,E,_) => validE(Tk,Vrs,Err) && validE(E,Vrs,Err)
+    | .cSeq(_,L,R) => validE(L,Vrs,Err) && validE(R,Vrs,Err)
     | .cCnj(_,L,R) => valof{
       V1 = glVars(L,Vrs);
-      valis validE(L,V1) && validE(R,V1)
+      valis validE(L,V1,Err) && validE(R,V1,Err)
     }
-    | .cDsj(_,L,R) => validE(L,Vrs) && validE(R,Vrs)
-    | .cNeg(_,R) => validE(R,Vrs)
+    | .cDsj(_,L,R) => validE(L,Vrs,Err) && validE(R,Vrs,Err)
+    | .cNeg(_,R) => validE(R,Vrs,Err)
     | .cCnd(_,Ts,L,R) => valof{
       V1 = glVars(Ts,Vrs);
-      valis validE(Ts,V1) && validE(L,V1) && validE(R,Vrs)
+      valis validE(Ts,V1,Err) && validE(L,V1,Err) && validE(R,Vrs,Err)
     }
-    | .cLtt(_,B,V,E) => validE(V,Vrs) && validE(E,Vrs\+B)
-    | .cCase(_,G,Cs,Df,_) => validE(G,Vrs) && validCases(Cs,validE,Vrs) && validE(Df,Vrs)
-    | .cIxCase(_,G,Cs,Df,_) => validE(G,Vrs) && validCases(Cs,validE,Vrs) && validE(Df,Vrs)
+    | .cLtt(_,B,V,E) => validE(V,Vrs,Err) && validE(E,Vrs\+B,Err)
+    | .cCase(_,G,Cs,Df,_) => validE(G,Vrs,Err) && validCases(Cs,((X,Y)=>validE(X,Y,Err)),Vrs,Err) && validE(Df,Vrs,Err)
+    | .cIxCase(_,G,Cs,Df,_) => validE(G,Vrs,Err) && validCases(Cs,((X,Y)=>validE(X,Y,Err)),Vrs,Err) && validE(Df,Vrs,Err)
     | .cMatch(_,V,E) => valof{
       V1 = glVars(E,Vrs);
-      valis validPtn(V,V1) && validE(E,V1)
+      valis validPtn(V,V1,Err) && validE(E,V1,Err)
     }
-    | .cResum(_,L,R,_) => validE(L,Vrs) && validE(R,Vrs)
-    | .cSusp(_,L,R,_) => validE(L,Vrs) && validE(R,Vrs)
-    | .cVarNme(_,_,_,E) => validE(E,Vrs)
+    | .cResum(_,L,R,_) => validE(L,Vrs,Err) && validE(R,Vrs,Err)
+    | .cSusp(_,L,R,_) => validE(L,Vrs,Err) && validE(R,Vrs,Err)
+    | .cVarNme(_,_,_,E) => validE(E,Vrs,Err)
     | .cAbort(_,_) => .true
     | .cTry(_,B,Tk,E,H,_) => valof{
       -- the Try binds both the token (for the body) and the error variable
       V0 = ptnVrs(Tk,Vrs);
       V1 = ptnVrs(E,V0);
-      valis validE(B,V0) && validE(H,V1)
+      valis validE(B,V0,Err) && validE(H,V1,Err)
     }
-    | .cValof(_,A,_) => validA(A,Vrs)
+    | .cValof(_,A,_) => validA(A,Vrs,Err)
   }
 
-  validPtn:(cExp,set[cV]) => boolean.
-  validPtn(Exp,Vrs) => case Exp in {
-    | .cVoid(Lc) => .true
+  validPtn:(cExp,set[cV],boolean) => boolean.
+  validPtn(Exp,Vrs,Err) => case Exp in {
+    | .cVoid(_) => .true
     | .cAnon(_,_) => .true
     | .cVar(_,_) => .true
     | .cInt(_,_) => .true
@@ -1336,61 +1341,61 @@ star.compiler.term{
     | .cChar(_,_) => .true
     | .cString(_,_) => .true
     | .cFlt(_,_) => .true
-    | .cTerm(_,_,_,Args) => {? E in Args *> validPtn(E,Vrs) ?}
-    | .cSvDrf(_,P,_) => validPtn(P,Vrs)
+    | .cTerm(_,_,_,Args) => {? E in Args *> validPtn(E,Vrs,Err) ?}
+    | .cSvDrf(_,P,_) => validPtn(P,Vrs,Err)
     | _ default => valof{
-      reportError("invalid pattern: $(Exp)",locOf(Exp));
+      if Err then reportError("invalid pattern: $(Exp)",locOf(Exp));
       valis .false
     }
   }
 
-  validCases:all e ~~ (cons[cCase[e]],(e,set[cV])=>boolean,set[cV]) => boolean.
-  validCases([],_,_) => .true.
-  validCases([(_,A,E),..Cs],P,Vrs) => valof{
+  validCases:all e ~~ (cons[cCase[e]],(e,set[cV])=>boolean,set[cV],boolean) => boolean.
+  validCases([],_,_,_) => .true.
+  validCases([(_,A,E),..Cs],P,Vrs,Err) => valof{
     D1 = ptnVrs(A,Vrs);
-    valis validPtn(A,D1) && P(E,D1) && validCases(Cs,P,Vrs)
+    valis validPtn(A,D1,Err) && P(E,D1) && validCases(Cs,P,Vrs,Err)
   }
 
-  validA:(aAction,set[cV])=>boolean.
-  validA(Ac,Vrs) => case Ac in {
+  validA:(aAction,set[cV],boolean)=>boolean.
+  validA(Ac,Vrs,Err) => case Ac in {
     | .aNop(_) => .true
     | .aSeq(_,A1,A2) => valof{
       if .aDefn(_,P,V) .= A1 then{
 	V1 = ptnVrs(P,Vrs);
-	valis validPtn(P,V1) && validE(V,Vrs) && validA(A2,V1);
+	valis validPtn(P,V1,Err) && validE(V,Vrs,Err) && validA(A2,V1,Err);
       } else if .aMatch(_,P,V) .= A1 then{
 	V1 = ptnVrs(P,Vrs);
-	valis validPtn(P,V1) && validE(V,Vrs) && validA(A2,V1);
+	valis validPtn(P,V1,Err) && validE(V,Vrs,Err) && validA(A2,V1,Err);
       } else {
-	valis validA(A1,Vrs) && validA(A2,Vrs)
+	valis validA(A1,Vrs,Err) && validA(A2,Vrs,Err)
       }
     }
-    | .aLbld(_,_,A) => validA(A,Vrs)
-    | .aBreak(_,L) => .true
-    | .aValis(_,E) => validE(E,Vrs)
-    | .aDo(_,E) => validE(E,Vrs)
-    | .aSetNth(_,V,_,E) => validE(V,Vrs) && validE(E,Vrs)
-    | .aDefn(_,P,E) => validPtn(P,ptnVrs(P,Vrs)) && validE(E,Vrs)
-    | .aMatch(_,P,E) => validPtn(P,ptnVrs(P,Vrs)) && validE(E,Vrs)
-    | .aAsgn(_,L,V) => validE(L,Vrs) && validE(V,Vrs)
-    | .aCase(_,G,Cs,Df) => validE(G,Vrs) && validCases(Cs,validA,Vrs) && validA(Df,Vrs)
-    | .aIxCase(_,G,Cs,Df) => validE(G,Vrs) && validCases(Cs,validA,Vrs) && validA(Df,Vrs)
+    | .aLbld(_,_,A) => validA(A,Vrs,Err)
+    | .aBreak(_,_) => .true
+    | .aValis(_,E) => validE(E,Vrs,Err)
+    | .aDo(_,E) => validE(E,Vrs,Err)
+    | .aSetNth(_,V,_,E) => validE(V,Vrs,Err) && validE(E,Vrs,Err)
+    | .aDefn(_,P,E) => validPtn(P,ptnVrs(P,Vrs),Err) && validE(E,Vrs,Err)
+    | .aMatch(_,P,E) => validPtn(P,ptnVrs(P,Vrs),Err) && validE(E,Vrs,Err)
+    | .aAsgn(_,L,V) => validE(L,Vrs,Err) && validE(V,Vrs,Err)
+    | .aCase(_,G,Cs,Df) => validE(G,Vrs,Err) && validCases(Cs,((X,Y)=>validA(X,Y,Err)),Vrs,Err) && validA(Df,Vrs,Err)
+    | .aIxCase(_,G,Cs,Df) => validE(G,Vrs,Err) && validCases(Cs,((X,Y)=>validA(X,Y,Err)),Vrs,Err) && validA(Df,Vrs,Err)
     | .aIftte(_,G,Th,E) => valof{
       D1 = glVars(G,Vrs);
-      valis validE(G,D1) && validA(Th,D1) && validA(E,Vrs)
+      valis validE(G,D1,Err) && validA(Th,D1,Err) && validA(E,Vrs,Err)
     }
     | .aWhile(_,G,A) => valof{
       D1 = glVars(G,Vrs);
-      valis validE(G,D1) && validA(A,D1)
+      valis validE(G,D1,Err) && validA(A,D1,Err)
     }
     | .aTry(_,B,Tk,E,Hs) => valof{
       V1 = ptnVrs(Tk,Vrs);
       V2 = ptnVrs(E,V1);
-      valis validA(B,V1) && validA(Hs,V2)
+      valis validA(B,V1,Err) && validA(Hs,V2,Err)
     }
-    | .aThrw(_,Tk,E) => validE(Tk,Vrs) && validE(E,Vrs)
-    | .aLtt(_,B,V,A) => validE(V,Vrs) && validA(A,Vrs\+B)
-    | .aVarNme(_,_,_,A) => validA(A,Vrs)
+    | .aThrw(_,Tk,E) => validE(Tk,Vrs,Err) && validE(E,Vrs,Err)
+    | .aLtt(_,B,V,A) => validE(V,Vrs,Err) && validA(A,Vrs\+B,Err)
+    | .aVarNme(_,_,_,A) => validA(A,Vrs,Err)
     | .aAbort(_,_) => .true
   }
 

@@ -264,6 +264,7 @@
     "test.vis": "vis.star",
     "test.w": "w.star",
     "test.wh": "wh.star",
+    "test.whloop": "whloop.star",
     "test.wlk": "wlk.star",
     "test.wordle": "wordle.star",
     "test.x": "x.star",

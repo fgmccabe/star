@@ -42,6 +42,8 @@ typedef struct verify_context_ {
   int32 activeTryDepth;
   int32* tryTokens;
   logical isTryBody;
+  logical isLoop;
+  int32 loopArity;
   verifyCtxPo parent;
   char* errorMsg;
   long msgLen;
@@ -54,6 +56,14 @@ static retCode verifyBlock(int32 from,
                            verifyCtxPo verifyCtx,
                            int32 resltCnt,
                            logical isTryBody);
+static retCode verifyBlockEx(int32 from,
+                             int32 pc,
+                             int32 limit,
+                             verifyCtxPo verifyCtx,
+                             int32 resltCnt,
+                             logical isTryBody,
+                             logical isLoop,
+                             int32 loopArity);
 
 retCode verifyMethod(methodPo mtd, char* errorMsg, long msgLen) {
   if (traceVerify > noTracing)
@@ -107,6 +117,8 @@ static retCode checkBreak(verifyCtxPo ctx, int32 pc, int32 tgt, int32 returnCoun
   if (tgtCtx != Null) {
     if (tgtCtx->isTryBody)
       return verifyError(ctx, ".%d: cannot break to Try block at %d", pc, tgt);
+    if (tgtCtx->isLoop)
+      return verifyError(ctx, ".%d: cannot break to Loop block at %d", pc, tgt);
     if (returnCount != tgtCtx->resltCnt)
       return verifyError(tgtCtx, ".%d: exiting block incorrect number of returns (%d actual  vs %d expected)", pc,
                          returnCount, tgtCtx->resltCnt);
@@ -146,6 +158,11 @@ static int32 localInitedPC(verifyCtxPo ctx, int32 vrNo) {
 }
 
 retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, int32 resltCnt, logical isTryBody) {
+  return verifyBlockEx(from, pc, limit, verifyCtx, resltCnt, isTryBody, False, 0);
+}
+
+static retCode verifyBlockEx(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, int32 resltCnt,
+                             logical isTryBody, logical isLoop, int32 loopArity) {
   ssaInsPo code = verifyCtx->mtd->instructions;
 
   int32 startTryDepth = verifyCtx->activeTryDepth + (isTryBody ? 1 : 0);
@@ -164,6 +181,8 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
     .activeTryDepth = startTryDepth,
     .tryTokens = verifyCtx->tryTokens,
     .isTryBody = isTryBody,
+    .isLoop = isLoop,
+    .loopArity = loopArity,
   };
 
   while (pc < limit) {
@@ -498,12 +517,67 @@ retCode verifyBlock(int32 from, int32 pc, int32 limit, verifyCtxPo verifyCtx, in
         return verifyError(&ctx, ".%d: Break should be last instruction in block", pc);
       return Ok;
     }
-    case sCont: {
-      if (checkBreak(&ctx, pc, pc + operand(1), 0) != Ok)
-        return Error;
-      int32 insSize = 2;
+    case sLoop: {
+      if (pc + 4 > limit)
+        return verifyError(&ctx, ".%d: Loop instruction truncated", pc);
+      int32 arity = operand(1);
+      if (arity < 0 || arity > (limit - pc - 4) / 2)
+        return verifyError(&ctx, ".%d: Loop arity %d out of bounds", pc, arity);
+      int32 initArity = operand(arity + 2);
+      if (initArity != arity)
+        return verifyError(&ctx, ".%d: Loop init arity mismatch (%d vs %d)", pc, initArity, arity);
+      int32 blockLen = operand(2 * arity + 3);
+      int32 nextPc = pc + blockLen;
+
+      if (blockLen < 2 * arity + 4 || nextPc > limit)
+        return verifyError(&ctx, ".%d: Loop block length %d out of bounds", pc, blockLen);
+
+      for (int32 ix = 0; ix < arity; ix++) {
+        int32 initVr = operand(arity + 3 + ix);
+        if (!initedLocal(&ctx, initVr))
+          return verifyError(&ctx, ".%d: Loop init var[%d] %d not initialized", pc, ix, initVr);
+      }
+      for (int32 ix = 0; ix < arity; ix++) {
+        int32 phiVr = operand(2 + ix);
+        if (!validLocal(&ctx, phiVr))
+          return verifyError(&ctx, ".%d: Loop phi var[%d] %d not valid", pc, ix, phiVr);
+        if (initedLocal(&ctx, phiVr))
+          return verifyError(&ctx, ".%d: Loop phi var[%d] %d already used, last written at %d", pc, ix, phiVr,
+                             localInitedPC(&ctx, phiVr));
+        initLocal(&ctx, pc, phiVr);
+      }
+
+      if (verifyBlockEx(pc, pc + 2 * arity + 4, nextPc, &ctx, 0, False, True, arity) == Ok) {
+        pc = nextPc;
+        continue;
+      }
+      return Error;
+    }
+    case sLoopCont: {
+      if (pc + 3 > limit)
+        return verifyError(&ctx, ".%d: LoopCont instruction truncated", pc);
+      int32 tgt = pc + operand(1);
+      int32 arity = operand(2);
+      if (arity < 0 || arity > limit - pc - 3)
+        return verifyError(&ctx, ".%d: LoopCont arity %d out of bounds", pc, arity);
+      verifyCtxPo tgtCtx = &ctx;
+      while (tgtCtx != Null && tgtCtx->from != tgt)
+        tgtCtx = tgtCtx->parent;
+      if (tgtCtx == Null || !tgtCtx->isLoop)
+        return verifyError(&ctx, ".%d: LoopCont target %d is not an enclosing Loop", pc, tgt);
+      if (arity != tgtCtx->loopArity)
+        return verifyError(&ctx, ".%d: LoopCont arity mismatch (%d vs %d)", pc, arity, tgtCtx->loopArity);
+      if (ctx.activeTryDepth != tgtCtx->entryTryDepth)
+        return verifyError(&ctx, ".%d: LoopCont try depth mismatch (%d vs %d)", pc, ctx.activeTryDepth,
+                           tgtCtx->entryTryDepth);
+      for (int32 ix = 0; ix < arity; ix++) {
+        int32 argVr = operand(3 + ix);
+        if (!initedLocal(&ctx, argVr))
+          return verifyError(&ctx, ".%d: LoopCont arg[%d] (local %d) not initialized", pc, ix, argVr);
+      }
+      int32 insSize = arity + 3;
       if (!isLastPC(pc + insSize, limit))
-        return verifyError(&ctx, ".%d: Cont should be last instruction in block", pc);
+        return verifyError(&ctx, ".%d: LoopCont should be last instruction in block", pc);
       return Ok;
     }
     case sResult: {

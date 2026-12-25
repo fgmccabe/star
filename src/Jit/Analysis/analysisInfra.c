@@ -196,7 +196,8 @@ varDescPo newPhiVar(analysisPo analysis, int32 varNo, scopePo block) {
 static retCode markLoopVar(void* n, void* r, void* c) {
   varDescPo var = (varDescPo)r;
   scopePo scope = (scopePo)c;
-  if (var->start <= scope->start && var->end >= scope->start) { // in scope in the block
+  // Extend outer vars live in the loop body (not loop init-only operands) across back-edges.
+  if (var->start <= scope->start && var->end >= scope->bodyStart) {
     if (var->end < scope->end)
       var->end = scope->end;
   }

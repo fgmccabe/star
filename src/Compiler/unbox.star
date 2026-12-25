@@ -148,7 +148,7 @@ star.compiler.unbox{
   scanTplCallExp(E,FnNm,Ix,Found) => valof{
     case E in {
       | .cCall(_,Nm,Args,_) do {
-        if Nm == FnNm && .some(Arg) .= Args[Ix] && .cTerm(_,Lbl,0,Els) .= Arg &&
+        if Nm == FnNm && Arg ?= Args[Ix] && .cTerm(_,Lbl,0,Els) .= Arg &&
             Lbl == tplLbl(size(Els)) && size(Els) >= 2 && size(Els) =< maxTplArity then {
           Found := .some(size(Els));
         };
@@ -228,7 +228,7 @@ star.compiler.unbox{
   buildFieldTypes:(integer,map[integer,ltipe]) => option[cons[ltipe]].
   buildFieldTypes(Ar,Fields) => let{.
     go(K) where K == Ar => .some([]).
-    go(K) where T ?= Fields[K] && .some(Rest) .= go(K+1) => .some([T,..Rest]).
+    go(K) where T ?= Fields[K] && Rest ?= go(K+1) => .some([T,..Rest]).
     go(_) default => .none.
   .} in go(0).
 
@@ -249,11 +249,11 @@ star.compiler.unbox{
   trySplitParams(Lc,Nm,FTp,_,Params,Body,_,[],_,_,_) => .fnDef(Lc,Nm,FTp,Params,Body).
   trySplitParams(Lc,Nm,FTp,RetTp,Params,Body,AllDefs,[P,..Rest],I,Candidates,Workers) => valof{
     WNm = Nm++"$uw"++disp(I);
-    if ~defExists(AllDefs,WNm) && isTplTipe(typeOf(P)) && .some(Ar) .= findCallTplArity(AllDefs,Nm,I) then {
+    if ~defExists(AllDefs,WNm) && isTplTipe(typeOf(P)) && Ar ?= findCallTplArity(AllDefs,Nm,I) then {
       Ok = ref .true;
       Fields = ref ([]:map[integer,ltipe]);
       checkParamUses(Body,vName(P),Ok,Fields);
-      if Ok! && .some(ElTps) .= buildFieldTypes(Ar,Fields!) then {
+      if Ok! && ElTps ?= buildFieldTypes(Ar,Fields!) then {
         FVars = ElTps//((T)=>genVar("uw",T));
         WParams = replaceAt(Params,I,FVars);
         WBody = substNthExp(Body,vName(P),FVars,Lc);
@@ -292,7 +292,7 @@ star.compiler.unbox{
 
   substNthExp:(cExp,string,cons[cV],option[locn]) => cExp.
   substNthExp(E,Nm,FVars,DLc) => case E in {
-    | .cNth(Lc,.cVar(_,.cV(VNm,_)),Ix,_) where VNm == Nm && .some(FV) .= FVars[Ix] => .cVar(Lc,FV)
+    | .cNth(Lc,.cVar(_,.cV(VNm,_)),Ix,_) where VNm == Nm && FV ?= FVars[Ix] => .cVar(Lc,FV)
     | .cTerm(Lc,Op,Ix,Args) => .cTerm(Lc,Op,Ix,Args//((A)=>substNthExp(A,Nm,FVars,DLc)))
     | .cNth(Lc,R,Ix,Tp) => .cNth(Lc,substNthExp(R,Nm,FVars,DLc),Ix,Tp)
     | .cSetNth(Lc,R,Ix,V) => .cSetNth(Lc,substNthExp(R,Nm,FVars,DLc),Ix,substNthExp(V,Nm,FVars,DLc))
@@ -386,7 +386,7 @@ star.compiler.unbox{
     | .cCall(Lc,Nm,Args,Tp) => valof{
       NArgs = Args//((A)=>rwCallsExp(A,Cands));
       if (Ix,Ar,ElTps,WNm) ?= Cands[Nm] &&
-          .some(Arg) .= NArgs[Ix] &&
+          Arg ?= NArgs[Ix] &&
           .cTerm(_,Lbl,0,Els) .= Arg &&
           Lbl == tplLbl(size(Els)) && size(Els) == Ar && tpsMatch(Els,ElTps) then
         valis .cCall(Lc,WNm,replaceAt(NArgs,Ix,Els),Tp)

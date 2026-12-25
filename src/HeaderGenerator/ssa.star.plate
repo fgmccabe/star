@@ -30,7 +30,7 @@ star.compiler.ssa{
   assem(Df) => case Df in {
     | .func(Nm,H,Sig,LSpecs,Ins) => valof{
       funSig = .strg(Sig::string);
-      (Lt0,_) = findLit([],.symb(Nm));
+      (Lt0,_) = findLit(([], [], 0),.symb(Nm));
       (Lt1,tpIx) = findLit(Lt0,funSig);
       (Ags,Lcs) = findEntryInstruction(Ins);
       LclMap = declareArgs(Ags,declareLocals(Lcs,{}));
@@ -73,17 +73,19 @@ star.compiler.ssa{
 
   lblLevel ~> option[assemLbl].
 
+  litPool ~> (map[data,integer],cons[data],integer).
+
   private assemBlock:(multi[insOp],multi[data],integer,
-                      cons[lblLevel],map[data,integer],map[string,integer]) =>
-                                        (multi[data],integer,map[data,integer]).
+                      cons[lblLevel],litPool,map[string,integer]) =>
+                                        (multi[data],integer,litPool).
   assemBlock([],Code,Pc,Lbls,Lts,_Lcx) => (Code,Pc,Lts).
   assemBlock([I,..Ins],SoFar,Pc,Lbs,Lts,Lcx) => valof{
     (Code,Pc1,Lt0) = mnem(I,Pc,Lbs,Lts,Lcx);
     valis assemBlock(Ins,SoFar++Code,Pc1,Lbs,Lt0,Lcx)
   }
 
-  private mnem:(insOp,integer,cons[lblLevel],map[data,integer],map[string,integer]) =>
-    (multi[data],integer,map[data,integer]).
+  private mnem:(insOp,integer,cons[lblLevel],litPool,map[string,integer]) =>
+    (multi[data],integer,litPool).
   mnem(.iLbl(Lb,I),Pc,Lbls,Lts,Lcs) => mnem(I,Pc,[.some(Lb),..Lbls],Lts,Lcs).
 #(Mnem)
   mnem(I,Pc,Lbls,Lts,Lcs) => valof{
@@ -91,9 +93,9 @@ star.compiler.ssa{
     valis ([],Pc,Lts)
   }.
 
-  findLit:(map[data,integer],data) => (map[data,integer],integer).
-  findLit(Lts,T) where O ?= Lts[T] => (Lts,O).
-  findLit(Lts,T) where O .= size(Lts) => (Lts[T->O],O).
+  findLit:(litPool,data) => (litPool,integer).
+  findLit((Mp,Rev,Cnt),T) where O ?= Mp[T] => ((Mp,Rev,Cnt),O).
+  findLit((Mp,Rev,Cnt),T) default => ((Mp[T->Cnt],[T,..Rev],Cnt+1),Cnt).
 
   findLocal:(string,map[string,integer])=> data.
   findLocal(Nm,Lcs) => .intgr(try ? Lcs[Nm] catch { (_:exception) => valof{
@@ -114,8 +116,8 @@ star.compiler.ssa{
     findLvl([.none,..Ls],Lvl) => findLvl(Ls,Lvl+1).
   .} in findLvl(Lbs,0).
 
-  litTbl:(map[data,integer]) => data.
-  litTbl(Lts) => mkTpl(sort(Lts::cons[(data,integer)],((T1,Ix1), (T2,Ix2)) => Ix1<Ix2)//fst).
+  litTbl:(litPool) => data.
+  litTbl((_,Rev,_)) => mkTpl(reverse(Rev)).
 
   showMap:(string,cons[(string,data)])=>string.
   showMap(_,[]) => "".

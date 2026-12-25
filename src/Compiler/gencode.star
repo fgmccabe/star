@@ -49,7 +49,7 @@ star.compiler.gencode{
 
   genFun:(option[locn],identifier,ltipe,cons[cV],cExp,map[identifier,(ltipe,srcLoc)],map[identifier,indexMap]) => codeSegment.
   genFun(Lc,FnNm,Tp,Args,Val,Glbs,Tps) => valof{
-    Ctx = emptyCtx(Glbs,Tps);
+    Ctx = emptyCtx(Glbs,Tps,computeSafeCellsExp(Args,Val));
 
     if traceCodegen! then
       showMsg("Compile $(.fnDef(Lc,FnNm,Tp,Args,Val))\n");
@@ -84,7 +84,7 @@ star.compiler.gencode{
 
   genPrc:(option[locn],identifier,ltipe,cons[cV],aAction,map[identifier,(ltipe,srcLoc)],map[identifier,indexMap]) => codeSegment.
   genPrc(Lc,PrNm,Tp,Args,Act,Glbs,Tps) => valof{
-    Ctx = emptyCtx(Glbs,Tps);
+    Ctx = emptyCtx(Glbs,Tps,computeSafeCellsAct(Args,Act));
 
     if traceCodegen! then
       showMsg("Compile $(.prDef(Lc,PrNm,Tp,Args,Act))\n");
@@ -113,7 +113,7 @@ star.compiler.gencode{
 
   genGlb:(option[locn],identifier,ltipe,cExp,map[identifier,(ltipe,srcLoc)],map[identifier,indexMap]) => codeSegment.
   genGlb(Lc,GNm,Tp,Val,Glbs,Tps) => valof{
-    Ctx = emptyCtx(Glbs,Tps);
+    Ctx = emptyCtx(Glbs,Tps,computeSafeCellsExp([],Val));
 
     AbrtCde = compAbort(Lc,"global eval: $(GNm) aborted",Ctx);
     AbrtLbl = defineLbl(Ctx,"Abrt");
@@ -545,14 +545,18 @@ star.compiler.gencode{
 	      RC++[.iBreak(Ok)]))]
     }
     | .aWhile(Lc,G,B) => valof{
-      Lp = defineLbl(Ctx,"Lp");
-      Done = defineLbl(Ctx,"Done");
+      if Code ?= tryCompWhileLoop(Lc,G,B,OLc,Brks,Ctx) then
+        valis Code
+      else{
+        Lp = defineLbl(Ctx,"Lp");
+        Done = defineLbl(Ctx,"Done");
 
-      GC = compCond(G,Lc,Done,Brks,Ctx);
-      BC = compAction(B,Lc,Brks,.notLast,Ctx);
+        GC = compCond(G,Lc,Done,Brks,Ctx);
+        BC = compAction(B,Lc,Brks,.notLast,Ctx);
 
-      valis [.iLbl(Done,.iBlock([],[.iLbl(Lp,
-		.iBlock([],GC++BC++[.iCont(Lp)]))]))]
+        valis [.iLbl(Done,.iBlock([],[.iLbl(Lp,
+		  .iLoop([],[],GC++BC++[.iLoopCont(Lp,[])]))]))]
+      }
     }
     |.aLtt(Lc,.cV(Vr,VTp),Val,Bnd) => valof{
       Ctx1 = defineLclVar(Vr,VTp,Ctx);
@@ -849,13 +853,15 @@ star.compiler.gencode{
     vars : ref map[identifier,(ltipe,srcLoc)].
     tps : map[identifier,indexMap].
     lbls : ref integer.
+    safeCells : set[identifier].
   }
 
-  emptyCtx:(map[identifier,(ltipe,srcLoc)],map[identifier,indexMap])=>codeCtx.
-  emptyCtx(Glbs,Tps) => codeCtx{
+  emptyCtx:(map[identifier,(ltipe,srcLoc)],map[identifier,indexMap],set[identifier])=>codeCtx.
+  emptyCtx(Glbs,Tps,Safe) => codeCtx{
     vars = ref Glbs.
     tps = Tps.
     lbls = ref 0.
+    safeCells = Safe.
   }
 
   varInfo:(codeCtx) => cons[(identifier,data)].
@@ -913,6 +919,551 @@ star.compiler.gencode{
   canFail:(identifier,codeCtx) => boolean.
   canFail(Nm,_Ctx) where isTplLbl(Nm) => .false.
   canFail(_,_) default => .true.
+
+  -- Whole-definition escape analysis: a local is safe to promote only if bound once
+  -- to a fresh .cCel and never referenced bare (only via .cGet/.aAsgn).
+  computeSafeCellsExp:(cons[cV],cExp) => set[identifier].
+  computeSafeCellsExp(Args,E) => valof{
+    Fresh = ref ([]:set[identifier]);
+    Esc = ref (foldLeft(((.cV(Nm,_),S)=>S \+ Nm),([]:set[identifier]),Args));
+    scanSafeExp(E,Fresh,Esc);
+    valis Fresh! \ Esc!
+  }
+
+  computeSafeCellsAct:(cons[cV],aAction) => set[identifier].
+  computeSafeCellsAct(Args,A) => valof{
+    Fresh = ref ([]:set[identifier]);
+    Esc = ref (foldLeft(((.cV(Nm,_),S)=>S \+ Nm),([]:set[identifier]),Args));
+    scanSafeAct(A,Fresh,Esc);
+    valis Fresh! \ Esc!
+  }
+
+  noteFreshCell:(identifier,ref set[identifier],ref set[identifier]) => ().
+  noteFreshCell(Nm,Fresh,Esc) => valof{
+    if Nm .<. Fresh! then Esc := (Esc!) \+ Nm
+    else Fresh := (Fresh!) \+ Nm;
+    valis ()
+  }
+
+  markEscPtn:(cExp,ref set[identifier]) => ().
+  markEscPtn(Ptn,Esc) => valof{
+    for .cV(Nm,_) in ptnVrs(Ptn,[]) do { Esc := (Esc!) \+ Nm };
+    valis ()
+  }
+
+  scanSafeExp:(cExp,ref set[identifier],ref set[identifier]) => ().
+  scanSafeExp(E,Fresh,Esc) => case E in {
+    | .cGet(_,.cVar(_,.cV(_,_)),_) => ()
+    | .cVar(_,.cV(Nm,_)) => valof{ Esc := (Esc!) \+ Nm; valis () }
+    | .cLtt(_,.cV(Nm,_),.cCel(_,Init,_),Inn) => valof{
+      noteFreshCell(Nm,Fresh,Esc);
+      scanSafeExp(Init,Fresh,Esc);
+      scanSafeExp(Inn,Fresh,Esc);
+      valis ()
+    }
+    | .cLtt(_,.cV(Nm,_),B,Inn) => valof{
+      Esc := (Esc!) \+ Nm;
+      scanSafeExp(B,Fresh,Esc);
+      scanSafeExp(Inn,Fresh,Esc);
+      valis ()
+    }
+    | .cVarNme(_,_,_,X) => scanSafeExp(X,Fresh,Esc)
+    | .cValof(_,A,_) => scanSafeAct(A,Fresh,Esc)
+    | .cTerm(_,_,_,Args) => valof{ for A in Args do scanSafeExp(A,Fresh,Esc); valis () }
+    | .cNth(_,R,_,_) => scanSafeExp(R,Fresh,Esc)
+    | .cSetNth(_,R,_,V) => valof{ scanSafeExp(R,Fresh,Esc); scanSafeExp(V,Fresh,Esc); valis () }
+    | .cClos(_,_,_,Fr,_) => scanSafeExp(Fr,Fresh,Esc)
+    | .cCel(_,X,_) => scanSafeExp(X,Fresh,Esc)
+    | .cGet(_,X,_) => scanSafeExp(X,Fresh,Esc)
+    | .cSvDrf(_,X,_) => scanSafeExp(X,Fresh,Esc)
+    | .cSvSet(_,L,R) => valof{ scanSafeExp(L,Fresh,Esc); scanSafeExp(R,Fresh,Esc); valis () }
+    | .cCall(_,_,Args,_) => valof{ for A in Args do scanSafeExp(A,Fresh,Esc); valis () }
+    | .cOCall(_,Op,Args,_) => valof{ scanSafeExp(Op,Fresh,Esc); for A in Args do scanSafeExp(A,Fresh,Esc); valis () }
+    | .cECall(_,_,Args,_) => valof{ for A in Args do scanSafeExp(A,Fresh,Esc); valis () }
+    | .cXECall(_,_,Args,_,Tk) => valof{ for A in Args do scanSafeExp(A,Fresh,Esc); scanSafeExp(Tk,Fresh,Esc); valis () }
+    | .cSeq(_,L,R) => valof{ scanSafeExp(L,Fresh,Esc); scanSafeExp(R,Fresh,Esc); valis () }
+    | .cCnj(_,L,R) => valof{ scanSafeExp(L,Fresh,Esc); scanSafeExp(R,Fresh,Esc); valis () }
+    | .cDsj(_,L,R) => valof{ scanSafeExp(L,Fresh,Esc); scanSafeExp(R,Fresh,Esc); valis () }
+    | .cNeg(_,R) => scanSafeExp(R,Fresh,Esc)
+    | .cCnd(_,G,L,R) => valof{ scanSafeExp(G,Fresh,Esc); scanSafeExp(L,Fresh,Esc); scanSafeExp(R,Fresh,Esc); valis () }
+    | .cCase(_,G,Cs,D,_) => valof{
+      scanSafeExp(G,Fresh,Esc);
+      for (_,P,R) in Cs do { markEscPtn(P,Esc); scanSafeExp(R,Fresh,Esc) };
+      scanSafeExp(D,Fresh,Esc);
+      valis ()
+    }
+    | .cIxCase(_,G,Cs,D,_) => valof{
+      scanSafeExp(G,Fresh,Esc);
+      for (_,P,R) in Cs do { markEscPtn(P,Esc); scanSafeExp(R,Fresh,Esc) };
+      scanSafeExp(D,Fresh,Esc);
+      valis ()
+    }
+    | .cMatch(_,P,X) => valof{ markEscPtn(P,Esc); scanSafeExp(X,Fresh,Esc); valis () }
+    | .cResum(_,L,R,_) => valof{ scanSafeExp(L,Fresh,Esc); scanSafeExp(R,Fresh,Esc); valis () }
+    | .cSusp(_,L,R,_) => valof{ scanSafeExp(L,Fresh,Esc); scanSafeExp(R,Fresh,Esc); valis () }
+    | .cTry(_,B,Tk,Ev,H,_) => valof{
+      markEscPtn(Tk,Esc); markEscPtn(Ev,Esc);
+      scanSafeExp(B,Fresh,Esc);
+      scanSafeExp(H,Fresh,Esc);
+      valis ()
+    }
+    | .cThrw(_,Tk,X,_) => valof{ scanSafeExp(Tk,Fresh,Esc); scanSafeExp(X,Fresh,Esc); valis () }
+    | _ default => ()
+  }
+
+  scanSafeAct:(aAction,ref set[identifier],ref set[identifier]) => ().
+  scanSafeAct(A,Fresh,Esc) => case A in {
+    | .aDefn(_,.cVar(_,.cV(Nm,_)),.cCel(_,Init,_)) => valof{
+      noteFreshCell(Nm,Fresh,Esc);
+      scanSafeExp(Init,Fresh,Esc);
+      valis ()
+    }
+    | .aDefn(_,P,E) => valof{ markEscPtn(P,Esc); scanSafeExp(E,Fresh,Esc); valis () }
+    | .aLtt(_,.cV(Nm,_),.cCel(_,Init,_),Inn) => valof{
+      noteFreshCell(Nm,Fresh,Esc);
+      scanSafeExp(Init,Fresh,Esc);
+      scanSafeAct(Inn,Fresh,Esc);
+      valis ()
+    }
+    | .aLtt(_,.cV(Nm,_),B,Inn) => valof{
+      Esc := (Esc!) \+ Nm;
+      scanSafeExp(B,Fresh,Esc);
+      scanSafeAct(Inn,Fresh,Esc);
+      valis ()
+    }
+    | .aAsgn(_,.cVar(_,.cV(_,_)),Val) => scanSafeExp(Val,Fresh,Esc)
+    | .aAsgn(_,L,R) => valof{ scanSafeExp(L,Fresh,Esc); scanSafeExp(R,Fresh,Esc); valis () }
+    | .aVarNme(_,_,_,Inn) => scanSafeAct(Inn,Fresh,Esc)
+    | .aSeq(_,L,R) => valof{ scanSafeAct(L,Fresh,Esc); scanSafeAct(R,Fresh,Esc); valis () }
+    | .aLbld(_,_,Inn) => scanSafeAct(Inn,Fresh,Esc)
+    | .aWhile(_,G,B) => valof{ scanSafeExp(G,Fresh,Esc); scanSafeAct(B,Fresh,Esc); valis () }
+    | .aTry(_,B,Tk,Ev,H) => valof{
+      markEscPtn(Tk,Esc); markEscPtn(Ev,Esc);
+      scanSafeAct(B,Fresh,Esc);
+      scanSafeAct(H,Fresh,Esc);
+      valis ()
+    }
+    | .aValis(_,E) => scanSafeExp(E,Fresh,Esc)
+    | .aDo(_,E) => scanSafeExp(E,Fresh,Esc)
+    | .aSetNth(_,R,_,V) => valof{ scanSafeExp(R,Fresh,Esc); scanSafeExp(V,Fresh,Esc); valis () }
+    | .aMatch(_,P,E) => valof{ markEscPtn(P,Esc); scanSafeExp(E,Fresh,Esc); valis () }
+    | .aCase(_,G,Cs,D) => valof{
+      scanSafeExp(G,Fresh,Esc);
+      for (_,P,R) in Cs do { markEscPtn(P,Esc); scanSafeAct(R,Fresh,Esc) };
+      scanSafeAct(D,Fresh,Esc);
+      valis ()
+    }
+    | .aIxCase(_,G,Cs,D) => valof{
+      scanSafeExp(G,Fresh,Esc);
+      for (_,P,R) in Cs do { markEscPtn(P,Esc); scanSafeAct(R,Fresh,Esc) };
+      scanSafeAct(D,Fresh,Esc);
+      valis ()
+    }
+    | .aIftte(_,G,T,E) => valof{ scanSafeExp(G,Fresh,Esc); scanSafeAct(T,Fresh,Esc); scanSafeAct(E,Fresh,Esc); valis () }
+    | .aThrw(_,Tk,E) => valof{ scanSafeExp(Tk,Fresh,Esc); scanSafeExp(E,Fresh,Esc); valis () }
+    | _ default => ()
+  }
+
+  -- Promote non-escaping local ref cells mutated in straight-line/branching while bodies
+  -- into sLoop/sLoopCont phi variables, flushing back to the cells on exit or jump.
+  tryCompWhileLoop:(option[locn],cExp,aAction,option[locn],breakLvls,codeCtx) => option[multi[insOp]].
+  tryCompWhileLoop(Lc,G,B,OLc,Brks,Ctx) => valof{
+    -- Skip in debug mode or active try frames so live cell values are always observable.
+    if genDebug! || ~isEmpty(Brks.1) || isEmpty(Ctx.safeCells) then valis .none;
+    Bad = ref ([]:set[identifier]);
+    Written = ref ([]:map[identifier,ltipe]);
+    Order = ref ([]:cons[identifier]);
+    UnsafeExit = ref .false;
+    EmptyLbls = ([]:set[identifier]);
+    scanWhileExp(G,.false,EmptyLbls,UnsafeExit,Bad,Written,Order);
+    scanWhileAct(B,.false,EmptyLbls,UnsafeExit,Bad,Written,Order);
+    if UnsafeExit! then valis .none;
+    Names = reverse(Order!) ^/ ((Nm) => valof{
+      if Nm .<. Bad! || ~(Nm .<. Ctx.safeCells) then valis .false;
+      valis case locateVar(Nm,Ctx) in {
+        | .some((_,.lclVar(_,_))) => .true
+        | _ default => .false
+      }
+    });
+    if isEmpty(Names) then valis .none;
+    CellTps = Written!;
+    -- Load initial values from each promoted cell before entering the loop.
+    InitPair = Names//((Nm) => valof{
+      ElTp = case CellTps[Nm] in { | .some(ET) => ET | .none => .ptr };
+      InitV = defineTmpVar(ElTp,Ctx);
+      PhiV = defineTmpVar(ElTp,Ctx);
+      valis (Nm,(InitV,PhiV))
+    });
+    InitCode = foldLeft((((Nm,(InitV,_)),Acc)=>Acc++[.iGet(InitV,Nm)]),[],InitPair);
+    InitVars = InitPair//(((_, (InitV,_))) => InitV);
+    PhiVars = InitPair//(((_, (_,PhiV))) => PhiV);
+    InitState = foldLeft((((Nm,(_,PhiV)),Mp)=>Mp[Nm->PhiV]),([]:map[identifier,identifier]),InitPair);
+
+    Lp = defineLbl(Ctx,"Lp");
+    Exit = defineLbl(Ctx,"LpExit");
+    Done = defineLbl(Ctx,"Done");
+
+    G1 = substGetsExp(G,InitState,CellTps);
+    GC = compCond(G1,Lc,Exit,Brks,Ctx);
+    (BC,EndSt,Fall) = compWhileAct(B,Lc,Brks,Ctx,Names,CellTps,InitState);
+    Tail = (Fall ?? [.iLoopCont(Lp,stateVars(Names,EndSt))] || []);
+    FlushExit = flushCells(Names,InitState);
+
+    valis .some(chLine(OLc,Lc)++InitCode++[
+      .iLbl(Done,.iBlock([],[
+        .iLbl(Lp,.iLoop(PhiVars,InitVars,[
+          .iLbl(Exit,.iBlock([],GC++BC++Tail))]++
+          FlushExit++[.iBreak(Done)]))]))])
+  }
+
+  stateVars:(cons[identifier],map[identifier,identifier]) => cons[identifier].
+  stateVars([],_) => [].
+  stateVars([Nm,..Rest],St) => case St[Nm] in {
+    | .some(V) => [V,..stateVars(Rest,St)]
+    | .none => [Nm,..stateVars(Rest,St)]
+  }.
+
+  flushCells:(cons[identifier],map[identifier,identifier]) => multi[insOp].
+  flushCells([],_) => [].
+  flushCells([Nm,..Rest],St) => case St[Nm] in {
+    | .some(V) => [.iAssign(Nm,V),..flushCells(Rest,St)]
+    | .none => flushCells(Rest,St)
+  }.
+
+  zipCellState:(cons[identifier],cons[identifier]) => map[identifier,identifier].
+  zipCellState(Names,Vars) => let{.
+    go([],[],Mp) => Mp.
+    go([N,..Ns],[V,..Vs],Mp) => go(Ns,Vs,Mp[N->V]).
+    go(_,_,Mp) default => Mp.
+  .} in go(Names,Vars,[]).
+
+  allocJoinVars:(cons[identifier],map[identifier,ltipe],codeCtx) => cons[identifier].
+  allocJoinVars([],_,_) => [].
+  allocJoinVars([Nm,..Rest],CellTps,Ctx) => valof{
+    ElTp = case CellTps[Nm] in {
+      | .some(ET) => ET
+      | .none => .ptr
+    };
+    valis [defineTmpVar(ElTp,Ctx),..allocJoinVars(Rest,CellTps,Ctx)]
+  }.
+
+  noteWritten:(identifier,ltipe,ref map[identifier,ltipe],ref cons[identifier]) => ().
+  noteWritten(Nm,Tp,Written,Order) => valof{
+    if .none .= (Written!)[Nm] then {
+      Written := (Written!)[Nm->Tp];
+      Order := [Nm,..Order!];
+    };
+    valis ()
+  }
+
+  markBadVar:(identifier,ref set[identifier]) => ().
+  markBadVar(Nm,Bad) => valof{ Bad := (Bad!) \+ Nm; valis () }.
+
+  markBadPtn:(cExp,ref set[identifier]) => ().
+  markBadPtn(Ptn,Bad) => valof{
+    for .cV(Nm,_) in ptnVrs(Ptn,[]) do markBadVar(Nm,Bad);
+    valis ()
+  }
+
+  -- InForb is .true inside nested .aWhile/.aTry/.aLbld/.cValof: vars used there are excluded,
+  -- and any exit leaving those nested scopes (or any .cThrw) sets UnsafeExit.
+  scanWhileExp:(cExp,boolean,set[identifier],ref boolean,ref set[identifier],ref map[identifier,ltipe],ref cons[identifier]) => ().
+  scanWhileExp(E,InForb,InLbls,UnsafeExit,Bad,Written,Order) => case E in {
+    | .cGet(_,.cVar(_,.cV(Nm,_)),_) => valof{
+      if InForb then markBadVar(Nm,Bad);
+      valis ()
+    }
+    | .cVar(_,.cV(Nm,_)) => markBadVar(Nm,Bad)
+    | .cValof(_,A,_) => scanWhileAct(A,.true,InLbls \+ "$valof",UnsafeExit,Bad,Written,Order)
+    | .cTerm(_,_,_,Args) => valof{ for A in Args do scanWhileExp(A,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cNth(_,R,_,_) => scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order)
+    | .cSetNth(_,R,_,V) => valof{ scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(V,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cClos(_,_,_,Fr,_) => scanWhileExp(Fr,.true,InLbls,UnsafeExit,Bad,Written,Order)
+    | .cCel(_,X,_) => scanWhileExp(X,InForb,InLbls,UnsafeExit,Bad,Written,Order)
+    | .cGet(_,X,_) => scanWhileExp(X,InForb,InLbls,UnsafeExit,Bad,Written,Order)
+    | .cSvDrf(_,X,_) => scanWhileExp(X,InForb,InLbls,UnsafeExit,Bad,Written,Order)
+    | .cSvSet(_,L,R) => valof{ scanWhileExp(L,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cCall(_,_,Args,_) => valof{ for A in Args do scanWhileExp(A,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cOCall(_,Op,Args,_) => valof{ scanWhileExp(Op,InForb,InLbls,UnsafeExit,Bad,Written,Order); for A in Args do scanWhileExp(A,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cECall(_,_,Args,_) => valof{ for A in Args do scanWhileExp(A,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cXECall(_,_,Args,_,Tk) => valof{ for A in Args do scanWhileExp(A,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(Tk,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cSeq(_,L,R) => valof{ scanWhileExp(L,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cCnj(_,L,R) => valof{ scanWhileExp(L,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cDsj(_,L,R) => valof{ scanWhileExp(L,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cNeg(_,R) => scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order)
+    | .cCnd(_,G,L,R) => valof{ scanWhileExp(G,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(L,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cLtt(_,V,B,Inn) => valof{
+      markBadVar(vName(V),Bad);
+      scanWhileExp(B,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      scanWhileExp(Inn,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .cCase(_,G,Cs,D,_) => valof{
+      scanWhileExp(G,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      for (_,P,R) in Cs do { markBadPtn(P,Bad); scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order) };
+      scanWhileExp(D,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .cIxCase(_,G,Cs,D,_) => valof{
+      scanWhileExp(G,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      for (_,P,R) in Cs do { markBadPtn(P,Bad); scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order) };
+      scanWhileExp(D,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .cMatch(_,P,X) => valof{ markBadPtn(P,Bad); scanWhileExp(X,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cResum(_,L,R,_) => valof{ scanWhileExp(L,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cSusp(_,L,R,_) => valof{ scanWhileExp(L,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .cVarNme(_,_,_,X) => scanWhileExp(X,InForb,InLbls,UnsafeExit,Bad,Written,Order)
+    | .cTry(_,B,Tk,Ev,H,_) => valof{
+      markBadPtn(Tk,Bad); markBadPtn(Ev,Bad);
+      scanWhileExp(B,.true,InLbls,UnsafeExit,Bad,Written,Order);
+      scanWhileExp(H,.true,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .cThrw(_,Tk,X,_) => valof{
+      UnsafeExit := .true;
+      scanWhileExp(Tk,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      scanWhileExp(X,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | _ default => ()
+  }
+
+  scanWhileAct:(aAction,boolean,set[identifier],ref boolean,ref set[identifier],ref map[identifier,ltipe],ref cons[identifier]) => ().
+  scanWhileAct(A,InForb,InLbls,UnsafeExit,Bad,Written,Order) => case A in {
+    | .aAsgn(_,.cVar(_,.cV(Nm,_)),Val) => valof{
+      if InForb then markBadVar(Nm,Bad)
+      else noteWritten(Nm,typeOf(Val),Written,Order);
+      scanWhileExp(Val,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .aAsgn(_,L,R) => valof{ scanWhileExp(L,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .aSeq(_,L,R) => valof{ scanWhileAct(L,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileAct(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .aLbld(_,Lb,Inn) => scanWhileAct(Inn,.true,InLbls \+ Lb,UnsafeExit,Bad,Written,Order)
+    | .aWhile(_,G,B) => valof{ scanWhileExp(G,.true,InLbls,UnsafeExit,Bad,Written,Order); scanWhileAct(B,.true,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .aTry(_,B,Tk,Ev,H) => valof{
+      markBadPtn(Tk,Bad); markBadPtn(Ev,Bad);
+      scanWhileAct(B,.true,InLbls,UnsafeExit,Bad,Written,Order);
+      scanWhileAct(H,.true,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .aBreak(_,Lb) => valof{
+      if InForb && ~(Lb .<. InLbls) then UnsafeExit := .true;
+      valis ()
+    }
+    | .aValis(_,E) => valof{
+      if InForb && ~("$valof" .<. InLbls) then UnsafeExit := .true;
+      scanWhileExp(E,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .aDo(_,E) => scanWhileExp(E,InForb,InLbls,UnsafeExit,Bad,Written,Order)
+    | .aSetNth(_,R,_,V) => valof{ scanWhileExp(R,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileExp(V,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .aDefn(_,P,E) => valof{ markBadPtn(P,Bad); scanWhileExp(E,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .aMatch(_,P,E) => valof{ markBadPtn(P,Bad); scanWhileExp(E,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .aCase(_,G,Cs,D) => valof{
+      scanWhileExp(G,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      for (_,P,R) in Cs do { markBadPtn(P,Bad); scanWhileAct(R,InForb,InLbls,UnsafeExit,Bad,Written,Order) };
+      scanWhileAct(D,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .aIxCase(_,G,Cs,D) => valof{
+      scanWhileExp(G,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      for (_,P,R) in Cs do { markBadPtn(P,Bad); scanWhileAct(R,InForb,InLbls,UnsafeExit,Bad,Written,Order) };
+      scanWhileAct(D,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .aIftte(_,G,T,E) => valof{ scanWhileExp(G,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileAct(T,InForb,InLbls,UnsafeExit,Bad,Written,Order); scanWhileAct(E,InForb,InLbls,UnsafeExit,Bad,Written,Order); valis () }
+    | .aThrw(_,Tk,E) => valof{
+      if InForb then UnsafeExit := .true;
+      scanWhileExp(Tk,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      scanWhileExp(E,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .aLtt(_,V,B,Inn) => valof{
+      markBadVar(vName(V),Bad);
+      scanWhileExp(B,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      scanWhileAct(Inn,InForb,InLbls,UnsafeExit,Bad,Written,Order);
+      valis ()
+    }
+    | .aVarNme(_,_,_,Inn) => scanWhileAct(Inn,InForb,InLbls,UnsafeExit,Bad,Written,Order)
+    | _ default => ()
+  }
+
+  -- Replace .cGet(Nm) with the current SSA var for each promoted cell.
+  substGetsExp:(cExp,map[identifier,identifier],map[identifier,ltipe]) => cExp.
+  substGetsExp(E,St,CellTps) => case E in {
+    | .cGet(Lc,.cVar(_,.cV(Nm,_)),Tp) where Cur ?= St[Nm] =>
+      .cVar(Lc,.cV(Cur,case CellTps[Nm] in { | .some(ET) => ET | .none => Tp }))
+    | .cTerm(Lc,Op,Ix,Args) => .cTerm(Lc,Op,Ix,Args//((A)=>substGetsExp(A,St,CellTps)))
+    | .cNth(Lc,R,Ix,Tp) => .cNth(Lc,substGetsExp(R,St,CellTps),Ix,Tp)
+    | .cSetNth(Lc,R,Ix,V) => .cSetNth(Lc,substGetsExp(R,St,CellTps),Ix,substGetsExp(V,St,CellTps))
+    | .cClos(Lc,Lb,Ar,Fr,Tp) => .cClos(Lc,Lb,Ar,substGetsExp(Fr,St,CellTps),Tp)
+    | .cCel(Lc,X,Tp) => .cCel(Lc,substGetsExp(X,St,CellTps),Tp)
+    | .cGet(Lc,X,Tp) => .cGet(Lc,substGetsExp(X,St,CellTps),Tp)
+    | .cSvDrf(Lc,X,Tp) => .cSvDrf(Lc,substGetsExp(X,St,CellTps),Tp)
+    | .cSvSet(Lc,L,R) => .cSvSet(Lc,substGetsExp(L,St,CellTps),substGetsExp(R,St,CellTps))
+    | .cCall(Lc,Op,Args,Tp) => .cCall(Lc,Op,Args//((A)=>substGetsExp(A,St,CellTps)),Tp)
+    | .cOCall(Lc,Op,Args,Tp) => .cOCall(Lc,substGetsExp(Op,St,CellTps),Args//((A)=>substGetsExp(A,St,CellTps)),Tp)
+    | .cECall(Lc,Op,Args,Tp) => .cECall(Lc,Op,Args//((A)=>substGetsExp(A,St,CellTps)),Tp)
+    | .cXECall(Lc,Op,Args,Tp,Tk) => .cXECall(Lc,Op,Args//((A)=>substGetsExp(A,St,CellTps)),Tp,substGetsExp(Tk,St,CellTps))
+    | .cSeq(Lc,L,R) => .cSeq(Lc,substGetsExp(L,St,CellTps),substGetsExp(R,St,CellTps))
+    | .cCnj(Lc,L,R) => .cCnj(Lc,substGetsExp(L,St,CellTps),substGetsExp(R,St,CellTps))
+    | .cDsj(Lc,L,R) => .cDsj(Lc,substGetsExp(L,St,CellTps),substGetsExp(R,St,CellTps))
+    | .cNeg(Lc,R) => .cNeg(Lc,substGetsExp(R,St,CellTps))
+    | .cCnd(Lc,G,L,R) => .cCnd(Lc,substGetsExp(G,St,CellTps),substGetsExp(L,St,CellTps),substGetsExp(R,St,CellTps))
+    | .cLtt(Lc,V,B,Inn) => .cLtt(Lc,V,substGetsExp(B,St,CellTps),substGetsExp(Inn,St,CellTps))
+    | .cCase(Lc,G,Cs,D,Tp) =>
+      .cCase(Lc,substGetsExp(G,St,CellTps),Cs//((CL,P,R))=>(CL,P,substGetsExp(R,St,CellTps)),substGetsExp(D,St,CellTps),Tp)
+    | .cIxCase(Lc,G,Cs,D,Tp) =>
+      .cIxCase(Lc,substGetsExp(G,St,CellTps),Cs//((CL,P,R))=>(CL,P,substGetsExp(R,St,CellTps)),substGetsExp(D,St,CellTps),Tp)
+    | .cMatch(Lc,P,X) => .cMatch(Lc,P,substGetsExp(X,St,CellTps))
+    | .cResum(Lc,L,R,Tp) => .cResum(Lc,substGetsExp(L,St,CellTps),substGetsExp(R,St,CellTps),Tp)
+    | .cSusp(Lc,L,R,Tp) => .cSusp(Lc,substGetsExp(L,St,CellTps),substGetsExp(R,St,CellTps),Tp)
+    | .cVarNme(Lc,N,V,X) => .cVarNme(Lc,N,substGetsExp(V,St,CellTps),substGetsExp(X,St,CellTps))
+    | .cThrw(Lc,Tk,X,Tp) => .cThrw(Lc,substGetsExp(Tk,St,CellTps),substGetsExp(X,St,CellTps),Tp)
+    | _ default => E
+  }
+
+  -- Compile while-loop body tracking promoted cell SSA variables in St.
+  -- Returns (instructions, outState, fellThrough).
+  compWhileAct:(aAction,option[locn],breakLvls,codeCtx,cons[identifier],map[identifier,ltipe],map[identifier,identifier])
+      => (multi[insOp],map[identifier,identifier],boolean).
+  compWhileAct(A,OLc,Brks,Ctx,Names,CellTps,St) => case A in {
+    | .aNop(_) => ([],St,.true)
+    | .aSeq(Lc,L,R) => valof{
+      (LC,St1,LFall) = compWhileAct(L,Lc,Brks,Ctx,Names,CellTps,St);
+      if ~LFall then valis (LC,St1,.false);
+      (RC,St2,RFall) = compWhileAct(R,Lc,Brks,Ctx,Names,CellTps,St1);
+      valis (LC++RC,St2,RFall)
+    }
+    | .aAsgn(Lc,.cVar(_,.cV(Nm,_)),Val) where _ ?= St[Nm] => valof{
+      V1 = substGetsExp(Val,St,CellTps);
+      (VC,VV) = bindExpToVar(V1,Lc,Brks,.notLast,Ctx);
+      valis (chLine(OLc,Lc)++VC,St[Nm->VV],.true)
+    }
+    | .aAsgn(Lc,P,E) => valof{
+      P1 = substGetsExp(P,St,CellTps);
+      E1 = substGetsExp(E,St,CellTps);
+      valis (compAction(.aAsgn(Lc,P1,E1),OLc,Brks,.notLast,Ctx),St,.true)
+    }
+    | .aIftte(Lc,G,L,R) => valof{
+      G1 = substGetsExp(G,St,CellTps);
+      Fl = defineLbl(Ctx,"Fl");
+      Ok = defineLbl(Ctx,"IfOk");
+      CC = compCond(G1,Lc,Fl,Brks,Ctx);
+      (LC,LSt,LFall) = compWhileAct(L,Lc,Brks,Ctx,Names,CellTps,St);
+      (RC,RSt,RFall) = compWhileAct(R,Lc,Brks,Ctx,Names,CellTps,St);
+      if ~LFall && ~RFall then {
+        valis (chLine(OLc,Lc)++[.iLbl(Ok,.iBlock([],
+          [.iLbl(Fl,.iBlock([],CC++LC))]++RC))],St,.false)
+      } else {
+        JVs = allocJoinVars(Names,CellTps,Ctx);
+        LTail = (LFall ?? [.iResult(Ok,stateVars(Names,LSt))] || []);
+        RTail = (RFall ?? [.iResult(Ok,stateVars(Names,RSt))] || []);
+        valis (chLine(OLc,Lc)++[.iLbl(Ok,.iBlock(JVs,
+          [.iLbl(Fl,.iBlock([],CC++LC++LTail))]++RC++RTail))],zipCellState(Names,JVs),.true)
+      }
+    }
+    | .aCase(Lc,Gov,Cases,Deflt) => valof{
+      Ok = defineLbl(Ctx,"Ok");
+      AnyFall := .false;
+      G1 = substGetsExp(Gov,St,CellTps);
+      Code = compCase(Lc,G1,Cases,Deflt,
+        (Arm,ALc,ABrks,_,ACtx) => valof{
+          (AC,ASt,AFall) = compWhileAct(Arm,ALc,ABrks,ACtx,Names,CellTps,St);
+          if AFall then {
+            AnyFall := .true;
+            valis AC++[.iResult(Ok,stateVars(Names,ASt))]
+          } else
+            valis AC
+        },Brks,.notLast,Ctx);
+      if AnyFall! then {
+        JVs = allocJoinVars(Names,CellTps,Ctx);
+        valis (chLine(OLc,Lc)++[.iLbl(Ok,.iBlock(JVs,Code))],zipCellState(Names,JVs),.true)
+      } else {
+        valis (chLine(OLc,Lc)++[.iLbl(Ok,.iBlock([],Code))],St,.false)
+      }
+    }
+    | .aIxCase(Lc,Gov,Cases,Deflt) => valof{
+      Ok = defineLbl(Ctx,"Ok");
+      AnyFall := .false;
+      G1 = substGetsExp(Gov,St,CellTps);
+      Code = compIndexCase(Lc,G1,Cases,Deflt,
+        (Arm,ALc,ABrks,_,ACtx) => valof{
+          (AC,ASt,AFall) = compWhileAct(Arm,ALc,ABrks,ACtx,Names,CellTps,St);
+          if AFall then {
+            AnyFall := .true;
+            valis AC++[.iResult(Ok,stateVars(Names,ASt))]
+          } else
+            valis AC
+        },Brks,.notLast,Ctx);
+      if AnyFall! then {
+        JVs = allocJoinVars(Names,CellTps,Ctx);
+        valis (chLine(OLc,Lc)++[.iLbl(Ok,.iBlock(JVs,Code))],zipCellState(Names,JVs),.true)
+      } else {
+        valis (chLine(OLc,Lc)++[.iLbl(Ok,.iBlock([],Code))],St,.false)
+      }
+    }
+    | .aBreak(Lc,Lb) => valof{
+      if (XLbl,Pops) ?= findBrk(Brks,Lb) then
+        valis (flushCells(Names,St)++Pops++[.iBreak(XLbl)],St,.false)
+      else {
+        reportError("unknown break label $(Lb)",Lc);
+        valis ([],St,.false)
+      }
+    }
+    | .aValis(Lc,E) => valof{
+      E1 = substGetsExp(E,St,CellTps);
+      (VC,VV) = bindExpToVar(E1,Lc,Brks,.notLast,Ctx);
+      if (VLbl,Pops) ?= findBrk(Brks,"$valof") then
+        valis (chLine(OLc,Lc)++VC++flushCells(Names,St)++Pops++[.iResult(VLbl,[VV])],St,.false)
+      else {
+        reportError("not in scope of valof",Lc);
+        valis ([],St,.false)
+      }
+    }
+    | .aThrw(Lc,Tk,E) => valof{
+      Tk1 = substGetsExp(Tk,St,CellTps);
+      E1 = substGetsExp(E,St,CellTps);
+      (TC,TV) = bindExpToVar(Tk1,Lc,Brks,.notLast,Ctx);
+      (EC,EV) = bindExpToVar(E1,Lc,Brks,.notLast,Ctx);
+      valis (chLine(OLc,Lc)++TC++EC++flushCells(Names,St)++[.iThrow(TV,EV)],St,.false)
+    }
+    | .aAbort(Lc,Msg) => (compAbort(Lc,Msg,Ctx),St,.false)
+    | .aLtt(Lc,.cV(Vr,VTp),Val,Bnd) => valof{
+      V1 = substGetsExp(Val,St,CellTps);
+      Ctx1 = defineLclVar(Vr,VTp,Ctx);
+      VV = compExp(V1,Lc,Vr,Brks,.notLast,Ctx);
+      (BC,St1,Fall) = compWhileAct(Bnd,Lc,Brks,Ctx1,Names,CellTps,St);
+      valis (chLine(OLc,Lc)++VV++BC,St1,Fall)
+    }
+    | .aDefn(Lc,P,E) => valof{
+      E1 = substGetsExp(E,St,CellTps);
+      valis (compAction(.aDefn(Lc,P,E1),OLc,Brks,.notLast,Ctx),St,.true)
+    }
+    | .aMatch(Lc,P,E) => valof{
+      E1 = substGetsExp(E,St,CellTps);
+      valis (compAction(.aMatch(Lc,P,E1),OLc,Brks,.notLast,Ctx),St,.true)
+    }
+    | .aDo(Lc,E) => valof{
+      E1 = substGetsExp(E,St,CellTps);
+      valis (compAction(.aDo(Lc,E1),OLc,Brks,.notLast,Ctx),St,.true)
+    }
+    | .aSetNth(Lc,R,Ix,V) => valof{
+      R1 = substGetsExp(R,St,CellTps);
+      V1 = substGetsExp(V,St,CellTps);
+      valis (compAction(.aSetNth(Lc,R1,Ix,V1),OLc,Brks,.notLast,Ctx),St,.true)
+    }
+    | .aVarNme(Lc,OgNm,Vr,Act) => valof{
+      Prefix = case Vr in {
+        | .cVar(_,.cV(VNm,_)) => genBind(Lc,OgNm,VNm)
+        | _ default => []
+      };
+      (AC,St1,Fall) = compWhileAct(Act,Lc,Brks,Ctx,Names,CellTps,St);
+      valis (Prefix++AC,St1,Fall)
+    }
+    | _ default => (compAction(A,OLc,Brks,.notLast,Ctx),St,.true)
+  }
 
   asData:(cExp)=>data.
   asData(T) => (try T::data catch { (_:exception) => unreachable }).

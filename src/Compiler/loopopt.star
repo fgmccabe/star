@@ -53,9 +53,9 @@ star.compiler.loopopt{
   detectConsIter:(cDefn) => option[consIterInfo].
   detectConsIter(.prDef(_,Nm,_,Params,Body)) => case Body in {
     | .aIxCase(_,Scr,Cs,.aAbort(_,_)) where
-        .some(LNm) .= unwrapScrVar(Scr) &&
-        .some(LIdx) .= findParamIdx(Params,LNm,0) &&
-        .some((FnIdx)) .= matchConsIterCases(Cs,Nm,Params,LIdx) =>
+        LNm ?= unwrapScrVar(Scr) &&
+        LIdx ?= findParamIdx(Params,LNm,0) &&
+        FnIdx ?= matchConsIterCases(Cs,Nm,Params,LIdx) =>
       .some(consIterInfo{
         name = Nm.
         listIdx = LIdx.
@@ -92,7 +92,7 @@ star.compiler.loopopt{
       .aDo(_,.cCall(_,CNm,NextArgs,_))),
     SelfNm,Params,LIdx)
     where H2 == HNm && CNm == SelfNm && size(NextArgs) == size(Params) &&
-      .some(FnIdx) .= findParamIdx(Params,FnNm,0) && FnIdx ~= LIdx &&
+      FnIdx ?= findParamIdx(Params,FnNm,0) && FnIdx ~= LIdx &&
       checkConsNextArgs(Params,NextArgs,LIdx,TNm,0) =>
     .some(FnIdx).
   matchConsArm(_,_,_,_,_) default => .none.
@@ -103,7 +103,7 @@ star.compiler.loopopt{
     | [A,..As] => valof{
       Ok = (Ix == LIdx)
         ?? (.cVar(_,.cV(TN,_)).=A && TN == TNm)
-        || (.cVar(_,.cV(AN,_)).=A && .some(P) .= AllPs[Ix] && AN == vName(P));
+        || (.cVar(_,.cV(AN,_)).=A && P ?= AllPs[Ix] && AN == vName(P));
       valis Ok && checkConsNextArgs(AllPs,As,LIdx,TNm,Ix+1)
     }
   }
@@ -119,14 +119,14 @@ star.compiler.loopopt{
           _),
         .aAbort(_,_))
       where S2 == SNm && size(UpArgs) == 4 &&
-        .some(RIdx) .= findParamIdx(Params,RNm,0) &&
+        RIdx ?= findParamIdx(Params,RNm,0) &&
         UpDef ?= DefMap[UpNm] &&
-        .some(Info) .= detectRangeIter(UpDef) &&
-        .some(.cVar(_,.cV(A0,_))) .= UpArgs[0] && A0 == FNm &&
-        .some(.cVar(_,.cV(A1,_))) .= UpArgs[1] && A1 == TNm &&
-        .some(.cVar(_,.cV(A2,_))) .= UpArgs[2] && A2 == SNm &&
-        .some(.cVar(_,.cV(FnNm,_))) .= UpArgs[3] &&
-        .some(FnIdx) .= findParamIdx(Params,FnNm,0) && FnIdx ~= RIdx =>
+        Info ?= detectRangeIter(UpDef) &&
+        .cVar(_,.cV(A0,_)) ?= UpArgs[0] && A0 == FNm &&
+        .cVar(_,.cV(A1,_)) ?= UpArgs[1] && A1 == TNm &&
+        .cVar(_,.cV(A2,_)) ?= UpArgs[2] && A2 == SNm &&
+        .cVar(_,.cV(FnNm,_)) ?= UpArgs[3] &&
+        FnIdx ?= findParamIdx(Params,FnNm,0) && FnIdx ~= RIdx =>
       .some(rangeDispInfo{
         rangeIdx = RIdx.
         fnIdx = FnIdx.
@@ -199,7 +199,7 @@ star.compiler.loopopt{
 
   stepMatches:(cons[cV],cExp,boundArg) => boolean.
   stepMatches(AllPs,St,.bParam(SIdx)) =>
-    .cVar(_,.cV(SN,_)).=St && .some(SP) .= AllPs[SIdx] && SN == vName(SP).
+    .cVar(_,.cV(SN,_)).=St && SP ?= AllPs[SIdx] && SN == vName(SP).
   stepMatches(_,St,.bConst(C)) => St == C.
 
   checkNextArgs:(cons[cV],cons[cExp],integer,string,boundArg,integer) => boolean.
@@ -208,7 +208,7 @@ star.compiler.loopopt{
     | [A,..As] => valof{
       Ok = (Ix == XIdx)
         ?? (.cECall(_,"_int_plus",[.cVar(_,.cV(V3,_)),St],_).=A && V3 == XNm && stepMatches(AllPs,St,StepArg))
-        || (.cVar(_,.cV(AN,_)).=A && .some(P) .= AllPs[Ix] && AN == vName(P));
+        || (.cVar(_,.cV(AN,_)).=A && P ?= AllPs[Ix] && AN == vName(P));
       valis Ok && checkNextArgs(AllPs,As,XIdx,XNm,StepArg,Ix+1)
     }
   }
@@ -229,25 +229,25 @@ star.compiler.loopopt{
           .aDo(_,.cCall(_,SelfNm,NextArgs,_))),
         .aNop(_))
       where SelfNm == Nm && X2 == XNm && XNm ~= FnNm &&
-        .some(XIdx) .= findParamIdx(Params,XNm,0) &&
-        .some(FnIdx) .= findParamIdx(Params,FnNm,0) &&
+        XIdx ?= findParamIdx(Params,XNm,0) &&
+        FnIdx ?= findParamIdx(Params,FnNm,0) &&
         size(NextArgs) == size(Params) => valof{
       LimArg = case Limit in {
         | .cInt(_,_) => .some(.bConst(Limit))
-        | .cVar(_,.cV(LN,_)) where LN ~= XNm && LN ~= FnNm && .some(LI) .= findParamIdx(Params,LN,0) =>
+        | .cVar(_,.cV(LN,_)) where LN ~= XNm && LN ~= FnNm && LI ?= findParamIdx(Params,LN,0) =>
           .some(.bParam(LI))
         | _ default => .none
       };
       StepOpt = case NextArgs[XIdx] in {
         | .some(.cECall(_,"_int_plus",[.cVar(_,.cV(V3,_)),St],_)) where V3 == XNm => case St in {
           | .cInt(_,_) => .some(.bConst(St))
-          | .cVar(_,.cV(SN,_)) where SN ~= XNm && SN ~= FnNm && .some(SI) .= findParamIdx(Params,SN,0) =>
+          | .cVar(_,.cV(SN,_)) where SN ~= XNm && SN ~= FnNm && SI ?= findParamIdx(Params,SN,0) =>
             .some(.bParam(SI))
           | _ default => .none
         }
         | _ default => .none
       };
-      if .some(LA) .= LimArg && .some(SA) .= StepOpt &&
+      if LA ?= LimArg && SA ?= StepOpt &&
           checkNextArgs(Params,NextArgs,XIdx,XNm,SA,0) then
         valis .some(rangeIterInfo{
           name = Nm.
@@ -476,7 +476,7 @@ star.compiler.loopopt{
   scanFieldAct:(aAction,string,integer,option[string],boolean,ref fieldStats) => ().
   scanFieldAct(A,FrNm,Ix,TokOpt,InTry,St) => case A in {
     | .aAsgn(_,.cNth(_,.cVar(_,.cV(FN,_)),FI,_),Val) where FN == FrNm && FI == Ix => valof{
-      if .some(_) .= TokOpt then
+      if _ ?= TokOpt then
         St := ((St!).bad = .true)
       else
         St := ((St!).written = .true);
@@ -484,7 +484,7 @@ star.compiler.loopopt{
       valis ()
     }
     | .aThrw(_,.cNth(_,.cVar(_,.cV(FN,_)),FI,_),.cTerm(_,BNm,_,[]))
-        where FN == FrNm && FI == Ix && .some(BNm) .= TokOpt && ~InTry => ()
+        where FN == FrNm && FI == Ix && BNm ?= TokOpt && ~InTry => ()
     | .aSeq(_,L,R) => valof{
       scanFieldAct(L,FrNm,Ix,TokOpt,InTry,St);
       case L in {
@@ -778,7 +778,7 @@ star.compiler.loopopt{
     if ~(Ok!) then valis .aNop(.none);
     case A in {
       | .aAsgn(Lc,.cNth(_,.cVar(_,.cV(FN,_)),FI,_),Val)
-          where FN == FrNm && .some(ElTp) .= CellTps[FI] do {
+          where FN == FrNm && ElTp ?= CellTps[FI] do {
         NVal = rwLoopExp(Val,FrNm,InvarMap,StMap);
         NV = genVar("lp_s"++disp(FI),ElTp);
         NSt = StMap[FI->NV];
@@ -788,7 +788,7 @@ star.compiler.loopopt{
         valis .aLtt(Lc,NV,NVal,Tail)
       }
       | .aThrw(Lc,.cNth(_,.cVar(_,.cV(FN,_)),FI,_),.cTerm(_,BNm,_,[]))
-          where FN == FrNm && .some(FI) .= TokIdx && BNm == loopBreakLbl do
+          where FN == FrNm && FI ?= TokIdx && BNm == loopBreakLbl do
         valis ExitCont(Lc,StMap)
       | .aDefn(Lc,P,E) do {
         NE = rwLoopExp(E,FrNm,InvarMap,StMap);
@@ -1095,7 +1095,7 @@ star.compiler.loopopt{
   isParamRecVaryingExp:(cExp,string,integer,string) => boolean.
   isParamRecVaryingExp(E,FnNm,Ix,PNm) => case E in {
     | .cCall(_,CNm,Args,_) =>
-      (CNm == FnNm && .some(Arg) .= Args[Ix] && ~(.cVar(_,.cV(VN,_)).=Arg && VN == PNm)) ||
+      (CNm == FnNm && Arg ?= Args[Ix] && ~(.cVar(_,.cV(VN,_)).=Arg && VN == PNm)) ||
         anyRecVaryExp(Args,FnNm,Ix,PNm)
     | .cTerm(_,_,_,Args) => anyRecVaryExp(Args,FnNm,Ix,PNm)
     | .cNth(_,R,_,_) => isParamRecVaryingExp(R,FnNm,Ix,PNm)
@@ -1289,19 +1289,19 @@ star.compiler.loopopt{
   tryPromoteLoop:(aAction,cons[aAction],boolean,map[string,ltipe],map[string,(cExp,cExp,integer)],map[string,cExp],string,map[string,cDefn],map[string,cDefn],
       ref set[string],ref integer,ref cons[cDefn]) => option[aAction].
   tryPromoteLoop(Stmt,Rest,HasOuterLive,SafeCells,RangeShapes,CellInits,PNm,DefMap,LocalMap,Used,Counter,NewDefs) => valof{
-    if .some((OptTk,CLc,IterNm,CallArgs,CallTp,ClNm,LamNm,FrEls)) .= unwrapLoopStmt(Stmt) then {
+    if (OptTk,CLc,IterNm,CallArgs,CallTp,ClNm,LamNm,FrEls) ?= unwrapLoopStmt(Stmt) then {
       -- Resolve range dispatcher calls when the range is a known positive-step literal.
       if IterDef ?= DefMap[IterNm] &&
-          .some(Disp) .= detectRangeDisp(IterDef,DefMap) &&
+          Disp ?= detectRangeDisp(IterDef,DefMap) &&
           size(CallArgs) >= 2 &&
-          .some(RA) .= CallArgs[Disp.rangeIdx] &&
-          .some((FExp,TExp,StVal)) .= resolveRangeShape(CLc,RA,RangeShapes) &&
+          RA ?= CallArgs[Disp.rangeIdx] &&
+          (FExp,TExp,StVal) ?= resolveRangeShape(CLc,RA,RangeShapes) &&
           StVal > 0 &&
-          .some(FnArg) .= CallArgs[Disp.fnIdx] then {
+          FnArg ?= CallArgs[Disp.fnIdx] then {
         NewArgs = [FExp,TExp,.cInt(CLc,StVal),FnArg];
         NewStmt = rewrapLoopStmt(Stmt,CLc,Disp.upName,NewArgs,CallTp);
         valis tryPromoteRangeLoop(NewStmt,Rest,HasOuterLive,SafeCells,CellInits,PNm,DefMap,LocalMap,Used,Counter,NewDefs)
-      } else if IterDef ?= DefMap[IterNm] && .some(CInfo) .= detectConsIter(IterDef) then
+      } else if IterDef ?= DefMap[IterNm] && CInfo ?= detectConsIter(IterDef) then
         valis tryPromoteConsLoop(OptTk,CLc,CInfo,CallArgs,ClNm,LamNm,FrEls,Rest,HasOuterLive,SafeCells,PNm,LocalMap,Used,Counter,NewDefs)
       else
         valis tryPromoteRangeLoop(Stmt,Rest,HasOuterLive,SafeCells,CellInits,PNm,DefMap,LocalMap,Used,Counter,NewDefs)
@@ -1333,7 +1333,7 @@ star.compiler.loopopt{
       ref set[string],ref integer,ref cons[cDefn]) => option[aAction].
   tryPromoteConsLoop(OptTk,CLc,Info,CallArgs,ClNm,LamNm,FrEls,Rest,HasOuterLive,SafeCells,PNm,LocalMap,Used,Counter,NewDefs) => valof{
     if size(CallArgs) == size(Info.paramTps) &&
-        .some(.cVar(_,.cV(FnArgNm,_))) .= CallArgs[Info.fnIdx] &&
+        .cVar(_,.cV(FnArgNm,_)) ?= CallArgs[Info.fnIdx] &&
         FnArgNm == ClNm &&
         LamDef ?= LocalMap[LamNm] && .prDef(LLc,_,_,[.cV(FrNm,_),.cV(ElParamNm,ElTp)],LamAct) .= LamDef &&
         size(LamDef) =< maxBodySize &&
@@ -1348,16 +1348,16 @@ star.compiler.loopopt{
         IxRef := FI + 1;
         case El in {
           | .cVar(_,.cV(ENm,ETp)) do {
-            if .some(TkNm) .= OptTk && ENm == TkNm then {
+            if TkNm ?= OptTk && ENm == TkNm then {
               FSt = ref initFStats;
               scanFieldAct(LamAct,FrNm,FI,.some(loopBreakLbl),.false,FSt);
-              if (FSt!).bad || .some(_) .= TokIdxRef! then
+              if (FSt!).bad || _ ?= TokIdxRef! then
                 ValidRef := .false
               else {
                 TokIdxRef := .some(FI);
                 PlansRef := [.fpTok(FI),..PlansRef!];
               }
-            } else if .some(CellElTp) .= SafeCells[ENm] then {
+            } else if CellElTp ?= SafeCells[ENm] then {
               if ENm .<. SeenCells! then
                 ValidRef := .false
               else {
@@ -1452,7 +1452,7 @@ star.compiler.loopopt{
           valis (IsFunc ?? .aValis(Lc,Call) || .aDo(Lc,Call))
         };
         mkExit = (Lc,StM) =>
-          (IsFunc && .some(EX) .= buildExitExp(Lc,RetFields,StM))
+          (IsFunc && EX ?= buildExitExp(Lc,RetFields,StM))
             ?? .aValis(Lc,EX)
             || .aNop(Lc);
 
@@ -1462,7 +1462,7 @@ star.compiler.loopopt{
         if RwOk! && ~present(IterBody,(X)=>(.cVar(_,.cV(VN,_)).=X && VN == FrNm)) then {
           ConsPtn = .cTerm(LLc,"cons",0,[.cVar(LLc,HV),.cVar(LLc,TV)]);
           NilPtn = .cTerm(LLc,"nil",1,[]);
-          if IsFunc && .some(DoneExp) .= buildExitExp(LLc,RetFields,InitStMapRef!) then {
+          if IsFunc && DoneExp ?= buildExitExp(LLc,RetFields,InitStMapRef!) then {
             CsE = [(LLc,ConsPtn,.cValof(LLc,IterBody,RetTp)),(LLc,NilPtn,DoneExp)];
             FnBody = .cIxCase(LLc,.cVar(LLc,LV),CsE,.cAbort(LLc,"cons loop match failure"),RetTp);
             NewDefs := [.fnDef(LLc,LoopNm,.fnTipe(AllParams//typeOf,RetTp),AllParams,FnBody),..NewDefs!];
@@ -1500,10 +1500,10 @@ star.compiler.loopopt{
   tryPromoteRangeLoop:(aAction,cons[aAction],boolean,map[string,ltipe],map[string,cExp],string,map[string,cDefn],map[string,cDefn],
       ref set[string],ref integer,ref cons[cDefn]) => option[aAction].
   tryPromoteRangeLoop(Stmt,Rest,HasOuterLive,SafeCells,CellInits,PNm,DefMap,LocalMap,Used,Counter,NewDefs) => valof{
-    if .some((OptTk,CLc,IterNm,CallArgs,_,ClNm,LamNm,FrEls)) .= unwrapLoopStmt(Stmt) &&
-        IterDef ?= DefMap[IterNm] && .some(Info) .= detectRangeIter(IterDef) &&
+    if (OptTk,CLc,IterNm,CallArgs,_,ClNm,LamNm,FrEls) ?= unwrapLoopStmt(Stmt) &&
+        IterDef ?= DefMap[IterNm] && Info ?= detectRangeIter(IterDef) &&
         size(CallArgs) == size(Info.paramTps) &&
-        .some(.cVar(_,.cV(FnArgNm,_))) .= CallArgs[Info.fnIdx] &&
+        .cVar(_,.cV(FnArgNm,_)) ?= CallArgs[Info.fnIdx] &&
         FnArgNm == ClNm &&
         LamDef ?= LocalMap[LamNm] && .prDef(LLc,_,_,[.cV(FrNm,_),.cV(XParamNm,XTp)],LamAct) .= LamDef &&
         size(LamDef) =< maxBodySize &&
@@ -1519,16 +1519,16 @@ star.compiler.loopopt{
         IxRef := FI + 1;
         case El in {
           | .cVar(_,.cV(ENm,ETp)) do {
-            if .some(TkNm) .= OptTk && ENm == TkNm then {
+            if TkNm ?= OptTk && ENm == TkNm then {
               FSt = ref initFStats;
               scanFieldAct(LamAct,FrNm,FI,.some(loopBreakLbl),.false,FSt);
-              if (FSt!).bad || .some(_) .= TokIdxRef! then
+              if (FSt!).bad || _ ?= TokIdxRef! then
                 ValidRef := .false
               else {
                 TokIdxRef := .some(FI);
                 PlansRef := [.fpTok(FI),..PlansRef!];
               }
-            } else if .some(ElTp) .= SafeCells[ENm] then {
+            } else if ElTp ?= SafeCells[ENm] then {
               if ENm .<. SeenCells! then
                 ValidRef := .false
               else {
@@ -1566,12 +1566,12 @@ star.compiler.loopopt{
         -- Optional runtime Limit and Step params (omitted when constant in iterator or call site).
         LimConstOpt = case Info.limitArg in {
           | .bConst(C) => .some(C)
-          | .bParam(LI) where .some(.cInt(LL0,LVal)) .= CallArgs[LI] => .some(.cInt(LL0,LVal))
+          | .bParam(LI) where .cInt(LL0,LVal) ?= CallArgs[LI] => .some(.cInt(LL0,LVal))
           | _ default => .none
         };
         StepConstOpt = case Info.stepArg in {
           | .bConst(C) => .some(C)
-          | .bParam(SI) where .some(.cInt(SL0,SVal)) .= CallArgs[SI] => .some(.cInt(SL0,SVal))
+          | .bParam(SI) where .cInt(SL0,SVal) ?= CallArgs[SI] => .some(.cInt(SL0,SVal))
           | _ default => .none
         };
 
@@ -1586,11 +1586,11 @@ star.compiler.loopopt{
 
         LimExp = case LimConstOpt in {
           | .some(C) => C
-          | .none where .some(LV) .= LimParamOpt => .cVar(LLc,LV)
+          | .none where LV ?= LimParamOpt => .cVar(LLc,LV)
         };
         StepExp = case StepConstOpt in {
           | .some(C) => C
-          | .none where .some(SV) .= StepParamOpt => .cVar(LLc,SV)
+          | .none where SV ?= StepParamOpt => .cVar(LLc,SV)
         };
 
         InvarMapRef = ref ([]:map[integer,cV]);
@@ -1608,7 +1608,7 @@ star.compiler.loopopt{
           case P in {
             | .fpTok(_) do {}
             | .fpInvar(FI,CV) do {
-              if .some((SubIx,SubTp)) .= singleNthOf(LamAct,FrNm,FI) then {
+              if (SubIx,SubTp) ?= singleNthOf(LamAct,FrNm,FI) then {
                 IV = genVar("lp_inv"++disp(FI)++"_"++disp(SubIx),SubTp);
                 FV = genVar("lp_f"++disp(FI),SubTp);
                 SingleNthMapRef := (SingleNthMapRef!)[FI->(SubIx,IV)];
@@ -1675,7 +1675,7 @@ star.compiler.loopopt{
           valis (IsFunc ?? .aValis(Lc,Call) || .aDo(Lc,Call))
         };
         mkExit = (Lc,StM) =>
-          (IsFunc && .some(EX) .= buildExitExp(Lc,RetFields,StM))
+          (IsFunc && EX ?= buildExitExp(Lc,RetFields,StM))
             ?? .aValis(Lc,EX)
             || .aNop(Lc);
 
@@ -1731,7 +1731,7 @@ star.compiler.loopopt{
           for P in AllParams do {
             PI = PxRef!;
             PxRef := PI + 1;
-            if .some(ConstV) .= CellConstMap[vName(P)] &&
+            if ConstV ?= CellConstMap[vName(P)] &&
                 ~isParamRecVaryingAct(IterBody,LoopNm,PI,vName(P)) then {
               ConstSubRef := (ConstSubRef!)[vName(P)->ConstV];
               DeadIxsRef := (DeadIxsRef!) \+ PI;
@@ -1743,7 +1743,7 @@ star.compiler.loopopt{
           TrimCallArgs = isEmpty(DeadIxs) ?? AllCallArgs || keepByIdx(AllCallArgs,DeadIxs,0);
           FinalIter = isEmpty(DeadIxs) ?? IterBody || dropRecArgsAct(substVarAct(IterBody,ConstSub),LoopNm,DeadIxs);
 
-          if IsFunc && .some(DoneExp) .= buildExitExp(LLc,RetFields,InitSt) then {
+          if IsFunc && DoneExp ?= buildExitExp(LLc,RetFields,InitSt) then {
             FinalDone = isEmpty(DeadIxs) ?? DoneExp || substVarExp(DoneExp,ConstSub);
             FnBody = .cCnd(LLc,Cond,.cValof(LLc,FinalIter,RetTp),FinalDone);
             FnDef = .fnDef(LLc,LoopNm,.fnTipe(TrimParams//typeOf,RetTp),TrimParams,FnBody);
@@ -1934,7 +1934,7 @@ star.compiler.loopopt{
       valis .aSeq(Lc,.aDefn(DLc,.cVar(VLc,.cV(Nm,Tp)),.cCel(CLc,NInit,CTp)),NR)
     }
     | .aSeq(Lc,L,R) => valof{
-      if .some(NL) .= tryPromoteLoop(L,[R,..Rest],HasOuterLive,SafeCells,RangeShapes,CellInits,PNm,DefMap,LocalMap,Used,Counter,NewDefs) then
+      if NL ?= tryPromoteLoop(L,[R,..Rest],HasOuterLive,SafeCells,RangeShapes,CellInits,PNm,DefMap,LocalMap,Used,Counter,NewDefs) then
         valis .aSeq(Lc,NL,optAct(R,Rest,HasOuterLive,SafeCells,RangeShapes,([]:map[string,cExp]),PNm,DefMap,LocalMap,Used,Counter,NewDefs))
       else {
         SC1 = case L in {
@@ -1962,7 +1962,7 @@ star.compiler.loopopt{
       }
     }
     | _ default => valof{
-      if .some(NA) .= tryPromoteLoop(A,Rest,HasOuterLive,SafeCells,RangeShapes,CellInits,PNm,DefMap,LocalMap,Used,Counter,NewDefs) then
+      if NA ?= tryPromoteLoop(A,Rest,HasOuterLive,SafeCells,RangeShapes,CellInits,PNm,DefMap,LocalMap,Used,Counter,NewDefs) then
         valis NA
       else
         valis case A in {

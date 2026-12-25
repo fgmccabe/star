@@ -447,6 +447,59 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       bind(brkLbl);
       continue;
     }
+    case sLoop: {
+      int32 arity = opand(1);
+      int32 blockLen = opand(2 * arity + 3);
+      int32 nextPc = pc + blockLen;
+      codeLblPo brkLbl = newLabel(ctx);
+      localVarPo phiVars[arity > 0 ? arity : 1];
+
+      if (arity > 0) {
+        ArgSpec initOps[arity];
+        for (int32 ax = 0; ax < arity; ax++) {
+          localVarPo pVar = localTarget(state, pc, opand(2 + ax));
+          if (!pVar->inited) {
+            if (pVar->desc->registerCandidate && haveFreeReg(state->jit)) {
+              pVar->src = RG(findARegister(state, pc));
+              pVar->stashed = False;
+              pVar->inited = True;
+            } else {
+              pVar->stkOff = nextStkOff(state, pc);
+              pVar->src = varFlex(pVar->stkOff);
+              pVar->stashed = True;
+              pVar->inited = True;
+              state->voided[state->argMark + pVar->stkOff] = False;
+            }
+          }
+          phiVars[ax] = pVar;
+          initOps[ax] = argSpec(localFlex(state, pc, opand(arity + 3 + ax)), pVar->src);
+        }
+        shuffleVars(state->jit, initOps, arity, &jit->freeRegs);
+      }
+
+      // Loop header and exit are merge points; do not assume slots stay zeroed across back-edges.
+      for (int32 ix = 0; ix < state->numLocals; ix++)
+        state->voided[ix] = False;
+
+      codeLblPo loopLbl = here();
+      JitBlock subBlock = {
+        .blockType = sLoop,
+        .startPc = pc,
+        .endPc = nextPc,
+        .breakLbl = brkLbl,
+        .loopLbl = loopLbl,
+        .parent = block,
+        .phiCnt = arity,
+        .phiVars = phiVars
+      };
+
+      ret = jitBlock(&subBlock, state, code, pc + 2 * arity + 4, nextPc);
+      pc = nextPc;
+      bind(brkLbl);
+      for (int32 ix = 0; ix < state->numLocals; ix++)
+        state->voided[ix] = False;
+      continue;
+    }
     case sTry: {
       int32 blockLen = opand(3);
       int32 nextPc = pc + blockLen;
@@ -610,11 +663,22 @@ retCode jitBlock(blockPo block, codeGenPo state, ssaInsPo code, int32 from, int3
       pc += insSize;
       continue;
     }
-    case sCont: {
-      // jump back to start of block
-      int32 insSize = 2;
-      int32 tgt = pc + opand(1);
-      blockPo tgtBlock = targetBlock(block, tgt, sBlock);
+    case sLoopCont: {
+      int32 arity = opand(2);
+      int32 insSize = arity + 3;
+      blockPo tgtBlock = targetBlock(block, pc + opand(1), sLoop);
+      assert(tgtBlock != Null && tgtBlock->phiCnt == arity);
+
+      if (arity > 0) {
+        ArgSpec operands[arity];
+        for (int32 ax = 0; ax < arity; ax++) {
+          FlexOp src = localFlex(state, pc, opand(ax + 3));
+          FlexOp dst = varSrc(state, pc, tgtBlock->phiVars[ax]);
+          operands[ax] = argSpec(src, dst);
+        }
+        shuffleVars(state->jit, operands, arity, &jit->freeRegs);
+      }
+
       codeLblPo loop = loopLabel(tgtBlock);
       assert(loop != Null);
       b(loop);
@@ -2082,10 +2146,9 @@ retCode handleBreakTable(codeGenPo state, ssaInsPo code, blockPo block, int32 pc
   jitCompPo jit = state->jit;
   assemCtxPo ctx = assemCtx(jit);
   while (pc < limit) {
-    check(code[pc].op.op==sBreak||code[pc].op.op==sCont, "Expecting a Break instruction");
+    check(code[pc].op.op == sBreak, "Expecting a Break instruction");
     blockPo tgtBlock = targetBlock(block, pc + opand(1), sBlock);
-    codeLblPo lbl = (code[pc].op.op == sBreak ? breakLabel(tgtBlock) : loopLabel(tgtBlock));
-    b(lbl);
+    b(breakLabel(tgtBlock));
     pc += 2;
   }
   return Ok;

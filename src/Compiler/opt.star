@@ -109,7 +109,7 @@ star.opt{
       OptDefs = valof{
 	if optimization! == .inlining then{
 	  (_,RawMerged) = mergePkgs(ImpPkgs,.none,InRepo,[CPkg],[]);
-	  Merged = simplifyImported(RawMerged);
+	  Merged = filterInScope(Defns,AllDecls,simplifyImported(RawMerged));
 	  if traceInline! then
 	    showMsg("$(size(Merged)) definitions for optimization");
 	  Opt0 = runOptPipeline(CPkg,Merged,AllDecls,Defns,2);
