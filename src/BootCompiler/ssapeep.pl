@@ -283,14 +283,15 @@ peep([],_,[]) :-!.
 peep([iLine(Lne),iLine(_)|Ins],Lbls,Inx) :-!,
   peep([iLine(Lne)|Ins],Lbls,Inx).
 peep([iLbl(Lb,iBlock(Vrs,IB))|Is],Lbls, Ins) :-!,
-  peepCode(IB,[(Lb,Is)|Lbls],IB0),
+  (Vrs=[] -> Fwd=Is ; Fwd=[]),
+  peepCode(IB,[(Lb,Fwd)|Lbls],IB0),
   peep(Is,Lbls,Is0),
   (lblReferenced(Lb,IB0) ->
    Ins=[iLbl(Lb,iBlock(Vrs,IB0))|Is0];
    concat(IB0,Is0,Is1),
    peepCode(Is1,Lbls,Ins)).
 peep([iLbl(Lb,iLoop(Ps,Vs,IB))|Is],Lbls, [iLbl(Lb,iLoop(Ps,Vs,IBs))|Ins]) :-!,
-  peepCode(IB,[(Lb,Is)|Lbls],IBs),
+  peepCode(IB,[(Lb,[])|Lbls],IBs),
   peep(Is,Lbls,Ins).
 peep([iLoop(Ps,Vs,IB)|Is],Lbls, [iLoop(Ps,Vs,IBs)|Ins]) :-!,
   peepCode(IB,Lbls,IBs),
@@ -326,8 +327,9 @@ peep([iMv(V1,V2),iResult(Lb,[V1])|In],Lbls,[iMv(V1,V2),iResult(Lb,[V2])|Inx]) :-
   peep(In,Lbls,Inx).
 peep([iBreak(Lb)|_],Lbls,[iBreak(LLb)]) :-
   resolveLblRef(Lb,Lbls,LLb).
-peep([iResult(Lb,Vrs)|_],Lbls,[iResult(LLb,Vrs)]) :-
+peep([iResult(Lb,[])|_],Lbls,[iResult(LLb,[])]) :-!,
   resolveLblRef(Lb,Lbls,LLb).
+peep([iResult(Lb,Vrs)|_],_Lbls,[iResult(Lb,Vrs)]) :-!.
 %% peep([I,iMv(Tgt,Src)|Ins],Lbls,Inx) :-
 %%   retarget(I,Src,I1,Tgt),!,
 %%   peep([I1/*,iMv(Src,Tgt)*/|Ins],Lbls,Inx).

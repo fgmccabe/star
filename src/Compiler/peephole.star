@@ -227,7 +227,9 @@ star.compiler.peephole{
   peep([.iLbl(Lb,.iLoop(Ps,Vs,Is)),..Ins],Lbls) =>
     [.iLbl(Lb,.iLoop(Ps,Vs,peepCode(Is,[(Lb,[]),..Lbls]))),..peep(Ins,Lbls)].
   peep([.iLbl(Lb,.iBlock(Vs,Is)),..Ins],Lbls) => valof{
-    Is0 = peepCode(Is,[(Lb,Ins),..Lbls]);
+    -- Only forward 0-value blocks; forwarding value blocks into a Break mismatches arity.
+    Fwd = (isEmpty(Vs) ?? Ins || []);
+    Is0 = peepCode(Is,[(Lb,Fwd),..Lbls]);
     if lblReferenced(Lb,Is0) then
       valis [.iLbl(Lb,.iBlock(Vs,Is0)),..peep(Ins,Lbls)]
     else{
@@ -246,7 +248,8 @@ star.compiler.peephole{
     [.iCLit(Tgt,resolveLbl(Lb,Lbls),Vr),..peep(Ins,Lbls)].
   peep([.iBreak(Lb),.._],Lbls) =>
     [.iBreak(resolveLbl(Lb,Lbls))].
-  peep([.iResult(Lb,Vs),.._],Lbls) => [.iResult(resolveLbl(Lb,Lbls),Vs)].
+  peep([.iResult(Lb,[]),.._],Lbls) => [.iResult(resolveLbl(Lb,Lbls),[])].
+  peep([.iResult(Lb,Vs),.._],_Lbls) => [.iResult(Lb,Vs)].
   peep([.iLoopCont(Lb,As),.._],_Lbls) => [.iLoopCont(Lb,As)].
   peep([.iLdSav(D,Lb,S),..Ins],Lbls) =>
     [.iLdSav(D,resolveLbl(Lb,Lbls),S),..peep(Ins,Lbls)].
